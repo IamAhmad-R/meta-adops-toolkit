@@ -11,6 +11,7 @@ const KEYS = [
   'preserveSocialProof',
   'verifyCreatives',
   'autoRefresh',
+  'adsLibraryBrandTab',
 ];
 
 const status = document.getElementById('status');
@@ -32,6 +33,7 @@ async function restore() {
     preserveSocialProof: true,
     verifyCreatives: true,
     autoRefresh: true,
+    adsLibraryBrandTab: true,
     concurrency: 2,
   });
   for (const key of KEYS) {

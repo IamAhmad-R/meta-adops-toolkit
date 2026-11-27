@@ -12,6 +12,9 @@ const state = {
   accountId: null,
   previewRows: [],
   lastKey: '',
+  draftSelection: null,
+  draftRun: null,
+  draftShown: null,
 };
 
 const els = {
@@ -54,6 +57,10 @@ async function activeTab() {
 }
 
 async function hardReload() {
+  if (lastResults?.mode === 'draft' || await send('draftStatus')) {
+    showStatus('Native draft review is open. This helper will not reload Ads Manager.', 'error');
+    return;
+  }
   const tab = await activeTab();
   if (!tab?.id) return;
   try {
@@ -87,7 +94,8 @@ function renderSelection() {
   const count = state.adIds.length;
   els.selectionTitle.textContent = count === 1 ? '1 ad selected' : `${count} ads selected`;
   if (count === 0) {
-    els.selectionSub.textContent = state.isHash
+    if (state.draftSelection) els.selectionTitle.textContent = '1 ad set selected';
+    els.selectionSub.textContent = state.draftSelection ? 'Ready for native draft duplication.' : state.isHash
       ? 'Selection is hash-only — enter ad IDs manually.'
       : 'Select ads in Ads Manager, or enter IDs manually.';
   } else {
@@ -95,13 +103,32 @@ function renderSelection() {
     els.selectionSub.textContent = `Ready to run${account}`;
   }
   els.hashNotice.hidden = !state.isHash;
+  const runRunning = state.draftRun?.result?.status === 'running';
+  const runLocked = state.draftRun?.result?.kind === 'attach'
+    ? state.draftRun?.result?.rows?.some((row) => row.attached || row.saved)
+    : state.draftRun?.result?.duplicationAttempted === true;
   $('actions').querySelectorAll('button[data-feature]').forEach((button) => {
-    button.disabled = count === 0;
+    const feature = button.dataset.feature;
+    if (feature === 'draft' || feature === 'capture') {
+      button.disabled = runRunning || runLocked || !state.draftSelection;
+    } else if (feature === 'attach') {
+      button.disabled = runRunning || runLocked || count === 0;
+    } else if (feature === 'attachOne') {
+      button.disabled = runRunning || runLocked || count !== 1;
+    } else {
+      // Other mutations stay blocked while any draft run is open, because the
+      // background also refuses them until the run is reviewed.
+      button.disabled = Boolean(state.draftRun) || count === 0;
+    }
   });
+  $('draftSelection').textContent = state.draftSelection
+    ? `Ad set ${state.draftSelection} · One copy · Experimental English UI profile`
+    : 'Select one source ad set · Experimental UI automation';
 }
 
 async function refreshSelection() {
   const tab = await activeTab();
+  state.draftSelection = null;
   if (!tab || !isAdsManager(tab.url)) {
     state.adIds = [];
     state.isHash = false;
@@ -115,6 +142,12 @@ async function refreshSelection() {
     return;
   }
   const parsed = parseAdIdsFromUrl(tab.url);
+  const params = new URL(tab.url).searchParams;
+  const adsetId = params.get('selected_adset_ids');
+  if (/^\d+$/.test(adsetId || '') && /^\d+$/.test(params.get('act') || '') && !params.get('selected_ad_ids')) {
+    state.draftSelection = adsetId;
+  }
+  renderSelection();
   if (state.manual && !parsed.adIds.length) return;
   applySelection(parsed.adIds, { isHash: parsed.isHash });
 }
@@ -194,10 +227,11 @@ function showResults(title, groups, details = null) {
   body.replaceChildren();
   lastResults = details;
   $('copyResultDetails').hidden = !details;
+  $('dismissDraft').hidden = details?.mode !== 'draft';
   const canReload = Array.isArray(details)
     ? details.some((row) => row.success)
     : Boolean(details?.adsetId || details?.campaignId);
-  $('reloadAfterRun').hidden = !canReload;
+  $('reloadAfterRun').hidden = details?.mode === 'draft' || !canReload;
 
   for (const group of groups) {
     if (!group.items.length) continue;
@@ -671,7 +705,7 @@ async function runDuplication() {
     const failed = results.filter((row) => !row.success).length;
     showResults(failed ? 'Finished with errors' : 'Ads duplicated', summarizeResults(results), results);
     showStatus(
-      `${results.length - failed} new ads created, ${failed} failed · ${secondsSince(started)}. The source creative ID was reused.`,
+      `${results.length - failed} PAUSED ads created, ${failed} failed · ${secondsSince(started)}. The source creative ID was reused.`,
       failed ? 'error' : 'ok',
     );
   } catch (error) {
@@ -679,6 +713,229 @@ async function runDuplication() {
     showStatus(error.message, 'error');
   }
 }
+
+// Native drafts run in the content script, so closing the popup does not lose
+// the operation. Session checkpoints restore progress/results when reopened.
+let checkingDraft = false;
+async function refreshDraft() {
+  if (checkingDraft) return;
+  checkingDraft = true;
+  try {
+    const run = await send('draftStatus');
+    state.draftRun = run;
+    $('reviewDraft').hidden = !run || run.result.status === 'running';
+    renderSelection();
+    if (!run) return;
+    const result = run.result;
+    $('stopDraft').hidden = result.status !== 'running';
+    $('stopDraft').disabled = run.stopRequested;
+    if (result.status === 'running') {
+      setBusy(result.phase, run.stopRequested
+        ? 'Stopping between interactions…'
+        : 'Keep this Ads Manager tab open. Do not change its selection.');
+      return;
+    }
+    clearBusy();
+    if (state.draftShown === run.runId) return;
+    state.draftShown = run.runId;
+    const rows = result.rows || [];
+    const attach = result.kind === 'attach';
+    const groups = [{
+      title: result.status === 'completed' ? (attach ? 'Attached original posts' : 'Saved unpublished drafts') : 'Run details',
+      kind: result.status === 'completed' ? 'ok' : 'fail',
+      items: [
+        result.error || result.phase,
+        result.draftAdsetId ? `${attach ? 'Copied' : 'Draft'} ad set: ${result.draftAdsetId}` :
+          result.duplicationAttempted ? 'Duplication was attempted; its outcome needs inspection.' :
+            attach ? 'No posts were attached.' : 'No duplication was attempted.',
+        `No automatic reload. Inspect the ${attach ? 'ads' : 'drafts'} in Ads Manager before starting another run.`,
+      ],
+    }, {
+      title: 'Source → intended post → draft verification', kind: rows.every((row) => row.saved) ? 'ok' : 'fail',
+      items: rows.map((row) => `${row.name || 'Ad'} [${row.sourceAdId}] → post ${row.postId} (Page ${row.pageId})` +
+        ` → draft ${row.draftAdId || 'unidentified'} · attached: ${row.attached ? 'verified' : 'not verified'}` +
+        ` · saved: ${row.saved ? 'verified' : 'not verified'}${row.error ? ` · ${row.error}` : ''}${row.note ? ` · ${row.note}` : ''}`),
+    }];
+    if (resultDialog.open) resultDialog.close();
+    showResults(result.phase, groups, result);
+    showStatus(result.phase, result.status === 'completed' ? 'ok' : 'error');
+  } finally { checkingDraft = false; }
+}
+
+async function runDraft() {
+  showStatus('');
+  state.draftShown = null;
+  setBusy('Reading source ads', 'Experimental English UI profile; stops if a step cannot be verified.');
+  try {
+    const tab = await activeTab();
+    await send('draftStart', { tabId: tab.id });
+    await refreshDraft();
+  } catch (error) {
+    clearBusy();
+    showStatus(error.message, 'error');
+  }
+}
+
+async function refreshSnapshot() {
+  try {
+    const info = await send('snapshotInfo');
+    $('captureSub').textContent = info
+      ? `Captured ${info.count} post${info.count === 1 ? '' : 's'} from “${info.name}”`
+      : 'Read the selected ad set’s ads and post IDs';
+  } catch {
+    $('captureSub').textContent = 'Read the selected ad set’s ads and post IDs';
+  }
+}
+
+async function runCapture() {
+  showStatus('');
+  setBusy('Reading source ads…', 'The source ad set stays unchanged.');
+  try {
+    const tab = await activeTab();
+    const result = await send('captureSource', { tabId: tab.id });
+    clearBusy();
+    await refreshSnapshot();
+    showStatus(
+      `Captured ${result.count} post${result.count === 1 ? '' : 's'} from “${result.name}”. ` +
+      'Duplicate the ad set in Ads Manager, select the copied ads, then click Attach captured posts.',
+      'ok',
+    );
+  } catch (error) {
+    clearBusy();
+    showStatus(error.message, 'error');
+  }
+}
+
+async function runAttach() {
+  showStatus('');
+  state.draftShown = null;
+  setBusy('Matching selected ads', 'Select every copied ad in the Ads table first.');
+  try {
+    const tab = await activeTab();
+    await send('attachStart', { tabId: tab.id });
+    await refreshDraft();
+  } catch (error) {
+    clearBusy();
+    showStatus(error.message, 'error');
+  }
+}
+
+function showStartError(error) {
+  clearBusy();
+  const details = { mode: 'error', kind: 'attach', status: 'stopped', phase: 'Could not start',
+    rows: [], duplicationAttempted: false, error: error.message };
+  showResults('Could not start', [{ kind: 'fail', title: 'Stopped', items: [error.message] }], details);
+  showStatus(error.message, 'error');
+}
+
+async function openAttachOne() {
+  showStatus('');
+  try {
+    const info = await send('snapshotInfo');
+    if (!info?.rows?.length) {
+      showStatus('Capture source posts first: select the source ad set and click Capture source posts.', 'error');
+      return;
+    }
+    const list = $('attachOneList');
+    list.replaceChildren();
+    const confirm = $('confirmAttachOne');
+    confirm.disabled = true;
+    const tabs = await chrome.tabs.query({ url: 'https://*.facebook.com/*' });
+    const candidates = tabs.filter((tab) => isAdsManager(tab.url));
+    if (!candidates.length) {
+      showStatus('Open Ads Manager in a tab first.', 'error');
+      return;
+    }
+    const active = await activeTab();
+    const tabSelect = $('attachOneTab');
+    tabSelect.replaceChildren();
+    for (const tab of candidates) {
+      let path = '';
+      let ids = [];
+      try {
+        const url = new URL(tab.url);
+        path = url.pathname;
+        ids = (url.searchParams.get('selected_ad_ids') || '').split(',').filter(Boolean);
+      } catch { /* keep empty */ }
+      const option = document.createElement('option');
+      option.value = String(tab.id);
+      option.textContent = `${(tab.title || 'Ads Manager').slice(0, 60)} — ${path}` +
+        (ids.length === 1 ? ` · ad ${ids[0]}` : '');
+      tabSelect.appendChild(option);
+    }
+    const preferred = candidates.find((tab) => tab.id === active?.id) || candidates[0];
+    if (preferred) tabSelect.value = String(preferred.id);
+    $('attachOneHint').textContent = state.adIds.length === 1
+      ? `Open ad: ${state.adIds[0]}. Pick the captured source ad with the same name — it is not auto-selected.`
+      : 'Open exactly one copied ad first.';
+    info.rows.forEach((row) => {
+      const label = document.createElement('label');
+      const radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = 'attachOne';
+      radio.value = row.sourceAdId;
+      radio.checked = false;
+      radio.addEventListener('change', () => { confirm.disabled = false; });
+      const text = document.createElement('span');
+      text.textContent = `${row.name} · post ${row.postId}`;
+      label.append(radio, text);
+      list.appendChild(label);
+    });
+    $('attachOneDialog').showModal();
+  } catch (error) {
+    showStatus(error.message, 'error');
+  }
+}
+
+$('attachOneDialog').addEventListener('close', async () => {
+  const dialog = $('attachOneDialog');
+  if (dialog.returnValue !== 'go') return;
+  const chosen = $('attachOneList').querySelector('input:checked');
+  if (!chosen) {
+    showStatus('Pick a source post first.', 'error');
+    return;
+  }
+  state.draftShown = null;
+  showStatus('');
+  setBusy('Attaching post to the open ad…', 'Do not change the Ads Manager tab.');
+  try {
+    const tabId = Number($('attachOneTab').value);
+    if (!Number.isInteger(tabId) || tabId <= 0) {
+      clearBusy();
+      showStatus('Pick the Ads Manager tab that shows the copied ad’s editor.', 'error');
+      return;
+    }
+    await send('attachStart', { tabId, sourceAdId: chosen.value });
+    await refreshDraft();
+  } catch (error) {
+    showStartError(error);
+  }
+});
+
+$('stopDraft').addEventListener('click', async () => {
+  if (!state.draftRun) return;
+  try {
+    await send('draftStop', { runId: state.draftRun.runId });
+    await refreshDraft();
+  } catch { showStatus('Stop could not reach the tab. Inspect Ads Manager before continuing.', 'error'); }
+});
+
+$('dismissDraft').addEventListener('click', async () => {
+  if (!state.draftRun) return;
+  try {
+    await send('draftDismiss', { runId: state.draftRun.runId });
+    state.draftRun = null;
+    $('reviewDraft').hidden = true;
+    resultDialog.close();
+    renderSelection();
+    showStatus('Run dismissed. Existing edits remain in Ads Manager.');
+  } catch (error) { showStatus(error.message, 'error'); }
+});
+
+$('reviewDraft').addEventListener('click', async () => {
+  state.draftShown = null;
+  await refreshDraft();
+});
 
 // ---------------------------------------------------------------------------
 // Skip prompt (carousel batches)
@@ -754,6 +1011,10 @@ $('actions').addEventListener('click', (event) => {
   if (feature === 'previews') runPreviews();
   if (feature === 'carousel') runCarousel();
   if (feature === 'duplicate') openDuplicateDialog();
+  if (feature === 'draft') runDraft();
+  if (feature === 'capture') runCapture();
+  if (feature === 'attach') runAttach();
+  if (feature === 'attachOne') openAttachOne();
 });
 
 $('backToMain').addEventListener('click', () => {
@@ -837,6 +1098,7 @@ $('reloadAfterRun').addEventListener('click', async () => {
 });
 
 resultDialog.addEventListener('close', async () => {
+  if (lastResults?.mode === 'draft' || state.draftRun) return;
   const hasChanges = Array.isArray(lastResults)
     ? lastResults.some((row) => row.success)
     : Boolean(lastResults?.adsetId || lastResults?.campaignId);
@@ -869,8 +1131,9 @@ $('confirmPlacements').addEventListener('click', (event) => {
 // Re-read the tab while the popup is open, because Ads Manager navigates with pushState.
 let pollTick = 0;
 setInterval(async () => {
-  if (state.manual) return;
   try {
+    await refreshDraft();
+    if (state.manual || state.draftRun) return;
     pollTick += 1;
     const tab = await activeTab();
     if (tab?.url) await refreshSelection();
@@ -893,4 +1156,6 @@ setInterval(async () => {
     await refreshSelection();
   }
   setSessionHint();
+  await refreshDraft();
+  await refreshSnapshot();
 })();

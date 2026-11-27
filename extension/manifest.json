@@ -1,13 +1,16 @@
 {
   "manifest_version": 3,
   "name": "Meta Ads Manager Clone Helper",
-  "version": "1.5.2",
-  "description": "Clean-room Chrome extension for bulk creative-enhancement opt-outs, preview and post-ID export, carousel placement conversion and ad duplication in Meta Ads Manager.",
+  "version": "1.7.8",
+  "description": "Meta Ads Manager tools: enhancement opt-outs, preview/post-ID export, carousel conversion, paused ad copies and native draft automation.",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
     "tabs",
     "webRequest",
+    "webNavigation",
+    "scripting",
+    "contextMenus",
     "clipboardWrite"
   ],
   "host_permissions": [
@@ -29,12 +32,46 @@
   "content_scripts": [
     {
       "matches": [
+        "https://*.facebook.com/ads/library*"
+      ],
+      "js": [
+        "src/content/ads-library-main.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://*.facebook.com/ads/library*"
+      ],
+      "js": [
+        "src/lib/adsLibrary.js",
+        "src/content/ads-library.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
         "https://*.facebook.com/*"
       ],
       "js": [
         "src/sidebar.js"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.facebook.com/*"
+      ],
+      "js": [
+        "src/content/draft-core.js",
+        "src/content/ads-manager-ui.js",
+        "src/content/draft-controller.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true,
+      "match_about_blank": true,
+      "match_origin_as_fallback": true
     }
   ],
   "web_accessible_resources": [

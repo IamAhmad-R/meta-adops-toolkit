@@ -63,7 +63,23 @@
       </button>
       <button class="action" data-feature="duplicate">
         <span class="action-title">Duplicate ads into ad sets</span>
-        <span class="action-sub">Reuse the same creative ID, without “- Copy”</span>
+        <span class="action-sub">Create real PAUSED ads using the same creative ID</span>
+      </button>
+      <button class="action" data-feature="draft" id="draftAction">
+        <span class="action-title">Duplicate ad set as draft — existing posts</span>
+        <span class="action-sub" id="draftSelection">Select one source ad set · Experimental UI automation</span>
+      </button>
+      <button class="action" data-feature="capture" id="captureAction">
+        <span class="action-title">Capture source posts</span>
+        <span class="action-sub" id="captureSub">Read the selected ad set’s ads and post IDs</span>
+      </button>
+      <button class="action" data-feature="attachOne" id="attachOneAction">
+        <span class="action-title">Attach post to current ad</span>
+        <span class="action-sub">Open one copied ad, then attach its original post</span>
+      </button>
+      <button class="action" data-feature="attach" id="attachAction">
+        <span class="action-title">Attach captured posts to selected ads</span>
+        <span class="action-sub">Bulk — requires every copied ad visible in the Ads table</span>
       </button>
     </section>
 
@@ -86,6 +102,7 @@
       <div class="hint" id="tableHint"></div>
     </section>
 
+    <button id="reviewDraft" class="secondary" hidden>Review draft run results</button>
     <div id="status" class="status" hidden></div>
   </main>
 
@@ -102,6 +119,7 @@
       <div class="spinner" aria-hidden="true"></div>
       <div id="busyText">Working…</div>
       <div class="busy-sub" id="busySub"></div>
+      <button id="stopDraft" class="secondary" hidden>Stop after current interaction</button>
     </div>
   </div>
 
@@ -158,7 +176,24 @@
       <div class="dialog-actions">
         <button id="reloadAfterRun" class="secondary" type="button" hidden>Hard reload Ads Manager</button>
         <button id="copyResultDetails" class="secondary" type="button" hidden>Copy details</button>
+        <button id="dismissDraft" class="secondary" type="button" hidden>I reviewed this run</button>
         <button value="close" class="primary">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="attachOneDialog" class="sheet">
+    <form method="dialog">
+      <h2>Attach which source post?</h2>
+      <p class="hint">The copied ad currently open will use this post. Nothing is published.</p>
+      <p class="hint" id="attachOneHint"></p>
+      <label class="hint">Editor tab
+        <select id="attachOneTab"></select>
+      </label>
+      <div id="attachOneList" class="check-list"></div>
+      <div class="dialog-actions">
+        <button value="cancel" class="secondary">Cancel</button>
+        <button id="confirmAttachOne" value="go" class="primary">Attach post</button>
       </div>
     </form>
   </dialog>

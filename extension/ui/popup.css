@@ -54,6 +54,10 @@ button:disabled {
   flex: 0 0 auto;
 }
 
+/* The sidebar overlay's close button occupies the top-right corner. Keep the
+   settings gear clear of it when the popup is embedded as the sidebar. */
+body.sidebar .topbar { padding-right: 58px; }
+
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand img { border-radius: 6px; }
 .brand-name { font-size: 15px; font-weight: 700; letter-spacing: 0.1px; }

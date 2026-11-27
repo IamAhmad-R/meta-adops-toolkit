@@ -63,6 +63,9 @@ export const SYNC_DEFAULTS = {
   preserveSocialProof: true,
   // Reload the Ads Manager tab after a finished batch so the table is fresh.
   autoRefresh: true,
+  // In Meta Ads Library, new-tab opens of a brand name go to that brand's ads
+  // instead of its Facebook Page.
+  adsLibraryBrandTab: true,
 };
 
 export async function getSyncSettings() {

@@ -35,7 +35,10 @@ function legacyCopy(text) {
   area.value = text;
   area.setAttribute('readonly', '');
   area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none;';
-  document.body.appendChild(area);
+  // A modal <dialog> makes the rest of the document inert, so a textarea on
+  // <body> cannot be selected while the results dialog is open.
+  const host = document.querySelector('dialog[open]') || document.body;
+  host.appendChild(area);
   area.focus();
   area.select();
   let ok = false;

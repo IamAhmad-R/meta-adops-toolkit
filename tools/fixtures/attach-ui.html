@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Sanitized attach fixture — not Meta's DOM</title>
+<style>
+  body { font: 14px system-ui; padding: 24px; }
+  [role="row"], [role="region"] { padding: 12px; border: 1px solid #ccc; margin: 8px; }
+  button, input, select { margin: 8px; }
+</style>
+<h1>Sanitized “attach captured posts” fixture</h1>
+<p>Synthetic accessibility contract; it does not establish live Ads Manager compatibility.</p>
+<div id="table"></div>
+<div id="editor"></div>
+<div id="dialogs"></div>
+<button id="publish">Publish all</button>
+<script src="/draft-core.js"></script>
+<script src="/ads-manager-ui.js"></script>
+<script>
+  const stats = { publishClicks: 0, duplicateClicks: 0, postSubmissions: 0 };
+  const scenario = new URLSearchParams(location.search).get('scenario') || 'success';
+  const href = (adId) => `/adsmanager/manage/adsets?act=200&selected_campaign_ids=300&selected_adset_ids=101` +
+    (adId ? `&selected_ad_ids=${adId}` : '');
+  history.replaceState({}, '', href('411,412'));
+  document.getElementById('publish').onclick = () => { stats.publishClicks++; };
+  const table = document.getElementById('table');
+  const editorHost = document.getElementById('editor');
+  const dialogs = document.getElementById('dialogs');
+  const posts = new Map([['411', '701'], ['412', '702']]);
+  const alreadyCorrect = new Set(['412']);
+  const saved = new Set(['412']);
+  const shown = { '411': '999', '412': '702' };
+
+  table.innerHTML = [
+    ['411', '8d - magnesium - static - pdp'],
+    ['412', '8c - magnesium - static - pdp'],
+  ].map(([id, name]) => `<div role="row"><a href="${href(id)}">${name}</a>
+    <span role="status">In draft</span></div>`).join('');
+  table.querySelectorAll('a').forEach((link) => {
+    link.onclick = (event) => {
+      event.preventDefault();
+      const id = new URL(link.href).searchParams.get('selected_ad_ids');
+      history.replaceState({}, '', href(id));
+      renderEditor(id);
+    };
+  });
+
+  function renderEditor(id) {
+    editorHost.innerHTML = `<div role="region" aria-label="Ad editor">
+      <a href="${href(id)}">Draft ad ${id}</a>
+      <span role="status">In draft</span>
+      <div role="region" aria-label="Identity"><a href="https://www.facebook.com/600">Example Page</a></div>
+      <label>Ad setup<select><option${alreadyCorrect.has(id) ? '' : ' selected'}>Create ad</option>
+        <option${alreadyCorrect.has(id) ? ' selected' : ''}>Use existing post</option></select></label>
+      <a class="post" href="https://www.facebook.com/600/posts/${shown[id]}">Facebook post</a>
+      <button>Enter post ID</button>
+      <span role="status" id="saved">All edits saved</span>
+    </div>`;
+    editorHost.querySelector('select').onchange = () => {
+      document.getElementById('saved').textContent = 'Saving';
+    };
+    editorHost.querySelector('button').onclick = () => {
+      dialogs.innerHTML = `<div role="dialog" aria-label="Enter post ID">
+        <label>Post ID<input type="text"></label><button>Submit</button></div>`;
+      let dispatched = false;
+      dialogs.querySelector('input').oninput = () => { dispatched = true; };
+      dialogs.querySelector('button').onclick = () => {
+        const value = dialogs.querySelector('input').value;
+        const expected = posts.get(id);
+        if (value !== expected || !dispatched) throw Error('Post value/events incorrect');
+        stats.postSubmissions++;
+        shown[id] = expected;
+        dialogs.replaceChildren();
+        editorHost.querySelector('.post').href = `https://www.facebook.com/600/posts/${expected}`;
+        queueMicrotask(() => { document.getElementById('saved').textContent = 'All edits saved'; });
+      };
+    };
+  }
+
+  const snapshot = { adsetId: '100', accountId: '200', campaignId: '300', rows: [
+    { sourceAdId: '401', name: '8d - magnesium - static - pdp', postId: '701', pageId: '600' },
+    { sourceAdId: '402', name: '8c - magnesium - static - pdp', postId: '702', pageId: '600' },
+  ] };
+  let runner;
+  const reports = [];
+  runner = new AMHDraft.AttachRunner(new AMHDraftUI.AdsManagerUI(), snapshot, async (report) => {
+    reports.push(report);
+    if (report.phase === 'Saved ad 1 of 2' && scenario === 'stop') {
+      runner.stop();
+    }
+  });
+  window.fixtureDone = runner.run().then((result) => {
+    window.fixtureResult = { result, stats, reports, saved: [...saved] };
+    return window.fixtureResult;
+  });
+</script>
+</html>

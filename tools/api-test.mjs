@@ -41,7 +41,9 @@ globalThis.fetch = async (input, init) => {
   };
 };
 
-const { setToken, clearToken, call, fetchPreviews, createCreative, fetchCreativeState } = await import('../extension/src/lib/api.js');
+const { setToken, clearToken, call, fetchPreviews, createCreative, fetchCreativeState, createDuplicateAd } = await import('../extension/src/lib/api.js');
+const { filterTrackingSpecs } = await import('../extension/src/features/duplicate.js');
+const { readDraftSource } = await import('../extension/src/features/draft-source.js');
 
 let passed = 0;
 function test(name, fn) {
@@ -192,6 +194,51 @@ await test("creative read-back reports OPT_IN and missing keys", async () => {
   assert(state.destinationOn.includes('destination:product_browsing'), 'product browsing destination should be reported');
   assert(state.destinationOn.includes('sourcing:associated_product_set_id'), 're-attached product set should be reported');
   assert(state.specPresent > 0, 'spec presence should be counted');
+});
+
+await test('ACTIVE source creates a PAUSED duplicate without modifying source or target status', async () => {
+  requests = [];
+  const source = Object.freeze({
+    id: '111', name: 'Active source', status: 'ACTIVE',
+    creative: Object.freeze({ id: '222' }),
+    tracking_specs: [
+      { 'action.type': ['offsite_conversion', 'link_click'], pixel: ['333'] },
+      { 'action.type': ['post_engagement'] },
+      { 'action.type': ['offline_conversion'], dataset: ['444'] },
+    ],
+  });
+  const original = JSON.stringify(source);
+  respond = () => ({ status: 200, body: { id: '555' } });
+  await createDuplicateAd({ targetAdsetId: '666', accountId: '777', sourceAd: source,
+    trackingSpecs: filterTrackingSpecs(source.tracking_specs) });
+  assert(requests.length === 1 && requests[0].method === 'POST', 'one ad creation request only');
+  assert(new URL(requests[0].url).pathname.endsWith('/act_777/ads'), 'must create an ad, not edit source/ad set');
+  const body = JSON.parse(requests[0].body);
+  assert(body.status === 'PAUSED', 'ACTIVE source must produce PAUSED duplicate');
+  assert(body.creative.creative_id === '222', 'source creative must be reused');
+  assert(body.adset_id === '666', 'target membership must be preserved');
+  assert(body.tracking_specs.length === 2 && body.tracking_specs[0]['action.type'].join() === 'offsite_conversion' &&
+    body.tracking_specs[1]['action.type'].join() === 'offline_conversion', 'conversion filtering must remain intact');
+  assert(JSON.stringify(source) === original, 'source object must not change');
+});
+
+await test('draft source reader paginates using GET and never follows token-bearing next URLs', async () => {
+  requests = [];
+  const ad = (id, post) => ({ id, name: 'Same name', account_id: '777', adset_id: '666',
+    creative: { id: `2${id}`, object_type: 'SHARE', effective_object_story_id: `888_${post}` } });
+  respond = (url) => {
+    const path = new URL(url);
+    if (!path.pathname.endsWith('/ads')) return { status: 200,
+      body: { id: '666', account_id: '777', campaign_id: '999', is_dynamic_creative: false } };
+    if (path.searchParams.get('after')) return { status: 200, body: { data: [ad('112', '902')] } };
+    return { status: 200, body: { data: [ad('111', '901')],
+      paging: { next: 'https://example.invalid/?access_token=do-not-follow', cursors: { after: 'cursor/2' } } } };
+  };
+  const source = await readDraftSource({ adsetId: '666', accountId: '777' });
+  assert(source.rows.length === 2 && source.rows[1].postId === '902', 'all pages should be captured');
+  assert(requests.every((request) => request.method === 'GET' && !request.body &&
+    new URL(request.url).hostname === 'graph.facebook.com' && !request.url.includes('access_token')),
+  'draft reader is read-only and keeps credentials out of pagination URLs');
 });
 
 globalThis.setTimeout = realSetTimeout;

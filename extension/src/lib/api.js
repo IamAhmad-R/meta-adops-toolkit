@@ -218,7 +218,7 @@ export async function createDuplicateAd({ targetAdsetId, accountId, sourceAd, tr
     adset_id: targetAdsetId,
     creative: { creative_id: sourceAd.creative.id },
     name: sourceAd.name,
-    status: sourceAd.status,
+    status: 'PAUSED',
   };
   if (trackingSpecs.length) body.tracking_specs = trackingSpecs;
   const result = await call(`act_${accountId}/ads`, { method: 'POST', body, retry: false });

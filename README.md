@@ -1,8 +1,8 @@
 # Meta Ads Manager Clone Helper
 
-A clean-room Chrome extension that adds four bulk workflows to **Meta Ads Manager**:
+A Chrome extension that adds bulk workflows to **Meta Ads Manager**:
 turn off creative enhancements, export previews and post IDs, convert carousels to
-placement assets, and duplicate ads across ad sets.
+placement assets, duplicate paused ads across ad sets, and automate native draft duplication.
 
 Runs entirely in your browser. No account, no server, no analytics, no Kitchn.io code.
 
@@ -20,8 +20,14 @@ Runs entirely in your browser. No account, no server, no analytics, no Kitchn.io
 | **Get previews, post IDs and export** | Fetches the shareable preview link, post ID, Instagram permalink, ad set and campaign name for every selected ad. Copy CSV, download CSV, open in Sheets, or **Copy post IDs** as short numeric IDs (one per line). |
 | **Convert carousel to placement assets** | Rebuilds a 4/6/8/10-card carousel so the first half feeds default placements and the second half becomes a vertical carousel for Stories/Reels. Uses `optimization_type: PLACEMENT` and one customization rule per placement. |
 | **Duplicate ads into ad sets** | Creates new ads in one or more target ad sets using the **same creative ID**, so the post and its social proof are reused. Only conversion tracking specs are carried over. Search, filter and group ad sets by campaign. |
+| **Duplicate ad set as draft — existing posts** | Experimental native UI automation: one ad set, one copy in its original campaign, using its original Facebook posts. Leaves saved, unpublished drafts when every step can be verified. English UI profile; live validation is still required. |
+| **Capture source posts / attach to copied ads** | Two-step manual-duplicate path: capture the source ad set’s ad IDs and post IDs, duplicate the ad set yourself in Ads Manager, select the copied ads, and attach each original post. Maps copies by unique ad name; no API creation and no publishing. |
+| **Attach post to current ad** | Open one copied ad, pick the matching source post, and the helper sets **Use existing post** and saves. No table scanning; the open ad and its editor are the only evidence. |
+| **Ads Library brand → brand ads** | In Meta Ads Library search results, clicking a brand name — or opening it in a new tab via middle-click, Ctrl/Cmd-click, or right-click — goes to that brand’s Ads Library instead of its Facebook Page, without switching away from the results. Recovers the exact page ID from Ads Library’s embedded data. Toggle in Settings. |
 
-Everything the extension creates stays **PAUSED**. It never publishes or activates an ad.
+**API duplication creates real PAUSED ads**, regardless of the source's status.
+**UI draft duplication leaves unpublished drafts**; it never uses API creation as a substitute.
+Creative-editing features modify existing ads without changing their status.
 
 ---
 
@@ -46,7 +52,8 @@ No build step, no dependencies.
 2. Click the extension icon.
    - Default mode is an in-page **sidebar**. Turn it off in Settings if you prefer a popup.
 3. Pick an action. The first time, the confirmation and results dialogs explain exactly what will happen.
-4. When the results dialog closes, the Ads Manager tab **hard-reloads** so the table is fresh. Your selection survives in the URL.
+4. For API changes, closing results can **hard-reload** Ads Manager (controlled in Settings).
+   Native draft runs suppress reload throughout saving and review.
 
 If the footer says **“Session: open Ads Manager”**, reload the Ads Manager tab once,
 wait for the table, then reopen the helper. It reads the session from the page's own
@@ -98,7 +105,167 @@ proof. That is true of any creative replacement, including Ads Manager's own edi
 - New ads reuse the source **creative ID**, so the post and engagement are shared.
 - Only `offsite_conversion` and `offline_conversion` tracking specs are copied;
   engagement/link-click specs are stripped.
-- Duplicated ads are created **PAUSED**.
+- Duplicated ads are created **PAUSED**, even when the source is ACTIVE.
+  The source ad and target ad set statuses are not changed.
+  These are real API-created ads, not Ads Manager drafts.
+
+### Duplicate ad set as draft — existing posts (experimental)
+
+![Native draft action with synthetic ad-set selection](docs/screenshots/native-drafts.png)
+
+**Validation status:** the runner, source validation, safeguards, and English UI
+adapter are implemented. Automated checks use synthetic data and a sanitized
+accessibility fixture, **not a live Meta account**. Meta's actual labels and exposed
+entity IDs vary. This version stops if its strict UI profile cannot verify a step;
+it is not yet a live-validated one-click workflow.
+
+> If the native **Duplicate** control cannot be driven reliably, use the
+> [capture-and-attach path](#attach-posts-after-duplicating-manually) instead. It
+> never clicks Duplicate.
+
+1. Reload the extension at `chrome://extensions`, then reload Ads Manager once to
+   install the updated content script.
+2. In the **Ad sets** table, select exactly **one existing ad set**. Clear any
+   selected ads, close native dialogs, and keep the source ad set visible.
+3. Choose **Duplicate ad set as draft — existing posts** in the helper.
+4. Keep the Ads Manager tab open and leave its selection unchanged while it runs.
+   It reads every page of source ads, then clicks the native **Duplicate** once.
+   If a dialog appears, it selects **Original campaign** and **one** copy; if
+   Ads Manager duplicates directly, it keeps the native defaults. It then inspects
+   the new child ads.
+5. Each uniquely matched draft is opened individually. If it already uses the
+   correct existing post, it is verified without editing. Otherwise the helper
+   selects **Use existing post**, enters the original numeric post ID, and verifies
+   the attached post, Page identity, and saved unpublished state.
+6. Review **Completed**, **Stopped**, or **Needs inspection**. **Copy details**
+   includes each source ad ID, intended Facebook post, draft ID (when identified),
+   and separate attachment/saving verification flags.
+7. **I reviewed this run** releases the run lock. It does not delete, publish, or
+   recreate anything. Closing results alone does not release it; use **Review draft
+   run results** to reopen the report.
+
+**Stop** takes effect between interactions, including during condition waits and
+between source-read pages. Any completed edits and created drafts are left in place.
+If duplication's outcome is uncertain, the helper reports a partial run and never
+clicks Duplicate again automatically. Inspect Ads Manager before starting a new run.
+Do not restart a stopped run to “resume” it: a new run requests a new copy.
+
+**If it stops before duplication, nothing was created.** Ads Manager rewrites its URL
+while it loads; that alone no longer aborts a run. The dialog names the actual reason
+(for example a different selected ad set, a missing selected row, or a missing campaign
+ID). Fix that condition and click the action again — a run that never reached the
+Duplicate click is replaced automatically. Once the click was made, the run keeps its
+lock: if neither a dialog nor a new draft appeared, it reports **Needs inspection**
+rather than clicking again.
+
+**Supported scope and limitations**
+
+- One source ad set, one copy, original campaign only. No cross-campaign or
+  multi-ad-set draft duplication.
+- Requires a usable `effective_object_story_id` and consistent Page identity.
+  The creative must report a supported static-post type; missing/unknown types stop.
+  IDs remain strings. Repeated names are supported: mapping uses Page + post
+  identity, never names or row order.
+- Multiple source ads sharing the same post are rejected before duplication:
+  their mapping would be ambiguous in this initial UI profile.
+- The mode validates the **post**, not the source creative's optional specs.
+  Placement/platform customizations, creative sourcing, enhancements, dynamic
+  voice and asset-feed text variants are not carried: the draft's creative is the
+  original post. A source with several media assets is allowed and flagged in the
+  results; the draft uses only the post. Rejected before duplication:
+  dynamic-creative ad sets (or unknown state), catalog/template/product-set/
+  destination creatives, carousels, and carousel/collection/multi-asset formats.
+  Missing or mismatched post/Page IDs also stop. There is no replacement-post
+  fallback and no guarantee that Instagram engagement is preserved.
+- A Facebook post ID does **not** guarantee preservation of Instagram engagement.
+- The captured URL identifies the source ad set; row selection is corroboration
+  when Ads Manager exposes it, not a requirement. The UI must expose entity links
+  with account/campaign/ad-set/ad IDs, distinct unpublished statuses, an identified
+  ad editor, original Facebook post links, Page identity links, and saved-state
+  indicators. The campaign ID may come from the row link or its campaign-group
+  header. Virtualized/hidden child rows, unsupported language/layout, or missing
+  evidence cause a stop. See the
+  [UI adapter contract and live-validation notes](docs/native-drafts.md).
+- After creation, a failed identity or save check means **Needs inspection**, not
+  success. No Graph queries are used to inspect unpublished drafts.
+- No new permissions, dependencies, external services, or native publishing
+  clicks are used. Other helper mutation actions are blocked until run review.
+
+### Attach posts after duplicating manually
+
+This path does the native duplicate yourself and only automates the post attachment.
+It works when the Duplicate control's dialog or menu cannot be verified.
+
+1. In the **Ad sets** table, select the source ad set and click **Capture source
+   posts**. This stores each ad's ID, name, Page and post ID. Nothing is changed.
+2. Duplicate the ad set in Ads Manager as you normally would, and leave the copied
+   ads as drafts.
+3. In the **Ads** table for the duplicated ad set, select **all copied ads**, then
+   click **Attach captured posts to selected ads**.
+4. The helper finds each copied row by **unique ad name** (a trailing
+   “- Copy” / “(Copy)” is ignored), opens it, reads the copied ad ID from the URL,
+   then selects **Use existing post**, enters the captured post ID, verifies the
+   Page/post/save state, and moves on.
+
+**Requirements and limits**
+
+- Select **every** copied ad and keep the source snapshot current. A missing or
+  extra copied ad stops the run.
+- Source ad names must be unique within the ad set. If two source ads share a name,
+  the run stops rather than guessing by order.
+- Copied ads must show an unpublished/draft status and expose a visible ad link and
+  row; the editor must expose the Ad setup control, Post ID dialog, Page link and
+  saved indicator. Missing evidence stops the run.
+- A copied ad that already uses the correct post is verified and skipped without an
+  edit.
+- No API POST requests, no replacement posts, no publishing or activation clicks.
+- The snapshot and run progress live in extension session storage; capture again
+  after the browser session ends.
+
+### Attach one ad at a time (recommended if the table cannot be read)
+
+This is the most reliable mode: it never reads the ad table. The open ad and its
+editor are the only page surfaces.
+
+1. Capture the source posts first (above).
+2. In Ads Manager, open **one** copied ad so its editor is visible and the URL
+   contains a single `selected_ad_ids`. If several Ads Manager tabs are open, the
+   helper targets the tab with exactly one open ad.
+3. Click **Attach post to current ad**.
+4. Pick the matching source ad from the captured list and confirm.
+5. The helper switches **Setup** from “Create ad and message” to **Use existing
+   post**, enters the ID under **Creative → Enter post ID**, clicks the ✓ confirm,
+   and verifies the post preview. If no save badge is visible, it adds a note to
+   confirm the draft save in Ads Manager.
+6. Repeat for each copied ad. Review/dismiss each run before starting the next.
+
+This mode requires exactly one open ad (`selected_ad_ids` must not be a multi-ad
+selection). It does not navigate, reload, duplicate, or publish. The helper runs in
+all frames and starts in the frame that actually shows the Setup control, so an
+editor rendered inside an iframe is supported.
+
+### Meta Ads Library brand links
+
+Settings → **Meta Ads Library** → **Open brand names in their Ads Library** (on by
+default).
+
+In Meta Ads Library search results, a brand name normally links to the brand's
+Facebook Page. With this on:
+
+- **Click**, **middle-click**, or **Ctrl/Cmd-click** a brand name opens its Ads
+  Library in a background tab; the search results tab stays in front.
+- **Right-click → Open brand Ads Library in new tab** is added to the context menu.
+  The native **Open link in new tab** is also pointed at the brand library while
+  the menu is open.
+
+The helper uses an explicit `view_all_page_id` / `page_id` when Ads Library exposes
+one, and also reads the page’s embedded `page_id` → `page_name` pairs (for example
+`hoop → 103150215814496`, `TATA 1mg Wellness → 650993244762601`). A numeric
+**profile** URL such as `facebook.com/61575209741577/` is not trusted — that profile
+ID can be different from the ID Ads Library filters on. If no exact ID is found, it
+falls back to an exact brand-name Ads Library search instead of the Page. It also
+decodes `l.facebook.com/l.php` redirects first and keeps the current search country.
+The feature runs only on `facebook.com/ads/library`.
 
 ---
 
@@ -119,7 +286,8 @@ proof. That is true of any creative replacement, including Ads Manager's own edi
   ad-account mutation limit sooner.
 - **Keep likes and comments** — reuse the ad's existing post when possible.
 - **Verify every creative** — read each new creative back (one extra call per ad).
-- **Hard-reload Ads Manager after a batch** — on by default.
+- **Hard-reload Ads Manager after a batch** — on by default for API changes;
+  suppressed for native draft saving and review.
 
 **Recent enhancement runs**
 - Last 500 runs, stored locally: ad ID, old creative ID, old post ID, new creative ID.
@@ -144,6 +312,7 @@ to `graph.facebook.com`.
 | `tabs` | read the current tab URL (ad selection) and reload the page |
 | `webRequest` | observe the Ads Manager Graph request that carries the token |
 | `clipboardWrite` | copy previews and post IDs from the sidebar iframe with the legacy command, because the host page’s Permissions-Policy blocks the async Clipboard API there |
+| `contextMenus` | adds the **Open brand Ads Library in new tab** item on Meta Ads Library links |
 | `host_permissions` | `*.facebook.com` (page + token) and `graph.facebook.com` (API) |
 
 There is no `<all_urls>`, no `scripting`, no remote server and no third-party analytics.
@@ -152,9 +321,9 @@ There is no `<all_urls>`, no `scripting`, no remote server and no third-party an
 
 ## Limits and good to know
 
-- **Meta has no draft state in the API.** Ads Manager drafts exist only in the UI and
-  cannot be created or edited by an extension. API-created objects are always real
-  objects; this extension creates them `PAUSED`, which cannot spend.
+- **The public Marketing API has no genuine Ads Manager draft state.**
+  API duplicates are real PAUSED ads. An extension can separately automate the
+  native interface to create/edit unpublished drafts; this is the experimental UI mode.
 - **Batch size:** 25–50 ads per run is a practical start. Meta's ad-account mutation rate
   limit is the real ceiling; rate-limited calls are retried with 2s/4s backoff. One
   failing ad never stops the others.
@@ -188,6 +357,10 @@ There is no `<all_urls>`, no `scripting`, no remote server and no third-party an
 - No backend, no account, no telemetry.
 - The token never leaves your browser except as the auth header to `graph.facebook.com`.
 - Settings sync through Chrome; the token and run log stay local.
+- Native draft progress and the run lock are stored in extension session storage,
+  including source/draft IDs, names, intended posts, and verification flags.
+  Closing/reopening the helper retains them; ending the browser session clears
+  them. Inspect any interrupted drafts manually before starting again.
 - No Kitchn.io code, assets or branding are included.
 
 ---
@@ -195,7 +368,7 @@ There is no `<all_urls>`, no `scripting`, no remote server and no third-party an
 ## Development
 
 ```bash
-npm test          # 37 assertions: selection, payloads, CSV, Graph client, concurrency
+npm test          # domain, API request, concurrency, draft safety and worker smoke checks
 node tools/check.mjs   # manifest paths, JS syntax, imports, element ids, key list
 ```
 
@@ -207,7 +380,8 @@ extension/          loadable Manifest V3 extension
   src/
     background.js   service worker: token capture, message router
     sidebar.js      in-page sidebar overlay
-    features/       enhancements, carousel, duplicate
+    content/        native draft runner, UI adapter and message controller
+    features/       enhancements, carousel, duplicate, read-only draft source/session
     lib/            Graph client, errors, CSV, IDs, concurrency pool
   ui/               popup, options, styles
   icons/
@@ -225,7 +399,9 @@ Rebuild icons with `node tools/make-icons.mjs`. Serve the UI for development wit
 
 **Is it free?** Yes, MIT licensed. Use it, fork it, change it.
 
-**Does it publish or spend?** No. Every created object is `PAUSED`; activation is manual.
+**Does it publish or spend?** API duplication creates PAUSED ads. Native draft mode
+never clicks publishing or activation controls. Existing-ad creative edits do not
+pause an already-active source ad.
 
 **Does it work in Edge/Brave?** Any Chromium browser with Manifest V3 and Chrome 116+.
 
@@ -233,11 +409,11 @@ Rebuild icons with `node tools/make-icons.mjs`. Serve the UI for development wit
 creative replacement can create a new post. This extension tries to reuse the existing
 post first and records what it replaced.
 
-**Can it create true drafts?** No. Meta's API cannot create Ads Manager drafts. Paused is
-the closest state that cannot spend.
+**Can it create true drafts?** The public API cannot. The separate experimental
+UI mode operates Ads Manager's native draft flow, reporting completion only after
+UI verification. PAUSED API copies are not drafts.
 
-**Is this the Kitchn.io extension?** No. It is an independent clean-room implementation of
-the same four workflows, with no shared code or backend.
+**Is this the Kitchn.io extension?** No. This repository is a separate extension.
 
 ---
 

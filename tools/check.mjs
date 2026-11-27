@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const ROOT = "D:/opencode/meta-ads-clone";
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const EXT = join(ROOT, "extension");
 const problems = [];
 
