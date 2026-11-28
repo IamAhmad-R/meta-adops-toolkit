@@ -2,9 +2,12 @@
 // (file:// blocks ES module imports).
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { extname, join, normalize } from "node:path";
+import { dirname, extname, join, normalize, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const ROOT = "D:/opencode/meta-ads-clone/extension";
+// Resolve relative to this script, not the current working directory, so a
+// checkout can live anywhere (the extension/ folder is one level up).
+const ROOT = normalize(resolve(dirname(fileURLToPath(import.meta.url)), "..", "extension"));
 const PORT = Number(process.argv[2] || 8787);
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -14,11 +17,15 @@ const TYPES = {
   ".json": "application/json",
 };
 
+function insideRoot(file) {
+  return file === ROOT || file.startsWith(ROOT + sep);
+}
+
 createServer(async (request, response) => {
   const url = new URL(request.url, "http://localhost");
   const requested = decodeURIComponent(url.pathname) === "/" ? "/ui/popup.html" : decodeURIComponent(url.pathname);
   const file = normalize(join(ROOT, requested));
-  if (!file.startsWith(normalize(ROOT))) {
+  if (!insideRoot(file)) {
     response.writeHead(403).end("forbidden");
     return;
   }

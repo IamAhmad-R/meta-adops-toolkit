@@ -1,14 +1,19 @@
 {
   "name": "meta-ads-manager-clone-helper",
-  "version": "1.7.8",
+  "version": "1.7.9",
   "private": true,
   "type": "module",
   "description": "Clean-room Chrome extension for bulk Meta Ads Manager workflows",
   "license": "MIT",
   "scripts": {
     "check": "node tools/check.mjs",
-    "test": "node tools/selftest.mjs && node tools/api-test.mjs && node tools/pool-test.mjs && node tools/draft-test.mjs && node tools/ads-library-test.mjs && node tools/smoke.mjs",
+    "test": "node tools/selftest.mjs && node tools/api-test.mjs && node tools/pool-test.mjs && node tools/draft-test.mjs && node tools/ads-library-test.mjs && node tools/popup-test.mjs && node tools/smoke.mjs",
+    "test:browser": "node tools/browser-test.mjs",
     "icons": "node tools/make-icons.mjs",
     "serve": "node tools/serve.mjs 8787"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0",
+    "puppeteer-core": "^25.19.0"
   }
 }

@@ -20,7 +20,7 @@ Runs entirely in your browser. No account, no server, no analytics, no Kitchn.io
 | **Get previews, post IDs and export** | Fetches the shareable preview link, post ID, Instagram permalink, ad set and campaign name for every selected ad. Copy CSV, download CSV, open in Sheets, or **Copy post IDs** as short numeric IDs (one per line). |
 | **Convert carousel to placement assets** | Rebuilds a 4/6/8/10-card carousel so the first half feeds default placements and the second half becomes a vertical carousel for Stories/Reels. Uses `optimization_type: PLACEMENT` and one customization rule per placement. |
 | **Duplicate ads into ad sets** | Creates new ads in one or more target ad sets using the **same creative ID**, so the post and its social proof are reused. Only conversion tracking specs are carried over. Search, filter and group ad sets by campaign. |
-| **Duplicate ad set as draft — existing posts** | Experimental native UI automation: one ad set, one copy in its original campaign, using its original Facebook posts. Leaves saved, unpublished drafts when every step can be verified. English UI profile; live validation is still required. |
+| **Duplicate ad set as an unpublished draft — existing posts** | Experimental native UI automation: one ad set, one copy in its original campaign, using its original Facebook posts. Leaves saved, unpublished drafts when every step can be verified. English UI profile; live validation is still required. |
 | **Capture source posts / attach to copied ads** | Two-step manual-duplicate path: capture the source ad set’s ad IDs and post IDs, duplicate the ad set yourself in Ads Manager, select the copied ads, and attach each original post. Maps copies by unique ad name; no API creation and no publishing. |
 | **Attach post to current ad** | Open one copied ad, pick the matching source post, and the helper sets **Use existing post** and saves. No table scanning; the open ad and its editor are the only evidence. |
 | **Ads Library brand → brand ads** | In Meta Ads Library search results, clicking a brand name — or opening it in a new tab via middle-click, Ctrl/Cmd-click, or right-click — goes to that brand’s Ads Library instead of its Facebook Page, without switching away from the results. Recovers the exact page ID from Ads Library’s embedded data. Toggle in Settings. |
@@ -39,7 +39,7 @@ Creative-editing features modify existing ads without changing their status.
 4. Click **Load unpacked** and select the **`extension`** folder — the one containing `manifest.json`.
 5. Pin the extension from the puzzle-piece menu.
 
-No build step, no dependencies.
+No build step for the extension; the test suite uses development-only npm tools.
 
 > The extension needs Chrome **116 or newer** and an Ads Manager tab where you are
 > signed in.
@@ -101,7 +101,7 @@ proof. That is true of any creative replacement, including Ads Manager's own edi
 ### Duplicate ads into ad sets
 
 - Choose one or more target ad sets (search, status filter, campaign grouping,
-  select-all, load more).
+  select-all, load more). The confirmation reads **“Create N PAUSED ads in M ad sets.”**
 - New ads reuse the source **creative ID**, so the post and engagement are shared.
 - Only `offsite_conversion` and `offline_conversion` tracking specs are copied;
   engagement/link-click specs are stripped.
@@ -109,7 +109,7 @@ proof. That is true of any creative replacement, including Ads Manager's own edi
   The source ad and target ad set statuses are not changed.
   These are real API-created ads, not Ads Manager drafts.
 
-### Duplicate ad set as draft — existing posts (experimental)
+### Duplicate ad set as an unpublished draft — existing posts (experimental)
 
 ![Native draft action with synthetic ad-set selection](docs/screenshots/native-drafts.png)
 
@@ -127,7 +127,7 @@ it is not yet a live-validated one-click workflow.
    install the updated content script.
 2. In the **Ad sets** table, select exactly **one existing ad set**. Clear any
    selected ads, close native dialogs, and keep the source ad set visible.
-3. Choose **Duplicate ad set as draft — existing posts** in the helper.
+3. Choose **Duplicate ad set as an unpublished draft - existing posts** in the helper.
 4. Keep the Ads Manager tab open and leave its selection unchanged while it runs.
    It reads every page of source ads, then clicks the native **Duplicate** once.
    If a dialog appears, it selects **Original campaign** and **one** copy; if
@@ -311,6 +311,7 @@ to `graph.facebook.com`.
 | `storage` | settings, session token, local run log |
 | `tabs` | read the current tab URL (ad selection) and reload the page |
 | `webRequest` | observe the Ads Manager Graph request that carries the token |
+| `webNavigation` | enumerate the editor frame used by the native draft attach workflow |
 | `clipboardWrite` | copy previews and post IDs from the sidebar iframe with the legacy command, because the host page’s Permissions-Policy blocks the async Clipboard API there |
 | `contextMenus` | adds the **Open brand Ads Library in new tab** item on Meta Ads Library links |
 | `host_permissions` | `*.facebook.com` (page + token) and `graph.facebook.com` (API) |
@@ -368,9 +369,16 @@ There is no `<all_urls>`, no `scripting`, no remote server and no third-party an
 ## Development
 
 ```bash
-npm test          # domain, API request, concurrency, draft safety and worker smoke checks
-node tools/check.mjs   # manifest paths, JS syntax, imports, element ids, key list
+npm install            # development-only test tools (jsdom, puppeteer-core)
+npm test               # domain, API request, ad-set filter, draft safety and worker checks
+npm run check          # manifest paths, JS syntax, imports, element ids, key list
+npm run test:browser   # real Chromium: popup/sidebar fixture, Paused filter, worker restart
 ```
+
+`npm run test:browser` uses an installed Chrome/Chromium. Set `CHROME_PATH` if
+auto-detection does not find one. It always uses a fresh temporary profile and
+loads `extension/` as an unpacked extension. Set `AMH_KEEP_PROFILE=1` to keep the
+profile for inspection.
 
 Structure:
 

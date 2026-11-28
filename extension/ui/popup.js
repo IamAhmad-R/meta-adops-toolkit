@@ -92,9 +92,11 @@ function applySelection(adIds, { isHash = false } = {}) {
 
 function renderSelection() {
   const count = state.adIds.length;
-  els.selectionTitle.textContent = count === 1 ? '1 ad selected' : `${count} ads selected`;
+  let title = `${count} ads selected`;
+  if (count === 1) title = '1 ad selected';
+  else if (count === 0 && state.draftSelection) title = '1 ad set selected';
+  if (els.selectionTitle.textContent !== title) els.selectionTitle.textContent = title;
   if (count === 0) {
-    if (state.draftSelection) els.selectionTitle.textContent = '1 ad set selected';
     els.selectionSub.textContent = state.draftSelection ? 'Ready for native draft duplication.' : state.isHash
       ? 'Selection is hash-only — enter ad IDs manually.'
       : 'Select ads in Ads Manager, or enter IDs manually.';
@@ -122,8 +124,8 @@ function renderSelection() {
     }
   });
   $('draftSelection').textContent = state.draftSelection
-    ? `Ad set ${state.draftSelection} · One copy · Experimental English UI profile`
-    : 'Select one source ad set · Experimental UI automation';
+    ? `Ad set ${state.draftSelection} · One copy · Unpublished draft · Experimental English UI profile`
+    : 'Select one source ad set · Unpublished draft only';
 }
 
 async function refreshSelection() {
@@ -555,6 +557,10 @@ const adsetState = {
   statuses: [],
   search: '',
 };
+// Every reset (dialog open or status change) starts a new generation. A
+// response is applied only if it belongs to the current generation, so a slow
+// "All statuses" page cannot repopulate a "Paused" list.
+let adsetRequest = 0;
 
 function campaignLabel(adset) {
   return adset.campaign?.name || `Campaign ${adset.campaign_id}`;
@@ -572,8 +578,10 @@ function renderAdsets() {
   const list = $('adsetList');
   const visible = visibleAdsets();
   list.replaceChildren();
+  list.setAttribute('aria-busy', String(adsetState.loading));
 
-  $('loadedCount').textContent = `${adsetState.items.length} loaded`;
+  const loadedText = `${adsetState.items.length} loaded`;
+  if ($('loadedCount').textContent !== loadedText) $('loadedCount').textContent = loadedText;
   const selectAll = $('selectAllAdsets');
   selectAll.checked = visible.length > 0 && visible.every((adset) => adsetState.selected.has(adset.id));
   selectAll.indeterminate =
@@ -582,6 +590,7 @@ function renderAdsets() {
   if (!visible.length) {
     const hint = document.createElement('div');
     hint.className = 'hint';
+    hint.setAttribute('role', 'status');
     hint.textContent = adsetState.loading ? 'Loading ad sets…' : 'No ad sets match.';
     list.appendChild(hint);
     updateDuplicateSummary();
@@ -645,43 +654,59 @@ function renderAdsets() {
 
 function updateDuplicateSummary() {
   const count = adsetState.selected.size;
-  $('dupSummary').textContent = count
-    ? `${state.adIds.length} ad${state.adIds.length === 1 ? '' : 's'} × ${count} ad set${count === 1 ? '' : 's'} = ${state.adIds.length * count} new ads.`
-    : 'Select at least one ad set.';
-  $('confirmDuplicate').disabled = count === 0;
+  const total = state.adIds.length * count;
+  const summary = count
+    ? `Create ${total} PAUSED ad${total === 1 ? '' : 's'} in ${count} ad set${count === 1 ? '' : 's'}.`
+    : 'Select at least one ad set to create PAUSED ads.';
+  if ($('dupSummary').textContent !== summary) $('dupSummary').textContent = summary;
+  // A reset clears the selection immediately, so an old selection can never
+  // submit while the new status results are still loading.
+  $('confirmDuplicate').disabled = count === 0 || adsetState.loading;
 }
 
 async function loadAdsets({ reset = false } = {}) {
-  if (adsetState.loading) return;
+  // Load-more only appends to the current generation. A reset always starts a
+  // new one, even while an older request is still in flight.
+  if (!reset && adsetState.loading) return;
   if (reset) {
+    adsetRequest += 1;
     adsetState.items = [];
     adsetState.after = null;
     adsetState.selected.clear();
   }
+  const request = adsetRequest;
+  const after = reset ? null : adsetState.after;
+  const statuses = [...adsetState.statuses];
   adsetState.loading = true;
   renderAdsets();
   try {
     if (!state.accountId) {
       state.accountId = await send('accountId', { adIds: state.adIds });
+      if (request !== adsetRequest) return;
       renderSelection();
     }
     const page = await send('adsets', {
       accountId: state.accountId,
-      after: adsetState.after,
-      statuses: adsetState.statuses,
+      after,
+      statuses,
     });
+    if (request !== adsetRequest) return;
     adsetState.items.push(...(page.data || []));
     adsetState.after = page.paging?.cursors?.after ?? null;
     $('loadMoreAdsets').hidden = !adsetState.after;
   } catch (error) {
+    if (request !== adsetRequest) return;
     const hint = document.createElement('div');
     hint.className = 'hint';
+    hint.setAttribute('role', 'alert');
     hint.textContent = error.message;
     $('adsetList').replaceChildren(hint);
     showStatus(error.message, 'error');
   } finally {
-    adsetState.loading = false;
-    renderAdsets();
+    if (request === adsetRequest) {
+      adsetState.loading = false;
+      renderAdsets();
+    }
   }
 }
 
@@ -694,7 +719,7 @@ async function openDuplicateDialog() {
 
 async function runDuplication() {
   const adsetIds = [...adsetState.selected];
-  if (!adsetIds.length) return;
+  if (!adsetIds.length || adsetState.loading) return;
   duplicateDialog.close();
   showStatus('');
   const started = performance.now();
@@ -740,8 +765,16 @@ async function refreshDraft() {
     state.draftShown = run.runId;
     const rows = result.rows || [];
     const attach = result.kind === 'attach';
+    const rowText = (row) => `${row.name || 'Ad'} [${row.sourceAdId}] → post ${row.postId} (Page ${row.pageId})` +
+      ` → ${attach ? 'copied ad' : 'draft'} ${row.draftAdId || 'unidentified'}` +
+      ` · attached: ${row.attached ? 'verified' : 'not verified'}` +
+      ` · saved: ${row.saved ? 'verified' : 'not verified'}` +
+      `${row.note ? ` · ${row.note}` : ''}`;
+    const verified = rows.filter((row) => row.attached && row.saved);
+    const needsAttention = rows.filter((row) => !(row.attached && row.saved));
+    const completedTitle = attach ? 'Attached original posts' : 'Saved unpublished drafts';
     const groups = [{
-      title: result.status === 'completed' ? (attach ? 'Attached original posts' : 'Saved unpublished drafts') : 'Run details',
+      title: result.status === 'completed' ? completedTitle : 'Run details',
       kind: result.status === 'completed' ? 'ok' : 'fail',
       items: [
         result.error || result.phase,
@@ -750,12 +783,21 @@ async function refreshDraft() {
             attach ? 'No posts were attached.' : 'No duplication was attempted.',
         `No automatic reload. Inspect the ${attach ? 'ads' : 'drafts'} in Ads Manager before starting another run.`,
       ],
-    }, {
-      title: 'Source → intended post → draft verification', kind: rows.every((row) => row.saved) ? 'ok' : 'fail',
-      items: rows.map((row) => `${row.name || 'Ad'} [${row.sourceAdId}] → post ${row.postId} (Page ${row.pageId})` +
-        ` → draft ${row.draftAdId || 'unidentified'} · attached: ${row.attached ? 'verified' : 'not verified'}` +
-        ` · saved: ${row.saved ? 'verified' : 'not verified'}${row.error ? ` · ${row.error}` : ''}${row.note ? ` · ${row.note}` : ''}`),
     }];
+    if (verified.length) {
+      groups.push({
+        title: attach ? 'Verified attached posts' : 'Verified unpublished drafts',
+        kind: 'ok',
+        items: verified.map(rowText),
+      });
+    }
+    if (needsAttention.length) {
+      groups.push({
+        title: 'Needs attention',
+        kind: 'fail',
+        items: needsAttention.map((row) => `${rowText(row)}${row.error ? ` · ${row.error}` : ''}`),
+      });
+    }
     if (resultDialog.open) resultDialog.close();
     showResults(result.phase, groups, result);
     showStatus(result.phase, result.status === 'completed' ? 'ok' : 'error');
@@ -765,7 +807,7 @@ async function refreshDraft() {
 async function runDraft() {
   showStatus('');
   state.draftShown = null;
-  setBusy('Reading source ads', 'Experimental English UI profile; stops if a step cannot be verified.');
+  setBusy('Reading source ads', 'Creates an unpublished draft; stops if a step cannot be verified.');
   try {
     const tab = await activeTab();
     await send('draftStart', { tabId: tab.id });

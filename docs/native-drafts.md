@@ -9,6 +9,13 @@
   Browser checks exercise the real DOM adapter against it: two identically named
   ads in reversed order; one needing an existing-post change and one already
   correct; save/reopen verification; Stop after the first ad; and a Page mismatch.
+- `tools/browser-test.mjs` loads the real unpacked extension in Chromium. It drives
+  the actual popup's Paused-filter race with mocked Graph responses, exercises the
+  existing iframe sidebar, and terminates only the background service worker after
+  one accepted Duplicate click. The reopened helper restores the session checkpoint
+  as **Needs inspection**, reads it from Chrome's real `storage.session`, and the
+  fixture's outside-the-worker Duplicate counter stays at **1**. No live Meta
+  account or request is used.
 - The fixture is not a recording of Meta's DOM. No live account was used to
   validate the selectors or save semantics. No test creates or publishes live ads.
 
@@ -88,7 +95,9 @@ runs `AttachRunner`:
 
 The attach fixture (`tools/fixtures/attach-ui.html`) covers a correct completion with
 one skip and one attachment, plus Stop after the first saved ad. It also checks that
-no duplicate or publish control is clicked.
+no duplicate or publish control is clicked. The worker-restart fixture
+(`tools/fixtures/draft-worker.html`) is used only by `npm run test:browser`; it keeps
+the Duplicate counter in the page, outside the worker.
 
 **Current-ad mode:** `Attach post to current ad` sends one captured source row with
 `current: true`. `attachSelection` then requires exactly one open `selected_ad_ids`,

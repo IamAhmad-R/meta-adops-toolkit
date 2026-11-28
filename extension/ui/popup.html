@@ -22,7 +22,7 @@
     <section class="card" id="selectionCard">
       <div class="card-head">
         <div>
-          <div class="card-title" id="selectionTitle">No ads selected</div>
+          <div class="card-title" id="selectionTitle" aria-live="polite">No ads selected</div>
           <div class="card-sub" id="selectionSub">Select ads in Ads Manager to begin.</div>
         </div>
         <div class="head-actions">
@@ -66,8 +66,8 @@
         <span class="action-sub">Create real PAUSED ads using the same creative ID</span>
       </button>
       <button class="action" data-feature="draft" id="draftAction">
-        <span class="action-title">Duplicate ad set as draft — existing posts</span>
-        <span class="action-sub" id="draftSelection">Select one source ad set · Experimental UI automation</span>
+        <span class="action-title">Duplicate ad set as an unpublished draft — existing posts</span>
+        <span class="action-sub" id="draftSelection">Select one source ad set · Unpublished draft only</span>
       </button>
       <button class="action" data-feature="capture" id="captureAction">
         <span class="action-title">Capture source posts</span>
@@ -103,7 +103,7 @@
     </section>
 
     <button id="reviewDraft" class="secondary" hidden>Review draft run results</button>
-    <div id="status" class="status" hidden></div>
+    <div id="status" class="status" role="status" aria-live="polite" hidden></div>
   </main>
 
   <footer class="footer">
@@ -123,9 +123,9 @@
     </div>
   </div>
 
-  <dialog id="placementDialog" class="sheet">
+  <dialog id="placementDialog" class="sheet" aria-labelledby="placementTitle">
     <form method="dialog">
-      <h2>Select placements</h2>
+      <h2 id="placementTitle">Select placements</h2>
       <p class="hint">
         The first half of the carousel cards becomes the default feed carousel. The second half
         becomes the vertical carousel for every placement you tick below. Cards are never reordered
@@ -139,11 +139,11 @@
     </form>
   </dialog>
 
-  <dialog id="duplicateDialog" class="sheet wide">
+  <dialog id="duplicateDialog" class="sheet wide" aria-labelledby="duplicateTitle">
     <div class="dialog-body">
-      <h2>Duplicate ads</h2>
+      <h2 id="duplicateTitle">Duplicate ads</h2>
       <div class="row gap">
-        <input id="adsetSearch" type="search" placeholder="Search ad sets" />
+        <input id="adsetSearch" type="search" placeholder="Search ad sets" aria-label="Search ad sets" />
         <select id="statusFilter" aria-label="Ad set status">
           <option value="">All statuses</option>
           <option value="ACTIVE">Active</option>
@@ -153,23 +153,23 @@
       </div>
       <div class="row between select-all-row">
         <label class="select-all"><input type="checkbox" id="selectAllAdsets" /> Select all loaded</label>
-        <span class="hint" id="loadedCount"></span>
+        <span class="hint" id="loadedCount" role="status" aria-live="polite"></span>
       </div>
-      <div class="adset-list" id="adsetList">
+      <div class="adset-list" id="adsetList" aria-busy="false" aria-label="Ad sets">
         <div class="hint">Loading ad sets…</div>
       </div>
       <div class="row gap between">
-        <button id="loadMoreAdsets" class="link" hidden>Load more</button>
-        <span class="hint" id="dupSummary">Select at least one ad set.</span>
+        <button id="loadMoreAdsets" class="link" type="button" hidden>Load more</button>
+        <span class="hint" id="dupSummary" role="status" aria-live="polite">Select at least one ad set to create PAUSED ads.</span>
       </div>
       <div class="dialog-actions">
-        <button id="cancelDuplicate" class="secondary">Cancel</button>
-        <button id="confirmDuplicate" class="primary" disabled>Duplicate</button>
+        <button id="cancelDuplicate" class="secondary" type="button">Cancel</button>
+        <button id="confirmDuplicate" class="primary" type="button" disabled>Create PAUSED ads</button>
       </div>
     </div>
   </dialog>
 
-  <dialog id="resultDialog" class="sheet">
+  <dialog id="resultDialog" class="sheet" aria-labelledby="resultTitle">
     <form method="dialog">
       <h2 id="resultTitle">Done</h2>
       <div id="resultBody" class="result-body"></div>
@@ -182,9 +182,9 @@
     </form>
   </dialog>
 
-  <dialog id="attachOneDialog" class="sheet">
+  <dialog id="attachOneDialog" class="sheet" aria-labelledby="attachOneTitle">
     <form method="dialog">
-      <h2>Attach which source post?</h2>
+      <h2 id="attachOneTitle">Attach which source post?</h2>
       <p class="hint">The copied ad currently open will use this post. Nothing is published.</p>
       <p class="hint" id="attachOneHint"></p>
       <label class="hint">Editor tab

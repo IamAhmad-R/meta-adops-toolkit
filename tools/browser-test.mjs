@@ -1,0 +1,620 @@
+// Real-browser regression tests for the extension. Loads extension/ as an
+// unpacked Chromium extension, drives the actual popup and sidebar, mocks every
+// Meta Graph response in the service worker, and terminates the worker during a
+// native draft run. No live Meta request or mutation is made.
+//
+// Run with: npm run test:browser
+// Set CHROME_PATH to a Chromium/Chrome for Testing binary if auto-detection
+// picks the wrong one. A fresh temporary profile is used unless
+// AMH_KEEP_PROFILE=1 is set.
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const EXTENSION = join(ROOT, 'extension');
+const MANIFEST = JSON.parse(readFileSync(join(EXTENSION, 'manifest.json'), 'utf8'));
+const WORKER_PATH = MANIFEST.background.service_worker;
+const POPUP_PATH = MANIFEST.action.default_popup;
+const DRAFT_FIXTURE = readFileSync(join(ROOT, 'tools/fixtures/draft-worker.html'), 'utf8');
+const SIMPLE_FIXTURE = `<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Ads Manager fixture</title>
+<body><h1>Ads Manager synthetic fixture</h1>
+<div role="row" aria-selected="true">
+  <a href="/adsmanager/manage/adsets?act=200&selected_campaign_ids=300&selected_adset_ids=100">Source ad set</a>
+</div>
+</body></html>`;
+const ADS_URL = 'https://adsmanager.facebook.com/adsmanager/manage/ads?act=200&selected_ad_ids=101,102,103';
+const ADSET_URL = 'https://adsmanager.facebook.com/adsmanager/manage/adsets?act=200&selected_campaign_ids=300&selected_adset_ids=100';
+const WAIT_MS = 8000;
+
+let passed = 0;
+const failures = [];
+
+function delay(ms) {
+  return new Promise((resolveDelay) => setTimeout(resolveDelay, ms));
+}
+
+async function until(check, label, timeout = WAIT_MS) {
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    try {
+      const value = await check();
+      if (value) return value;
+    } catch { /* retry until the bound */ }
+    await delay(50);
+  }
+  throw new Error(`Timed out after ${timeout}ms waiting for ${label}`);
+}
+
+function findChrome() {
+  if (process.env.CHROME_PATH && existsSync(process.env.CHROME_PATH)) return process.env.CHROME_PATH;
+  const candidates = [];
+  const local = process.env.LOCALAPPDATA;
+  if (local) {
+    const cache = join(local, 'ms-playwright');
+    if (existsSync(cache)) {
+      const builds = readdirSync(cache).filter((name) => name.startsWith('chromium-')).sort().reverse();
+      for (const build of builds) {
+        candidates.push(join(cache, build, 'chrome-win64', 'chrome.exe'));
+        candidates.push(join(cache, build, 'chrome-win', 'chrome.exe'));
+      }
+    }
+    candidates.push(join(local, 'Google/Chrome/Application/chrome.exe'));
+  }
+  for (const base of [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)']]) {
+    if (!base) continue;
+    candidates.push(join(base, 'Google/Chrome/Application/chrome.exe'));
+    candidates.push(join(base, 'Microsoft/Edge/Application/msedge.exe'));
+  }
+  return candidates.find((candidate) => existsSync(candidate)) || null;
+}
+
+async function withBrowser(task) {
+  const chrome = findChrome();
+  if (!chrome) throw new Error('No Chrome/Chromium found. Set CHROME_PATH and retry.');
+  const profile = mkdtempSync(join(tmpdir(), 'amh-browser-test-'));
+  const browser = await puppeteer.launch({
+    executablePath: chrome,
+    headless: true,
+    userDataDir: profile,
+    defaultViewport: { width: 1280, height: 900 },
+    args: [
+      `--disable-extensions-except=${EXTENSION}`,
+      `--load-extension=${EXTENSION}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-component-update',
+    ],
+  });
+  try {
+    await task(browser);
+  } finally {
+    await browser.close().catch(() => {});
+    if (process.env.AMH_KEEP_PROFILE) console.log(`     profile kept: ${profile}`);
+    else rmSync(profile, { recursive: true, force: true });
+  }
+}
+
+async function startExtension(browser) {
+  const target = await browser.waitForTarget(
+    (candidate) => candidate.type() === 'service_worker' && candidate.url().endsWith(WORKER_PATH),
+    { timeout: 20000 },
+  );
+  const worker = await target.worker();
+  if (!worker) throw new Error('Extension service worker did not start.');
+  return { target, worker, id: new URL(target.url()).host };
+}
+
+async function openOptions(browser, id) {
+  const page = await browser.newPage();
+  await page.goto(`chrome-extension://${id}/ui/options.html`, { waitUntil: 'domcontentloaded' });
+  return page;
+}
+
+async function setCheckbox(page, id, enabled) {
+  const checked = await page.$eval(`#${id}`, (element) => element.checked);
+  if (checked !== enabled) await page.click(`#${id}`);
+  // A default-true checkbox (sidebarMode) may not have a stored value yet;
+  // write the effective setting so the background applies it.
+  await page.evaluate(async (key, wanted) => {
+    const current = (await chrome.storage.sync.get(key))[key];
+    if (current !== wanted) await chrome.storage.sync.set({ [key]: wanted });
+  }, id, enabled);
+  await page.waitForFunction(
+    async (key, wanted) => (await chrome.storage.sync.get(key))[key] === wanted,
+    {},
+    id,
+    enabled,
+  );
+}
+
+async function serveFixture(page, html, url) {
+  await page.setRequestInterception(true);
+  page.on('request', (request) => {
+    const target = request.url();
+    if (target.startsWith('chrome-extension://')) {
+      request.continue().catch(() => {});
+      return;
+    }
+    if (request.isNavigationRequest() && target.startsWith('https://adsmanager.facebook.com/')) {
+      request.respond({ status: 200, contentType: 'text/html; charset=utf-8', body: html });
+      return;
+    }
+    request.abort().catch(() => {});
+  });
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+}
+
+function sourceAd(id, name, creativeId, postId) {
+  return {
+    id,
+    name,
+    status: 'ACTIVE',
+    account_id: '900001',
+    tracking_specs: [],
+    creative: {
+      id: creativeId,
+      object_type: 'SHARE',
+      effective_object_story_id: `600_${postId}`,
+    },
+  };
+}
+
+function draftAd(id, creativeId, postId) {
+  return {
+    id,
+    name: 'Repeated name',
+    account_id: '200',
+    adset_id: '100',
+    creative: {
+      id: creativeId,
+      object_type: 'SHARE',
+      effective_object_story_id: `600_${postId}`,
+      asset_feed_spec: {
+        ad_formats: ['SINGLE_IMAGE'],
+        images: [{ hash: `img${id}` }],
+        bodies: [{ text: 'Static PDP' }],
+        titles: [{ text: 'Magnesium' }],
+      },
+      object_story_spec: { page_id: '600' },
+    },
+  };
+}
+
+function adset(id, name, status) {
+  return {
+    id,
+    name,
+    effective_status: status,
+    campaign_id: 'campaign-1',
+    campaign: { name: 'Campaign One' },
+  };
+}
+
+function page(data, after = null) {
+  return { data, paging: after ? { cursors: { after } } : { cursors: {} } };
+}
+
+async function installMock(worker) {
+  await worker.evaluate(() => chrome.storage.session.set({ fbAccessToken: 'browser-test-token' }));
+  await worker.evaluate((data) => {
+    const json = (body) => new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+    const mock = {
+      seq: 0,
+      adsetRequests: [],
+      adsetResolvers: new Map(),
+      adPosts: [],
+      draftReads: 0,
+    };
+    globalThis.__amhTest = mock;
+    globalThis.fetch = async (input, init = {}) => {
+      const url = typeof input === 'string' ? input : input.url;
+      const parsed = new URL(url);
+      const method = String(init.method || 'GET').toUpperCase();
+      const fields = parsed.searchParams.get('fields') || '';
+
+      if (method === 'GET' && parsed.searchParams.get('ids')) {
+        return json(Object.fromEntries(Object.values(data.sourceAds).map((ad) => [ad.id, { id: ad.id, name: ad.name }])));
+      }
+      if (method === 'GET' && parsed.pathname.endsWith(`/${data.draftAdset.id}`) && fields.includes('is_dynamic_creative')) {
+        return json(data.draftAdset);
+      }
+      if (method === 'GET' && parsed.pathname.endsWith(`/${data.draftAdset.id}/ads`)) {
+        mock.draftReads += 1;
+        return json({ data: data.draftAds, paging: { cursors: {} } });
+      }
+      if (method === 'GET' && /\/\d+$/.test(parsed.pathname) && fields.includes('account_id')) {
+        const id = parsed.pathname.split('/').pop();
+        return json(data.sourceAds[id] || data.sourceAds['101']);
+      }
+      if (method === 'GET' && /\/act_\d+\/adsets$/.test(parsed.pathname)) {
+        const requestId = ++mock.seq;
+        const status = parsed.searchParams.get('effective_status') || '';
+        const after = parsed.searchParams.get('after') || '';
+        mock.adsetRequests.push({ id: requestId, status, after });
+        return new Promise((resolveRequest) => {
+          mock.adsetResolvers.set(requestId, resolveRequest);
+        }).then(json);
+      }
+      if (method === 'POST' && /\/act_\d+\/ads$/.test(parsed.pathname)) {
+        const body = JSON.parse(init.body || '{}');
+        mock.adPosts.push(body);
+        return json({ id: `new-ad-${mock.adPosts.length}` });
+      }
+      return json({ error: { message: `Unmocked Graph request: ${method} ${parsed.pathname}` } });
+    };
+  }, {
+    sourceAds: {
+      101: sourceAd('101', 'Source 101', 'creative-101', '701'),
+      102: sourceAd('102', 'Source 102', 'creative-102', '702'),
+      103: sourceAd('103', 'Source 103', 'creative-103', '703'),
+    },
+    draftAdset: {
+      id: '100', name: 'Source ad set', account_id: '200', campaign_id: '300', is_dynamic_creative: false,
+    },
+    draftAds: [draftAd('401', '501', '701'), draftAd('402', '502', '702')],
+  });
+}
+
+async function adsetRequests(worker) {
+  return worker.evaluate(() => globalThis.__amhTest.adsetRequests.map(({ id, status, after }) => ({ id, status, after })));
+}
+
+async function resolveAdset(worker, id, body) {
+  await worker.evaluate((requestId, payload) => {
+    const resolver = globalThis.__amhTest.adsetResolvers.get(requestId);
+    if (!resolver) throw new Error(`No pending ad-set request ${requestId}`);
+    globalThis.__amhTest.adsetResolvers.delete(requestId);
+    resolver(payload);
+  }, id, body);
+}
+
+async function adPosts(worker) {
+  return worker.evaluate(() => globalThis.__amhTest.adPosts);
+}
+
+async function closePopup(browser) {
+  for (const target of browser.targets()) {
+    if (target.type() !== 'page' || !target.url().endsWith(POPUP_PATH)) continue;
+    const page = await target.page();
+    if (page) await page.close().catch(() => {});
+  }
+  await delay(250);
+}
+
+async function openPopup(browser, worker) {
+  await closePopup(browser);
+  const before = new Set(browser.targets());
+  let lastError = null;
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    try {
+      // Make sure a normal Ads Manager tab is active; the popup reads it.
+      await worker.evaluate(async () => {
+        const tabs = await chrome.tabs.query({ url: 'https://adsmanager.facebook.com/*' });
+        if (tabs[0]?.id) await chrome.tabs.update(tabs[0].id, { active: true });
+      });
+      await worker.evaluate(() => chrome.action.openPopup());
+      lastError = null;
+      break;
+    } catch (error) {
+      lastError = error;
+      await delay(250);
+    }
+  }
+  if (lastError) throw lastError;
+  const target = await browser.waitForTarget(
+    (candidate) => candidate.type() === 'page' && candidate.url().endsWith(POPUP_PATH) && !before.has(candidate),
+    { timeout: 10000 },
+  );
+  const page = await target.asPage();
+  await page.waitForFunction(
+    (version) => document.getElementById('versionLabel')?.textContent === `v${version}`,
+    { timeout: 10000 },
+    MANIFEST.version,
+  );
+  return page;
+}
+
+async function waitForSelection(page, text) {
+  await page.waitForFunction(
+    (wanted) => document.getElementById('selectionTitle')?.textContent === wanted,
+    { timeout: 10000 },
+    text,
+  );
+}
+
+async function getFixtureStats(page) {
+  return page.evaluate(() => window.__fixtureStats);
+}
+
+async function waitForDraftContentScript(worker) {
+  const tabs = await worker.evaluate(() => chrome.tabs.query({ url: 'https://adsmanager.facebook.com/*' }));
+  const tab = tabs.find((candidate) => candidate.url.includes('adsmanager')) || tabs[0];
+  assert.ok(tab?.id, 'Ads Manager fixture tab not found');
+  await until(async () => {
+    try {
+      const probe = await worker.evaluate(async (tabId) => chrome.tabs.sendMessage(
+        tabId,
+        { action: 'attachProbe' },
+        { frameId: 0 },
+      ), tab.id);
+      return probe?.build;
+    } catch {
+      return false;
+    }
+  }, 'native draft content script');
+  return tab.id;
+}
+
+async function run(name, task) {
+  try {
+    await task();
+    passed += 1;
+    console.log(`ok   ${name}`);
+  } catch (error) {
+    failures.push({ name, error });
+    console.log(`FAIL ${name}\n     ${error.stack || error.message}`);
+    process.exitCode = 1;
+  }
+}
+
+await run('real popup: Paused wins over a stale All response and creates only PAUSED ads', async () => {
+  await withBrowser(async (browser) => {
+    const { worker, id } = await startExtension(browser);
+    await installMock(worker);
+    const options = await openOptions(browser, id);
+    await setCheckbox(options, 'sidebarMode', false);
+    await setCheckbox(options, 'autoRefresh', false);
+    await options.close();
+
+    const fixture = await browser.newPage();
+    await serveFixture(fixture, SIMPLE_FIXTURE, ADS_URL);
+    await fixture.bringToFront();
+
+    const popup = await openPopup(browser, worker);
+    await waitForSelection(popup, '3 ads selected');
+    await popup.click('button[data-feature="duplicate"]');
+    await popup.waitForFunction(() => document.getElementById('duplicateDialog')?.open, { timeout: 5000 });
+
+    const all = await until(async () => (await adsetRequests(worker)).find((request) => request.status === ''), 'All statuses request');
+    await popup.select('#statusFilter', 'PAUSED');
+    const paused = await until(
+      async () => (await adsetRequests(worker)).find((request) => request.status.includes('PAUSED')),
+      'Paused request after the filter change',
+    );
+
+    assert.equal(await popup.$eval('#confirmDuplicate', (element) => element.disabled), true,
+      'Create PAUSED ads must be disabled while the Paused page loads');
+    assert.equal(await popup.$eval('#dupSummary', (element) => element.textContent),
+      'Select at least one ad set to create PAUSED ads.', 'old selection must be cleared');
+
+    await resolveAdset(worker, paused.id, page([adset('p1', 'Paused One', 'PAUSED')]));
+    await popup.waitForFunction(() => document.getElementById('adsetList').textContent.includes('Paused One'), { timeout: 5000 });
+    await resolveAdset(worker, all.id, page([
+      adset('a1', 'Active One', 'ACTIVE'),
+      adset('a2', 'Active Two', 'ACTIVE'),
+    ], 'stale-cursor'));
+    await delay(300);
+
+    const listText = await popup.$eval('#adsetList', (element) => element.textContent);
+    assert.ok(!listText.includes('Active One'), 'stale active row rendered');
+    assert.ok(!listText.includes('Active Two'), 'stale active row rendered');
+    assert.equal(await popup.$eval('#loadedCount', (element) => element.textContent), '1 loaded');
+    assert.equal(await popup.$eval('#dupSummary', (element) => element.textContent),
+      'Select at least one ad set to create PAUSED ads.');
+
+    await popup.click('.adset-option input[type="checkbox"]');
+    assert.equal(await popup.$eval('#dupSummary', (element) => element.textContent),
+      'Create 3 PAUSED ads in 1 ad set.');
+    assert.equal(await popup.$eval('#confirmDuplicate', (element) => element.disabled), false);
+    await popup.click('#confirmDuplicate');
+
+    const posts = await until(async () => {
+      const rows = await adPosts(worker);
+      return rows.length === 3 ? rows : null;
+    }, 'three mocked ad creations');
+    assert.deepEqual(posts.map((post) => post.adset_id), ['p1', 'p1', 'p1']);
+    assert.deepEqual(posts.map((post) => post.status), ['PAUSED', 'PAUSED', 'PAUSED']);
+    assert.deepEqual(posts.map((post) => post.creative.creative_id).sort(),
+      ['creative-101', 'creative-102', 'creative-103']);
+    await popup.waitForFunction(
+      () => document.getElementById('status')?.textContent.includes('3 PAUSED ads created'),
+      { timeout: 5000 },
+    );
+  });
+});
+
+await run('real popup: changing status clears an existing selection before the refresh finishes', async () => {
+  await withBrowser(async (browser) => {
+    const { worker, id } = await startExtension(browser);
+    await installMock(worker);
+    const options = await openOptions(browser, id);
+    await setCheckbox(options, 'sidebarMode', false);
+    await setCheckbox(options, 'autoRefresh', false);
+    await options.close();
+
+    const fixture = await browser.newPage();
+    await serveFixture(fixture, SIMPLE_FIXTURE, ADS_URL);
+    await fixture.bringToFront();
+    const popup = await openPopup(browser, worker);
+    await waitForSelection(popup, '3 ads selected');
+
+    await popup.click('button[data-feature="duplicate"]');
+    await popup.waitForFunction(() => document.getElementById('duplicateDialog')?.open, { timeout: 5000 });
+    const all = await until(async () => (await adsetRequests(worker)).find((request) => request.status === ''), 'All statuses request');
+    await resolveAdset(worker, all.id, page([adset('a1', 'Active One', 'ACTIVE')]));
+    await popup.waitForFunction(() => document.getElementById('adsetList').textContent.includes('Active One'), { timeout: 5000 });
+    await popup.click('.adset-option input[type="checkbox"]');
+    assert.equal(await popup.$eval('#confirmDuplicate', (element) => element.disabled), false);
+
+    await popup.select('#statusFilter', 'PAUSED');
+    const paused = await until(
+      async () => (await adsetRequests(worker)).find((request) => request.status.includes('PAUSED')),
+      'Paused refresh request',
+    );
+    assert.equal(await popup.$eval('#confirmDuplicate', (element) => element.disabled), true,
+      'old selection must not be submittable while Paused loads');
+    assert.equal(await popup.$eval('#dupSummary', (element) => element.textContent),
+      'Select at least one ad set to create PAUSED ads.');
+
+    await resolveAdset(worker, paused.id, page([adset('p2', 'Paused Two', 'PAUSED')]));
+    await popup.waitForFunction(() => document.getElementById('adsetList').textContent.includes('Paused Two'), { timeout: 5000 });
+    assert.ok(!(await popup.$eval('#adsetList', (element) => element.textContent)).includes('Active One'));
+    assert.equal(await adsetRequests(worker).then((rows) => rows.filter((row) => row.status.includes('PAUSED')).length), 1);
+  });
+});
+
+await run('embedded sidebar loads the real helper on a fixture', async () => {
+  await withBrowser(async (browser) => {
+    const { worker, id } = await startExtension(browser);
+    const options = await openOptions(browser, id);
+    await setCheckbox(options, 'sidebarMode', true);
+    await options.close();
+
+    const fixture = await browser.newPage();
+    await serveFixture(fixture, SIMPLE_FIXTURE, ADSET_URL);
+    await fixture.bringToFront();
+    await worker.evaluate(() => chrome.storage.sync.set({ sidebarVisible: true }));
+
+    const host = await fixture.waitForSelector('#amh-open-sidebar-host', { timeout: 10000 });
+    assert.ok(host, 'sidebar host was not injected');
+    const frame = await until(
+      () => fixture.frames().find((candidate) => candidate.url().includes(`${POPUP_PATH}?mode=sidebar`)),
+      'sidebar iframe',
+    );
+    await frame.waitForFunction(
+      (version) => document.getElementById('versionLabel')?.textContent === `v${version}`,
+      { timeout: 10000 },
+      MANIFEST.version,
+    );
+    assert.equal(await frame.$eval('#selectionTitle', (element) => element.textContent), '1 ad set selected');
+    assert.equal(await frame.$eval('button[data-feature="draft"]', (element) => element.disabled), false);
+    assert.equal(await frame.$eval('button[data-feature="duplicate"]', (element) => element.disabled), true);
+
+    await fixture.evaluate(() => {
+      const sidebar = document.getElementById('amh-open-sidebar-host');
+      sidebar.shadowRoot.querySelector('.close').click();
+    });
+    await fixture.waitForFunction(
+      () => document.getElementById('amh-open-sidebar-host')?.style.display === 'none',
+      { timeout: 5000 },
+    );
+    await worker.evaluate(() => chrome.storage.sync.set({ sidebarVisible: true }));
+    await fixture.waitForFunction(
+      () => document.getElementById('amh-open-sidebar-host')?.style.display === 'block',
+      { timeout: 5000 },
+    );
+    const iframeBox = await fixture.evaluate(() => {
+      const frameElement = document.getElementById('amh-open-sidebar-host').shadowRoot.querySelector('iframe');
+      const rect = frameElement.getBoundingClientRect();
+      return { width: rect.width, height: rect.height, title: frameElement.title };
+    });
+    assert.ok(iframeBox.width > 0 && iframeBox.height > 0, 'sidebar iframe has no size');
+    assert.equal(iframeBox.title, 'Ads Manager Helper');
+  });
+});
+
+await run('native draft: worker restart restores needs-inspection without a second Duplicate', async () => {
+  await withBrowser(async (browser) => {
+    const { worker, id } = await startExtension(browser);
+    await installMock(worker);
+    const options = await openOptions(browser, id);
+    await setCheckbox(options, 'sidebarMode', false);
+    await setCheckbox(options, 'autoRefresh', false);
+    await options.close();
+
+    const fixture = await browser.newPage();
+    await serveFixture(fixture, DRAFT_FIXTURE, ADSET_URL);
+    await fixture.bringToFront();
+    await waitForDraftContentScript(worker);
+
+    let popup = await openPopup(browser, worker);
+    await waitForSelection(popup, '1 ad set selected');
+    assert.equal(await popup.$eval('button[data-feature="draft"]', (element) => element.disabled), false);
+    await popup.click('button[data-feature="draft"]');
+
+    await until(async () => (await getFixtureStats(fixture))?.duplicateClicks === 1, 'the one accepted Duplicate click');
+    const beforeRestart = await getFixtureStats(fixture);
+    assert.equal(beforeRestart.duplicateClicks, 1);
+    assert.equal(beforeRestart.publishClicks, 0);
+    assert.ok(beforeRestart.postSubmissions <= 1, 'interruption should not submit more than the first post');
+
+    const oldTarget = browser.targets().find(
+      (candidate) => candidate.type() === 'service_worker' && candidate.url().endsWith(WORKER_PATH),
+    );
+    assert.ok(oldTarget, 'service worker target missing before restart');
+    await worker.close();
+
+    await until(async () => {
+      try {
+        const response = await popup.evaluate(() => chrome.runtime.sendMessage({ action: 'ping' }));
+        return response?.ok === true;
+      } catch {
+        return false;
+      }
+    }, 'service worker wake-up through normal messaging', 10000);
+
+    const newTarget = await browser.waitForTarget(
+      (candidate) => candidate.type() === 'service_worker' && candidate.url().endsWith(WORKER_PATH) && candidate !== oldTarget,
+      { timeout: 10000 },
+    );
+    const newWorker = await newTarget.worker();
+    assert.ok(newWorker, 'restarted service worker missing');
+
+    const run = await until(async () => {
+      const status = await popup.evaluate(() => chrome.runtime.sendMessage({ action: 'draftStatus' }));
+      const value = status?.result;
+      return value && value.result?.status !== 'running' ? value : null;
+    }, 'draft status after restart', 15000);
+
+    assert.ok(['needs-inspection', 'completed'].includes(run.result.status),
+      `unexpected status ${run.result.status}`);
+    assert.equal(run.result.duplicationAttempted, true);
+    assert.equal(run.result.rows.length, 2);
+
+    const stored = await newWorker.evaluate(() => chrome.storage.session.get('nativeDraftRun'));
+    assert.ok(stored.nativeDraftRun, 'nativeDraftRun missing from chrome.storage.session');
+    assert.equal(stored.nativeDraftRun.result.duplicationAttempted, true);
+    assert.ok(['needs-inspection', 'completed'].includes(stored.nativeDraftRun.result.status));
+    assert.equal((await getFixtureStats(fixture)).duplicateClicks, 1,
+      'a restarted worker must not click Duplicate again');
+
+    // Reopen the helper by reloading the still-open popup document. This reruns
+    // its init/refreshDraft path against the restarted worker.
+    await popup.reload({ waitUntil: 'domcontentloaded' });
+    await popup.waitForFunction(
+      (version) => document.getElementById('versionLabel')?.textContent === `v${version}`,
+      { timeout: 10000 },
+      MANIFEST.version,
+    );
+    await popup.waitForFunction(() => document.getElementById('reviewDraft')?.hidden === false, { timeout: 10000 });
+    assert.equal(await getFixtureStats(fixture).then((stats) => stats.duplicateClicks), 1);
+    await popup.click('#reviewDraft');
+    await popup.waitForFunction(
+      () => document.getElementById('resultTitle')?.textContent === 'Needs inspection',
+      { timeout: 5000 },
+    );
+    const resultText = await popup.$eval('#resultBody', (element) => element.innerText);
+    const unverified = run.result.rows.filter((row) => !row.attached || !row.saved);
+    if (unverified.length) {
+      assert.ok(resultText.includes('Needs attention'), 'partial rows are not grouped for attention');
+      for (const row of unverified) {
+        assert.ok(resultText.includes(row.name || 'Ad'), 'failed row is missing from the report');
+      }
+    } else {
+      assert.ok(resultText.includes('Verified unpublished drafts'), 'verified rows are not identified');
+    }
+    assert.ok(resultText.includes('Draft ad set: 101') || resultText.includes('Duplication was attempted'),
+      'the restored run does not identify the created draft or uncertain duplicate');
+  });
+});
+
+console.log(`\n${passed} browser checks passed`);
+if (failures.length) console.log(`${failures.length} failed`);

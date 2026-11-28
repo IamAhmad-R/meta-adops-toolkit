@@ -9,3 +9,6 @@ analysis/
 # OS / editor noise
 .DS_Store
 Thumbs.db
+
+# Development dependencies (never shipped in extension/)
+node_modules/

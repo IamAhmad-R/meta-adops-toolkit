@@ -92,8 +92,4 @@ export const ENHANCEMENTS = [
   { key: 'wa_mm_text_truncation_length', when: 'always' },
 ];
 
-// Keys that are standalone top-level creative fields, not entries of
-// creative_features_spec. Sending them inside the spec is rejected by Meta.
-export const NON_FEATURE_SPEC_KEYS = ['optimize_website_destination', 'contextual_multi_ads'];
-
 export const ENHANCEMENT_COUNT = ENHANCEMENTS.filter((row) => row.when !== 'never').length;
