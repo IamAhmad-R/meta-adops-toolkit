@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Meta Ads Manager Clone Helper",
-  "version": "1.8.2",
-  "description": "Meta Ads Manager tools and Ads Library utilities: enhancement opt-outs, preview/post-ID export, carousel conversion, paused ad copies, native draft automation and per-card media downloads.",
+  "version": "1.9.2",
+  "description": "Meta Ads Manager creative tools, Ad Library brand navigation, media downloads and local research on rendered ad cards.",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
@@ -67,7 +67,11 @@
     },
     {
       "matches": [
-        "https://*.facebook.com/ads/library*"
+        "https://facebook.com/ads/library*",
+        "https://www.facebook.com/ads/library*",
+        "https://business.facebook.com/ads/library*",
+        "https://web.facebook.com/ads/library*",
+        "https://m.facebook.com/ads/library*"
       ],
       "js": [
         "src/content/ads-library-main.js"
@@ -77,17 +81,32 @@
     },
     {
       "matches": [
-        "https://*.facebook.com/ads/library*"
+        "https://facebook.com/ads/library*",
+        "https://www.facebook.com/ads/library*",
+        "https://business.facebook.com/ads/library*",
+        "https://web.facebook.com/ads/library*",
+        "https://m.facebook.com/ads/library*"
       ],
       "js": [
         "src/lib/adsLibrary.js",
-        "src/content/ads-library.js"
+        "src/content/ads-library.js",
+        "src/content/research-snapshot.js"
       ],
       "run_at": "document_start"
     },
     {
       "matches": [
-        "https://*.facebook.com/*"
+        "https://adsmanager.facebook.com/adsmanager/*",
+        "https://www.facebook.com/adsmanager/*",
+        "https://business.facebook.com/adsmanager/*",
+        "https://web.facebook.com/adsmanager/*",
+        "https://m.facebook.com/adsmanager/*",
+        "https://facebook.com/adsmanager/*",
+        "https://facebook.com/ads/library*",
+        "https://www.facebook.com/ads/library*",
+        "https://business.facebook.com/ads/library*",
+        "https://web.facebook.com/ads/library*",
+        "https://m.facebook.com/ads/library*"
       ],
       "js": [
         "src/sidebar.js"
@@ -96,7 +115,12 @@
     },
     {
       "matches": [
-        "https://*.facebook.com/*"
+        "https://adsmanager.facebook.com/adsmanager/*",
+        "https://www.facebook.com/adsmanager/*",
+        "https://business.facebook.com/adsmanager/*",
+        "https://web.facebook.com/adsmanager/*",
+        "https://m.facebook.com/adsmanager/*",
+        "https://facebook.com/adsmanager/*"
       ],
       "js": [
         "src/content/draft-core.js",
@@ -105,18 +129,22 @@
       ],
       "run_at": "document_idle",
       "all_frames": true,
-      "match_about_blank": true,
-      "match_origin_as_fallback": true
+      "match_about_blank": true
     }
   ],
   "web_accessible_resources": [
     {
       "resources": [
-        "ui/*",
+        "ui/popup.html",
         "icons/*"
       ],
       "matches": [
-        "https://*.facebook.com/*"
+        "https://adsmanager.facebook.com/*",
+        "https://www.facebook.com/*",
+        "https://business.facebook.com/*",
+        "https://web.facebook.com/*",
+        "https://m.facebook.com/*",
+        "https://facebook.com/*"
       ]
     }
   ],

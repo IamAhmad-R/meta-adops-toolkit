@@ -1,8 +1,11 @@
+import { PLACEMENTS } from './features/carousel.js';
+import { libraryContext, siteContext } from './core/context.js';
+import { FEATURE_DEFAULTS } from './core/features.js';
 import { setToken, tokenFromUrl, hasToken, fetchPreviews, fetchAdNames, fetchAd, listAdsets } from './lib/api.js';
 import { turnOffEnhancements as removeEnhancements } from './features/enhancements.js';
 import { convertCarousels as convertCarouselBatch, duplicateAds as duplicateAdBatch } from './features/duplicate.js';
 import { getSyncSettings } from './config.js';
-import { draftHandlers, withApiMutation } from './features/draft-session.js';
+import { draftHandlers, withApiMutation, setMutationFeature } from './features/draft-session.js';
 import './lib/adsLibrary.js';
 import '../vendor/adlibrary/background.js';
 
@@ -16,12 +19,18 @@ import '../vendor/adlibrary/background.js';
 // ---------------------------------------------------------------------------
 
 chrome.webRequest.onBeforeRequest.addListener(
-  (details) => {
+  async (details) => {
     if (!details.url.includes('access_token=')) return;
+    const settings = await getSyncSettings();
+    if (!settings.creativeOperations && !settings.nativeDraftAutomation) return;
+    if (details.tabId >= 0) {
+      const tab = await chrome.tabs.get(details.tabId).catch(() => null);
+      if (siteContext(tab?.url) !== 'manager') return;
+    } else if (details.initiator !== 'https://adsmanager.facebook.com') return;
     const token = tokenFromUrl(details.url);
-    if (token) setToken(token);
+    if (token) await setToken(token);
   },
-  { urls: ['https://*.facebook.com/*', 'https://graph.facebook.com/*'] },
+  { urls: ['https://*.facebook.com/*'] },
 );
 
 // ---------------------------------------------------------------------------
@@ -73,14 +82,14 @@ chrome.runtime.onStartup.addListener(setupBrandMenu);
 // extension update. Reload those tabs once per build so the current selectors
 // run; the build marker lives in session storage to avoid reloading on every
 // service-worker wake.
-const ADS_LIBRARY_BUILD = '1.8.2';
+const ADS_LIBRARY_BUILD = '1.9.2';
 
 async function ensureAdsLibraryTabsFresh() {
   try {
     const { adsLibraryBuild } = await chrome.storage.session.get('adsLibraryBuild');
     if (adsLibraryBuild === ADS_LIBRARY_BUILD) return;
     const tabs = await chrome.tabs.query({ url: ['https://*.facebook.com/ads/library*'] });
-    await Promise.all(tabs.map((tab) => (tab.id
+    await Promise.all(tabs.map((tab) => (tab.id && libraryContext(tab.url)
       ? chrome.tabs.reload(tab.id).catch(() => {})
       : null)));
     await chrome.storage.session.set({ adsLibraryBuild: ADS_LIBRARY_BUILD });
@@ -96,7 +105,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== BRAND_MENU_ID) return;
-  const { adsLibraryContext } = await chrome.storage.session.get('adsLibraryContext');
+  if (!tab?.id || !libraryContext(info.pageUrl || tab.url) || !(await getSyncSettings()).adsLibraryBrandTab) return;
+  const key = sidebarKey('brandContext', tab.id);
+  const adsLibraryContext = (await chrome.storage.session.get(key))[key];
   const context = adsLibraryContext && Date.now() - adsLibraryContext.at < 120000 &&
     adsLibraryContext.linkUrl === info.linkUrl ? adsLibraryContext : null;
   const url = context
@@ -105,7 +116,13 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       linkUrl: info.linkUrl,
       pageUrl: info.pageUrl || tab?.url,
     });
-  await openBrandTab(url || info.linkUrl);
+  if (url) await openBrandTab(url);
+});
+
+const sidebarKey = (name, tabId) => `amh:${name}:${tabId}`;
+chrome.tabs.onRemoved.addListener((tabId) => {
+  chrome.storage.session.remove([sidebarKey('sidebar', tabId), sidebarKey('brandContext', tabId),
+    `researchProgress:${tabId}`, `researchStop:${tabId}`]).catch(() => {});
 });
 
 chrome.action.onClicked.addListener(async (tab) => {
@@ -142,6 +159,20 @@ async function askSkip(adId, reason) {
 
 const handlers = {
   ...draftHandlers,
+  async uiTab(_message, sender) {
+    return { id: sender.tab.id, url: sender.tab.url };
+  },
+  async sidebarState({ visible }, sender) {
+    const key = sidebarKey('sidebar', sender.tab.id);
+    if (typeof visible === 'boolean') await chrome.storage.session.set({ [key]: visible });
+    return (await chrome.storage.session.get(key))[key] ?? false;
+  },
+  async setFeature({ key, enabled }) {
+    if (!Object.hasOwn(FEATURE_DEFAULTS, key) || typeof enabled !== 'boolean') throw new Error('Invalid feature setting.');
+    if (key === 'creativeOperations' || key === 'nativeDraftAutomation') return setMutationFeature(key, enabled);
+    await chrome.storage.sync.set({ [key]: enabled });
+    return true;
+  },
   async ping() {
     return { ok: true, hasToken: await hasToken() };
   },
@@ -160,13 +191,14 @@ const handlers = {
     return true;
   },
 
-  async brandContext({ linkUrl, candidateIds, pageUrl, brandName }, sender) {
-    if (!linkUrl) return false;
+  async brandContext({ linkUrl, candidateIds, brandName }, sender) {
+    if (typeof linkUrl !== 'string' || linkUrl.length > 4096 || !(await getSyncSettings()).adsLibraryBrandTab) return false;
+    const key = sidebarKey('brandContext', sender.tab.id);
     await chrome.storage.session.set({
-      adsLibraryContext: {
+      [key]: {
         linkUrl,
-        candidateIds: Array.isArray(candidateIds) ? candidateIds.slice(0, 20) : [],
-        pageUrl,
+        candidateIds: Array.isArray(candidateIds) ? candidateIds.slice(0, 20).filter((id) => typeof id === 'string' && /^\d{5,30}$/.test(id)) : [],
+        pageUrl: sender.url,
         brandName: typeof brandName === 'string' ? brandName.slice(0, 80) : null,
         tabId: sender.tab?.id,
         at: Date.now(),
@@ -215,14 +247,75 @@ const handlers = {
   },
 };
 
+const creativeActions = new Set(['previews', 'accountId', 'adsets', 'turnOffEnhancements', 'convertCarousels', 'duplicateAds']);
+const draftRecovery = new Set(['draftStatus', 'draftStop', 'draftDismiss', 'draftRead', 'draftCheckpoint']);
+const libraryActions = new Set(['openBrandLibrary', 'brandContext']);
+const contentDraft = new Set(['draftRead', 'draftCheckpoint']);
+
+function isExtensionPage(sender, page) {
+  return typeof sender.url === 'string' &&
+    sender.url.split('?')[0].split('#')[0] === chrome.runtime.getURL(`ui/${page}.html`);
+}
+
+function authorize(action, sender) {
+  if (libraryActions.has(action)) return sender.frameId === 0 && Boolean(libraryContext(sender.url));
+  if (action === 'sidebarState') return sender.frameId === 0 && Boolean(sender.tab?.id) && siteContext(sender.url) !== 'other';
+  if (action === 'uiTab') return Boolean(sender.tab && isExtensionPage(sender, 'popup'));
+  if (action === 'setFeature') return isExtensionPage(sender, 'options');
+  if (contentDraft.has(action)) return siteContext(sender.tab?.url) === 'manager';
+  return isExtensionPage(sender, 'popup');
+}
+
+const ids = (values) => Array.isArray(values) && values.length > 0 && values.length <= 5000 &&
+  values.every((value) => typeof value === 'string' && /^[a-zA-Z0-9_]{1,80}$/.test(value));
+
+function validate(message) {
+  const { action } = message;
+  if (['adNames', 'previews', 'accountId', 'turnOffEnhancements', 'convertCarousels'].includes(action) &&
+      !ids(message.adIds)) throw new Error('Invalid ad selection.');
+  if (action === 'duplicateAds' && (!ids(message.sourceAdIds) || !ids(message.adsetIds))) {
+    throw new Error('Invalid ad or ad set selection.');
+  }
+  if (action === 'convertCarousels' && (!Array.isArray(message.placements) || !message.placements.length ||
+      !message.placements.every((id) => PLACEMENTS.some((placement) => placement.id === id)))) {
+    throw new Error('Invalid carousel placements.');
+  }
+  if (action === 'adsets' && (typeof message.accountId !== 'string' || !/^\d{1,30}$/.test(message.accountId) ||
+      (message.after !== null && message.after !== undefined && (typeof message.after !== 'string' || message.after.length > 4096)) ||
+      (message.statuses !== null && message.statuses !== undefined && (!Array.isArray(message.statuses) ||
+        message.statuses.some((item) => !['ACTIVE', 'PAUSED'].includes(item)))))) {
+    throw new Error('Invalid ad set filters.');
+  }
+  if (['draftStart', 'attachStart', 'captureSource'].includes(action) &&
+      (!Number.isInteger(message.tabId) || message.tabId < 1)) throw new Error('Invalid Ads Manager tab.');
+  if (['draftRead', 'draftCheckpoint', 'draftStop', 'draftDismiss'].includes(action) &&
+      (typeof message.runId !== 'string' || !/^[a-f\d-]{36}$/i.test(message.runId))) throw new Error('Invalid draft run ID.');
+  if (action === 'sidebarState' && message.visible !== undefined && typeof message.visible !== 'boolean') {
+    throw new Error('Invalid sidebar state.');
+  }
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) return false;
-  const handler = handlers[message?.action];
-  if (!handler) return false;
+  const action = message?.action;
+  if (typeof action !== 'string' || !Object.hasOwn(handlers, action) || !authorize(action, sender)) return false;
 
-  handler(message, sender)
+  Promise.resolve().then(async () => {
+    validate(message);
+    if (creativeActions.has(action) || Object.hasOwn(draftHandlers, action) || action === 'adNames' || action === 'ping') {
+      const settings = await getSyncSettings();
+      if (creativeActions.has(action) && !settings.creativeOperations) throw new Error('Creative Operations is disabled.');
+      if (Object.hasOwn(draftHandlers, action) && !draftRecovery.has(action) && !settings.nativeDraftAutomation) {
+        throw new Error('Native Draft Automation is disabled.');
+      }
+      if (['adNames', 'ping'].includes(action) && !settings.creativeOperations && !settings.nativeDraftAutomation) {
+        throw new Error('Ads Manager tools are disabled.');
+      }
+    }
+    return handlers[action](message, sender);
+  })
     .then((result) => sendResponse({ ok: true, result }))
     .catch((error) => sendResponse({ ok: false, error: error.message,
-      ...(message.action === 'draftRead' && error.sourceRows ? { sourceRows: error.sourceRows } : {}) }));
+      ...(action === 'draftRead' && error.sourceRows ? { sourceRows: error.sourceRows } : {}) }));
   return true;
 });

@@ -1,0 +1,419 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, resolve, sep } from 'node:path';
+import { readZip } from '../extension/src/lib/zip.js';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+
+const SOURCE = 'https://www.facebook.com/ads/library/?q=outdoor+lighting&country=US&active_status=all&media_type=all';
+const FIXTURE = '<!doctype html><html lang="en"><title>Mock Ad Library</title><body><h1>Ad Library</h1></body></html>';
+const FIRST_PREVIEW = 'https://scontent.fbcdn.net/fixture-creative.svg';
+const SECOND_PREVIEW = 'https://scontent.fbcdn.net/fixture-creative-2.svg';
+const image = { contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"><rect width="240" height="160" fill="#a3d6bb"/></svg>' };
+const RENDERED_ADS = `<!doctype html><html lang="en"><title>Mock Ad Library</title><body><main>
+  <h1>~290 results</h1>
+  <article><div>Active</div><span>Library ID: <strong>12345678901</strong></span>
+  <div>Started running on Nov 1, 2026</div>
+  <div><a href="/profile.php?id=7654321">Fixture Wellness</a></div><div>Sponsored</div>
+  <div>Magnesium sample offer</div>
+  <div aria-roledescription="carousel"><img width="240" height="160" src="${FIRST_PREVIEW}" alt="">
+    <img width="240" height="160" src="${SECOND_PREVIEW}" alt=""></div>
+  <a href="https://l.facebook.com/l.php?u=https%3A%2F%2Fexample.com%2Fmagnesium%3Futm_source%3Dfacebook%26size%3D60">
+    <div>EXAMPLE.COM</div><div>Magnesium Capsules</div><div>Shop now</div></a>
+  </article>
+  <article><p>Library ID: 12345678902</p>
+  <div><a href="/fixture-wellness-two/">Fixture Supplement Shop</a></div><div>Sponsored</div>
+  <div><div>example.org</div><div>Magnesium Drink Mix</div><a href="https://example.org/mix">Learn more</a></div>
+  </article>
+  <article><div hidden>Library ID: 999888777</div><div>Unloaded ad</div></article>
+</main><script>
+  let count = 2;
+  function addResults(target) {
+    const fragment = document.createDocumentFragment();
+    while (count < target) {
+      const card = document.createElement('article');
+      card.textContent = 'Library ID: ' + (20000000000 + count);
+      card.style.minHeight = '75px';
+      fragment.append(card);
+      count += 1;
+    }
+    document.querySelector('main').append(fragment);
+  }
+  addResults(30);
+  window.addEventListener('scroll', () => {
+    if (scrollY + innerHeight >= document.documentElement.scrollHeight - 4) addResults(Math.min(count + 30, 290));
+  });
+</script></body></html>`;
+
+export async function analyticsBrowserTests({ run, withBrowser, startExtension, serveFixture, until, delay, root }) {
+  await run('research sidebar is isolated and persists an authorized file import', async () => {
+    await withBrowser(async (browser) => {
+      const { worker, id } = await startExtension(browser);
+      await worker.evaluate(() => chrome.storage.session.set({ adsLibraryBuild: chrome.runtime.getManifest().version }));
+      const tab = await browser.newPage();
+      await serveFixture(tab, RENDERED_ADS, SOURCE, { navHost: 'https://www.facebook.com/',
+        assets: { [FIRST_PREVIEW]: image, [SECOND_PREVIEW]: image } });
+      const other = await browser.newPage();
+      await serveFixture(other, FIXTURE, SOURCE.replace('outdoor+lighting', 'different'), { navHost: 'https://www.facebook.com/' });
+      assert.equal(await tab.evaluate(() => document.querySelector('#amh-open-sidebar-host')), null);
+      const sourceTabId = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url).id, SOURCE);
+      await until(() => worker.evaluate((id) => chrome.tabs.sendMessage(id, { action: 'toggleSidebar' }), sourceTabId), 'research sidebar');
+      const frame = await until(() => tab.frames().find((frame) => frame.url().includes('mode=sidebar')), 'research iframe');
+      await frame.waitForSelector('#researchLimit');
+      await frame.select('#researchLimit', '500');
+      assert.match(await frame.$eval('.research-panel h2', (node) => node.textContent), /outdoor lighting/);
+      assert.equal(await frame.$('#actions'), null);
+      assert.equal(await other.$('#amh-open-sidebar-host'), null);
+      assert.equal(await worker.evaluate(async (id) => {
+        try { return (await chrome.tabs.sendMessage(id, { action: 'attachProbe' })) ?? null; } catch { return null; }
+      }, sourceTabId), null);
+
+      await tab.bringToFront();
+      await frame.evaluate(() => {
+        const control = [...document.querySelectorAll('button')].find((node) => node.textContent === 'Analyze Ads');
+        if (!control || control.disabled) throw new Error('Analyze Ads is unavailable in the research sidebar.');
+        control.click();
+      });
+      const dashboard = await until(async () => {
+        const target = browser.targets().find((target) => target.type() === 'page' && target.url().includes('/ui/analytics.html?'));
+        return target?.page();
+      }, 'dashboard launched by the research sidebar');
+      await dashboard.setRequestInterception(true);
+      dashboard.on('request', (request) => {
+        const url = request.url();
+        if ([FIRST_PREVIEW, SECOND_PREVIEW].includes(url)) request.respond({ status: 200, ...image }).catch(() => {});
+        else if (url.startsWith('chrome-extension://')) request.continue().catch(() => {});
+        else request.abort().catch(() => {});
+      });
+      await dashboard.waitForFunction(() => document.getElementById('title')?.textContent === 'Overview' &&
+        Boolean(document.querySelector('.metrics')), { timeout: 60000 });
+      const sample = await dashboard.$eval('#sample', (node) => node.textContent);
+      const rendered = await tab.evaluate(() => ({ y: scrollY, height: document.documentElement.scrollHeight,
+        viewport: innerHeight, cards: document.querySelectorAll('article').length }));
+      assert.match(sample, /290 shown from 290 collected ads.*About 290 Meta-reported matches/, JSON.stringify(rendered));
+      assert.match(await dashboard.$eval('#report', (node) => node.textContent), /Carousel1 \(/);
+      await dashboard.click('a[href*="view=advertisers"]');
+      assert.match(await dashboard.$eval('#report', (node) => node.textContent), /Fixture Wellness/);
+      assert.match(await dashboard.$eval('#report', (node) => node.textContent), /Fixture Supplement Shop\s*Name only/);
+      await dashboard.click('a[href*="view=headlines"]');
+      assert.match(await dashboard.$eval('#report', (node) => node.textContent), /Magnesium Capsules/);
+      assert.match(await dashboard.$eval('#report', (node) => node.textContent), /Magnesium Drink Mix/);
+      await dashboard.click('a[href*="view=landing"]');
+      await dashboard.waitForFunction(() => [...document.querySelectorAll('#report a')].some((link) =>
+        link.href === 'https://example.com/magnesium?size=60'));
+      await dashboard.waitForSelector('.ad-thumbnail img');
+      await dashboard.click('a[href*="view=gallery"]');
+      assert.equal((await dashboard.$$('.preview-carousel img')).length, 2);
+      await dashboard.click('#report button');
+      await dashboard.waitForSelector('.ad-thumbnail img');
+      await dashboard.click('#report button');
+      await dashboard.waitForSelector('.preview-carousel img');
+      await dashboard.click('#newResearch');
+      await dashboard.waitForSelector('#researchFile');
+      await dashboard.waitForFunction((source) => document.querySelector('#sourceTab').value === String(source), {}, sourceTabId);
+      await dashboard.select('#limit', '100');
+      assert.equal(await dashboard.$eval('#report button.primary', (node) => node.textContent), 'Analyze Ads');
+      assert.match(await dashboard.$eval('#report [role=status]', (node) => node.textContent), /ads loaded/);
+      await dashboard.click('#report details > summary');
+      const [chooser] = await Promise.all([
+        dashboard.waitForFileChooser({ timeout: 5000 }),
+        dashboard.click('#chooseResearchFile'),
+      ]);
+      await chooser.cancel();
+      await dashboard.evaluate((sourceUrl) => {
+        const data = new DataTransfer();
+        data.items.add(new File([JSON.stringify({ sourceUrl, reportedCount: 54282, data: [
+          { id: '100000000000000001', page_id: '123456', page_name: '<img src=x onerror=alert(1)>',
+            active: true, start: '2026-01-01', primaryText: 'Fixture ad', mediaType: 'Image' },
+          { id: '100000000000000001', page_id: '123456' },
+        ] })], 'authorized-ads.json', { type: 'application/json' }));
+        const input = document.getElementById('researchFile');
+        input.files = data.files;
+        input.dispatchEvent(new Event('change'));
+      }, SOURCE);
+      assert.equal(await dashboard.$eval('#report button.primary', (node) => node.textContent), 'Analyze Ads');
+      await dashboard.click('#report button.primary');
+      await dashboard.waitForFunction(() => document.querySelector('#report [role=status]')?.textContent.includes('exhausted'));
+      assert.match(await dashboard.$eval('#report [role=status]', (node) => node.textContent), /1 of 100 ads/);
+      await dashboard.waitForFunction(() => [...document.querySelectorAll('button')].some((node) => node.textContent === 'Open saved report'));
+      await dashboard.evaluate(() => [...document.querySelectorAll('button')].find((node) => node.textContent === 'Open saved report').click());
+      await dashboard.waitForSelector('.metrics');
+      assert.match(await dashboard.$eval('#sample', (node) => node.textContent), /54,282 Meta-reported matches/);
+      await dashboard.click('a[href*="view=gallery"]');
+      await dashboard.waitForSelector('.creative');
+      assert.equal(await dashboard.$('.creative img'), null);
+      assert.equal(await dashboard.$eval('.creative h3', (node) => node.textContent), '<img src=x onerror=alert(1)>');
+      const unsafe = await dashboard.evaluate(async () => {
+        try { return (await chrome.runtime.sendMessage({ action: 'setFeature', key: 'creativeOperations', enabled: false })) ?? null; }
+        catch { return null; }
+      });
+      assert.equal(unsafe, null);
+      await worker.evaluate(() => chrome.storage.sync.set({ adLibraryIntelligence: false }));
+      await dashboard.waitForFunction(() => document.querySelector('#report h2')?.textContent.includes('disabled'));
+      await worker.evaluate(() => chrome.storage.sync.set({ adLibraryIntelligence: true }));
+      await dashboard.waitForSelector('.creative');
+      assert.match(dashboard.url(), new RegExp('chrome-extension://' + id));
+      await dashboard.click('#newResearch');
+      await dashboard.waitForFunction((source) => document.querySelector('#sourceTab').value === String(source), {}, sourceTabId);
+      await dashboard.select('#limit', '100');
+      await dashboard.evaluate(() => {
+        const data = new DataTransfer();
+        data.setData('text/plain', 'Active\nLibrary ID: 999999\nStarted running on November 1, 2026\nFixture Store\nSponsored\nAn offer from copied text.');
+        document.getElementById('pastedAds').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, cancelable: true }));
+      });
+      await dashboard.waitForFunction(() => document.querySelector('#report [role=status]')?.textContent.includes('exhausted'));
+      assert.match(await dashboard.$eval('#report [role=status]', (node) => node.textContent), /1 of 100 ads/);
+      assert.match(await dashboard.$eval('#report', (node) => node.textContent), /An offer from copied text/);
+      await dashboard.waitForFunction(() => !document.querySelector('#report button.primary').disabled);
+      await dashboard.click('#newResearch');
+      await dashboard.waitForSelector('#researchFile');
+      await dashboard.waitForFunction((source) => document.querySelector('#sourceTab').value === String(source), {}, sourceTabId);
+      await dashboard.select('#limit', '100');
+      await dashboard.evaluate(() => {
+        const data = new DataTransfer();
+        const localFile = new File(['[]'], 'held.json', { type: 'application/json' });
+        localFile.text = () => new Promise((resolve) => { window.releaseResearchFile = resolve; });
+        data.items.add(localFile);
+        const input = document.getElementById('researchFile');
+        input.files = data.files;
+        Object.defineProperty(input, 'files', { value: [localFile] });
+        input.dispatchEvent(new Event('change'));
+        document.querySelector('#report button.primary').click();
+      });
+      await dashboard.waitForFunction(() => typeof window.releaseResearchFile === 'function');
+      await tab.evaluate(() => history.pushState({}, '', '?q=different-search&country=US'));
+      await dashboard.evaluate(() => window.releaseResearchFile(JSON.stringify([{ id: '123456' }])));
+      await dashboard.waitForFunction(() => document.querySelector('#report [role=status]')?.textContent.includes('interrupted'));
+      assert.match(await dashboard.$eval('#report [role=status]', (node) => node.textContent), /0 of 100 ads/);
+    });
+  });
+
+  await run('brand navigation retains normal, modified, middle and right-click behaviors', async () => {
+    await withBrowser(async (browser) => {
+      const { worker } = await startExtension(browser);
+      await worker.evaluate(() => {
+        globalThis.brandFixtureTabs = [];
+        chrome.tabs.create = async (details) => { globalThis.brandFixtureTabs.push(details); };
+        return chrome.storage.session.set({ adsLibraryBuild: chrome.runtime.getManifest().version });
+      });
+      const tab = await browser.newPage();
+      const card = '<!doctype html><title>Brand fixture</title><a id="brand" href="/fixture-brand/?page_id=123456">Fixture brand</a>';
+      await serveFixture(tab, card, SOURCE, { navHost: 'https://www.facebook.com/' });
+      await until(async () => tab.evaluate(() => {
+        const a = document.getElementById('brand');
+        a.dispatchEvent(new PointerEvent('pointerdown', { button: 2, bubbles: true }));
+        return new URL(a.href).searchParams.get('view_all_page_id');
+      }), 'enabled brand right-click rewrite');
+      await tab.evaluate(() => {
+        const a = document.getElementById('brand');
+        a.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
+        a.dispatchEvent(new MouseEvent('click', { button: 0, bubbles: true, cancelable: true }));
+        a.dispatchEvent(new MouseEvent('click', { button: 0, ctrlKey: true, bubbles: true, cancelable: true }));
+        a.dispatchEvent(new MouseEvent('click', { button: 0, metaKey: true, bubbles: true, cancelable: true }));
+        a.dispatchEvent(new PointerEvent('pointerdown', { button: 1, bubbles: true, cancelable: true }));
+        a.dispatchEvent(new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }));
+      });
+      const tabs = await until(async () => {
+        const tabs = await worker.evaluate(() => globalThis.brandFixtureTabs);
+        return tabs.length >= 4 ? tabs : null;
+      }, 'brand navigation tabs');
+      assert.equal(tabs.length, 4);
+      assert.ok(tabs.every((tab) => !tab.active && new URL(tab.url).searchParams.get('view_all_page_id') === '123456'));
+      await worker.evaluate(() => chrome.storage.sync.set({ adsLibraryBrandTab: false }));
+      await tab.waitForFunction(() => {
+        const a = document.getElementById('brand');
+        a.dispatchEvent(new PointerEvent('pointerdown', { button: 2, bubbles: true }));
+        return new URL(a.href).pathname === '/fixture-brand/';
+      });
+    });
+  });
+  await run('research database migration, persistence, cancellation and large-sample profiling', async () => {
+    await withBrowser(async (browser) => {
+      const { id } = await startExtension(browser);
+      const page = await browser.newPage();
+
+      const cdp = await page.createCDPSession();
+      await cdp.send('Performance.enable');
+      const snapshot = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics
+        .map(({ name, value }) => [name, value]));
+      await page.exposeFunction('readResearchTaskDuration', async () => (await snapshot()).TaskDuration);
+      await page.goto(`chrome-extension://${id}/ui/options.html`);
+      const measurements = await page.evaluate(async (url) => {
+        const { libraryContext } = await import('../src/core/context.js');
+        const { collectFile } = await import('../src/analytics/collector.js');
+        const db = await import('../src/analytics/database.js');
+        const { overview } = await import('../src/analytics/reports.js');
+        const assert = (condition, message) => { if (!condition) throw new Error(message); };
+        await new Promise((resolve, reject) => {
+          const request = indexedDB.open('ad-library-research', 1);
+          request.onupgradeneeded = () => {
+            const old = request.result;
+            old.createObjectStore('sessions', { keyPath: 'id' });
+            old.createObjectStore('ads', { keyPath: 'id' }).createIndex('byAdvertiser', 'pageId');
+            old.createObjectStore('advertisers', { keyPath: 'id' });
+            const members = old.createObjectStore('memberships', { keyPath: ['sessionId', 'adId'] });
+            members.createIndex('bySession', 'sessionId');
+            members.createIndex('byAd', 'adId');
+            old.createObjectStore('observations', { keyPath: ['sessionId', 'adId'] }).createIndex('bySession', 'sessionId');
+          };
+          request.onerror = () => reject(request.error);
+          request.onsuccess = () => { request.result.close(); resolve(); };
+        });
+        const migrated = await db.openDatabase();
+        assert(migrated.version === 2, 'schema was not upgraded');
+        assert(migrated.transaction('observations').objectStore('observations').indexNames.contains('byAdvertiser'), 'migration index missing');
+        const context = libraryContext(url);
+        const brands = ['Evergreen Lighting', 'Ember & Field', 'Horizon Fixtures', 'Northline Home', 'Studio Sol'];
+        const records = Array.from({ length: 1030 }, (_, index) => ({
+          id: String(70000000 + index),
+          pageId: String(890000 + index % brands.length),
+          advertiser: brands[index % brands.length],
+          active: index % 5 === 0 ? null : index % 3 !== 0,
+          start: new Date(Date.now() - (index % 330) * 86400000).toISOString().slice(0, 10),
+          mediaType: ['Image', 'Image', 'Video', 'Carousel', 'Mixed', 'Image', 'Other or unknown'][index % 7],
+          platforms: index % 3 === 0 ? ['Facebook'] : ['Instagram', 'Facebook'],
+          cta: ['Shop now', 'Learn more', 'Get offer'][index % 3],
+          primaryText: ['Light for the hours you spend outside.', 'Make the patio part of the evening.',
+            'Weather-ready lighting for everyday spaces.', 'Warm light, easy installation.', 'See the garden in a new light.'][index % 5],
+          headline: ['Outdoor lighting, made simple', 'Lamps for the patio', 'Warm up the garden'][index % 3],
+          destination: `https://example.org/outdoor-lighting?collection=${index % 4}`,
+          repetition: index % 8 === 0 ? 3 : null,
+        }));
+        records.splice(3, 0, { ...records[0] });
+        const samples = [];
+        const measurements = [];
+        for (const limit of [100, 500, 1000]) {
+          let first;
+          let times;
+          let peak = performance.memory.usedJSHeapSize;
+          const taskStart = await window.readResearchTaskDuration();
+          const start = performance.now();
+          const session = await collectFile({ input: { records, reportedCount: 54282 }, limit, context,
+            getStatus: async () => null,
+            onProgress: (_session, rows, timings) => {
+              if (!first && rows.length) first = performance.now() - start;
+              times = timings;
+              peak = Math.max(peak, performance.memory.usedJSHeapSize);
+            } });
+          const end = performance.now();
+          const taskEnd = await window.readResearchTaskDuration();
+          const reading = performance.now();
+          const data = await db.readSession(session.id);
+          const read = performance.now();
+          const stats = overview(data.rows);
+          const calculated = performance.now();
+          assert(stats.count === limit && session.status === 'completed', 'unique limit failed');
+          samples.push(session.id);
+          measurements.push({ limit, firstBatchMs: first, importMs: end - start, ...times,
+            readMs: read - reading, analyticsMs: calculated - read, peakSampledHeapBytes: peak,
+            importMainThreadMs: (taskEnd - taskStart) * 1000 });
+        }
+        const first = await db.readSession(samples[0]);
+        const changed = await collectFile({ input: { records: [{ ...records[0], primaryText: 'Updated copy' }] },
+          limit: 100, context, getStatus: async () => null, onProgress: () => {} });
+        assert((await db.readSession(changed.id)).rows[0].ad.primaryText === 'Updated copy', 'changed copy missing');
+        assert((await db.readSession(samples[0])).rows[0].ad.primaryText === first.rows[0].ad.primaryText, 'historical copy was overwritten');
+        let checked = 0;
+        const stopped = await collectFile({ input: { records }, limit: 500, context,
+          getStatus: async () => checked++ < 1 ? null : { status: 'stopped', reason: 'test stop' }, onProgress() {} });
+        assert(stopped.status === 'stopped' && stopped.count === 49, 'cancellation failed to retain the first batch');
+        const interrupted = await collectFile({ input: { records }, limit: 100, context,
+          getStatus: async () => ({ status: 'interrupted', reason: 'source tab closed' }), onProgress() {} });
+        assert(interrupted.status === 'interrupted' && interrupted.count === 0, 'interrupted session status missing');
+        const orphan = crypto.randomUUID();
+        await db.createSession({ ...changed, id: orphan, status: 'collecting', count: 0 });
+        assert((await db.listSessions()).find((entry) => entry.id === orphan).status === 'interrupted', 'orphaned run not recovered');
+
+        await db.deleteSession(changed.id);
+        assert(!(await db.readSession(changed.id)) && (await db.readSession(samples[1])).rows.length === 500, 'shared-ad deletion corrupts another session');
+        const backup = await db.backupResearch();
+        await db.clearResearch();
+        assert((await db.listSessions()).length === 0, 'clear left research data');
+        assert(await db.restoreResearch(backup) === backup.sessions.length, 'failed backup restore');
+        assert(await db.restoreResearch(backup) === 0, 'duplicate restore');
+        assert((await db.readSession(samples[2])).rows.length === 1000, 'restored dataset missing');
+        return { measurements, samples };
+      }, SOURCE);
+
+      for (const [index, sessionId] of measurements.samples.entries()) {
+        const t = Date.now();
+        await page.goto(`chrome-extension://${id}/ui/analytics.html?session=${sessionId}`);
+        await page.waitForSelector('.metrics');
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+        measurements.measurements[index].dashboardReadyMs = Date.now() - t;
+      }
+      const active = await snapshot();
+      await delay(1000);
+      const idle = await snapshot();
+      console.log('     synthetic research benchmark ' + JSON.stringify({ measurements: measurements.measurements,
+        dashboardHeapBytes: idle.JSHeapUsedSize,
+        idleMainThreadMs: (idle.TaskDuration - active.TaskDuration) * 1000 }));
+      if (process.argv.includes('--screenshots')) {
+        await page.evaluate(async () => {
+          const theme = document.querySelector('#theme');
+          theme.value = 'light';
+          theme.dispatchEvent(new Event('change'));
+          await new Promise(requestAnimationFrame);
+        });
+        await page.screenshot({ path: join(root, 'docs/screenshots/research-light.png'), fullPage: true });
+        await page.evaluate(async () => {
+          const theme = document.querySelector('#theme');
+          theme.value = 'dark';
+          theme.dispatchEvent(new Event('change'));
+          await new Promise(requestAnimationFrame);
+        });
+        assert.equal(await page.$eval('html', (node) => getComputedStyle(node).colorScheme), 'dark');
+        await page.screenshot({ path: join(root, 'docs/screenshots/research-dark.png'), fullPage: true });
+        await page.setViewport({ width: 560, height: 840 });
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      }
+    });
+  });
+}
+
+
+export async function compareIdle({ withBrowser, startExtension, serveFixture, delay, root }) {
+  const baseline = mkdtempSync(join(tmpdir(), 'amh-research-baseline-'));
+  const archive = execFileSync('git', ['archive', '--format=zip', 'HEAD', 'extension'], { cwd: root });
+  const files = await readZip(archive);
+  const manifest = JSON.parse(new TextDecoder().decode(files.get('extension/manifest.json')));
+  assert.equal(manifest.version, '1.8.2', 'Run the baseline comparison from the original v1.8.2 checkout.');
+  try {
+    for (const [path, bytes] of files) {
+      const target = resolve(baseline, path);
+      assert.ok(target.startsWith(resolve(baseline) + sep));
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, bytes);
+    }
+    async function measure(extension) {
+      let sample;
+      await withBrowser(async (browser) => {
+        const { worker } = await startExtension(browser);
+        await worker.evaluate(() => chrome.storage.session.set({ adsLibraryBuild: chrome.runtime.getManifest().version }));
+        const page = await browser.newPage();
+        await serveFixture(page, FIXTURE, SOURCE, { navHost: 'https://www.facebook.com/' });
+        const cdp = await page.createCDPSession();
+        await cdp.send('Performance.enable');
+        const metrics = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics
+          .map(({ name, value }) => [name, value]));
+        await delay(750);
+        const start = await metrics();
+        let peak = start.JSHeapUsedSize;
+        for (let i = 0; i < 3; i += 1) {
+          await delay(1000);
+          peak = Math.max(peak, (await metrics()).JSHeapUsedSize);
+        }
+        const end = await metrics();
+        sample = { peakSampledHeapBytes: peak, mainThreadMs: 1000 * (end.TaskDuration - start.TaskDuration) };
+      }, extension);
+      return sample;
+    }
+    const before = await measure(join(baseline, 'extension'));
+    const after = await measure();
+    console.log('     synthetic fixture idle comparison ' + JSON.stringify({ before, after }));
+  } finally {
+    const path = resolve(baseline);
+    if (path.startsWith(resolve(tmpdir()) + sep + 'amh-research-baseline-')) rmSync(path, { recursive: true, force: true });
+  }
+}

@@ -2,11 +2,11 @@
 // feature is on, new-tab intents (middle click, Ctrl/Cmd click and the native
 // right-click "Open link in new tab") open the brand's Ads Library instead.
 (() => {
-  if (globalThis.__amhAdsLibraryLoaded) return;
+  if (globalThis.__amhAdsLibraryLoaded || !/^\/ads\/library\/?$/.test(location.pathname)) return;
   globalThis.__amhAdsLibraryLoaded = true;
   const { isBrandLink, brandLibraryUrl, explicitPageId, cleanBrandName } = globalThis.AdsLibrary;
 
-  let enabled = true;
+  let enabled = false;
   let rewritten = [];
   let middleOpenedAt = 0;
   let pageMaps = null;
@@ -44,12 +44,12 @@
 
   function mergeCaptured(pairs) {
     for (const pair of pairs || []) {
-      if (!/^\d{5,}$/.test(pair?.id)) continue;
-      if (pair.name) {
+      if (typeof pair?.id !== 'string' || !/^\d{5,30}$/.test(pair.id)) continue;
+      if (typeof pair.name === 'string' && pair.name.length <= 100 && learnedName.size < 10000) {
         const key = normalizeName(pair.name);
         if (key && !learnedName.has(key)) learnedName.set(key, pair.id);
       }
-      if (pair.uri) {
+      if (typeof pair.uri === 'string' && pair.uri.length <= 2048 && learnedSlug.size < 10000) {
         try {
           const url = new URL(String(pair.uri).replace(/\\\//g, '/'));
           if (!/(^|\.)facebook\.com$/.test(url.hostname)) continue;
@@ -62,10 +62,11 @@
     }
   }
 
-  window.addEventListener('message', (event) => {
-    if (event.source !== window || event.data?.source !== 'amh-ads-library-page') return;
-    mergeCaptured(event.data.pairs);
-  });
+  function onCaptured(event) {
+    if (event.source !== window || event.origin !== location.origin || event.data?.source !== 'amh-ads-library-page' ||
+        !Array.isArray(event.data.pairs)) return;
+    mergeCaptured(event.data.pairs.slice(0, 200));
+  }
 
   function readPageMaps() {
     const html = document.documentElement.innerHTML;
@@ -102,6 +103,7 @@
   }
 
   function brandPageId(name, link) {
+    resetMapsOnNavigation();
     if (!pageMaps || Date.now() - pageMapAt > 15000) {
       pageMaps = readPageMaps();
       pageMapAt = Date.now();
@@ -176,7 +178,7 @@
   }
 
   function targetFor(link) {
-    if (!enabled || !link || !isBrandLink(link.href, location.href)) return null;
+    if (!enabled || !/^\/ads\/library\/?$/.test(location.pathname) || !link || !isBrandLink(link.href, location.href)) return null;
     const name = brandNameOf(link);
     return brandLibraryUrl({
       linkUrl: link.href,
@@ -299,21 +301,26 @@
     pageMaps = null;
     pageMapAt = 0;
   }
-  window.addEventListener('popstate', resetMapsOnNavigation);
-  window.addEventListener('hashchange', resetMapsOnNavigation);
-  setInterval(resetMapsOnNavigation, 1000);
-
-  document.addEventListener('pointerdown', onPointerDown, true);
-  document.addEventListener('auxclick', onAuxClick, true);
-  document.addEventListener('click', onClick, true);
-  document.addEventListener('contextmenu', onContextMenu, true);
-
-  chrome.storage.sync.get({ adsLibraryBrandTab: true }, (values) => {
-    enabled = values.adsLibraryBrandTab !== false;
-  });
+  const events = [['pointerdown', onPointerDown], ['auxclick', onAuxClick],
+    ['click', onClick], ['contextmenu', onContextMenu]];
+  function apply(value) {
+    if (enabled === value) return;
+    enabled = value;
+    if (enabled) {
+      window.addEventListener('message', onCaptured);
+      for (const [type, handler] of events) document.addEventListener(type, handler, true);
+    } else {
+      restoreLinks();
+      learnedName.clear();
+      learnedSlug.clear();
+      pageMaps = null;
+      window.removeEventListener('message', onCaptured);
+      for (const [type, handler] of events) document.removeEventListener(type, handler, true);
+    }
+    window.postMessage({ source: 'amh-ads-library-brand-toggle', enabled }, location.origin);
+  }
+  chrome.storage.sync.get({ adsLibraryBrandTab: true }, (values) => apply(values.adsLibraryBrandTab !== false));
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'sync' || !changes.adsLibraryBrandTab) return;
-    enabled = changes.adsLibraryBrandTab.newValue !== false;
-    if (!enabled) restoreLinks();
+    if (area === 'sync' && changes.adsLibraryBrandTab) apply(changes.adsLibraryBrandTab.newValue !== false);
   });
 })();

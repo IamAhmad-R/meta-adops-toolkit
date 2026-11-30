@@ -60,20 +60,24 @@ function createHost() {
   return host;
 }
 
-function showSidebar() {
+function persistSidebar(visible) {
+  chrome.runtime.sendMessage({ action: 'sidebarState', visible }).catch(() => {});
+}
+
+function showSidebar(persist = true) {
   let host = getHost();
   if (!host) {
     host = createHost();
     (document.body || document.documentElement).appendChild(host);
   }
   host.style.display = 'block';
-  chrome.storage.sync.set({ sidebarVisible: true });
+  if (persist) persistSidebar(true);
 }
 
-function hideSidebar() {
+function hideSidebar(persist = true) {
   const host = getHost();
   if (host) host.style.display = 'none';
-  chrome.storage.sync.set({ sidebarVisible: false });
+  if (persist) persistSidebar(false);
 }
 
 function toggleSidebar() {
@@ -82,7 +86,8 @@ function toggleSidebar() {
   else hideSidebar();
 }
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (sender.id !== chrome.runtime.id) return false;
   if (message?.action === 'toggleSidebar') {
     toggleSidebar();
     sendResponse({ ok: true });
@@ -99,18 +104,23 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'sync') return;
   if (changes.sidebarMode && changes.sidebarMode.newValue === false) hideSidebar();
-  if (changes.sidebarVisible) {
-    if (changes.sidebarVisible.newValue) showSidebar();
-    else hideSidebar();
+  if (changes.sidebarVisible?.newValue === true) {
+    // Migrate an older client signal to this tab without retaining shared visibility.
+    showSidebar();
+    chrome.storage.sync.remove('sidebarVisible').catch(() => {});
   }
 });
 
 async function restore() {
-  const { sidebarMode, sidebarVisible } = await chrome.storage.sync.get({
-    sidebarMode: true,
-    sidebarVisible: false,
-  });
-  if (sidebarMode && sidebarVisible) showSidebar();
+  const [{ sidebarMode, sidebarVisible }, response] = await Promise.all([
+    chrome.storage.sync.get({ sidebarMode: true, sidebarVisible: false }),
+    chrome.runtime.sendMessage({ action: 'sidebarState' }).catch(() => null),
+  ]);
+  if (!sidebarMode) return;
+  if (sidebarVisible) {
+    showSidebar();
+    chrome.storage.sync.remove('sidebarVisible').catch(() => {});
+  } else if (response?.result) showSidebar(false);
 }
 
 restore();

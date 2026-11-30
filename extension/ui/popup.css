@@ -1,3 +1,4 @@
+[hidden] { display: none !important; }
 :root {
   --indigo: #423ebd;
   --indigo-soft: #e6e6fb;
@@ -13,7 +14,7 @@
 
 * { box-sizing: border-box; }
 
-[hidden] { display: none !important; }
+
 
 html, body {
   margin: 0;
@@ -349,3 +350,8 @@ input[type="search"] { flex: 1 1 160px; min-width: 0; }
 .result-list li { margin-bottom: 3px; line-height: 1.4; }
 .result-ok h3 { color: var(--success); }
 .result-fail h3 { color: var(--danger); }
+
+.research-panel { display: grid; gap: 10px; }
+.research-panel h2, .research-panel p { margin: 0; overflow-wrap: anywhere; }
+.research-controls { display: grid; gap: 8px; }
+.research-controls select { font: inherit; padding: 7px; max-width: 100%; }

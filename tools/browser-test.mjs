@@ -1,3 +1,4 @@
+import { analyticsBrowserTests, compareIdle } from './analytics-browser-test.mjs';
 // Real-browser regression tests for the extension. Loads extension/ as an
 // unpacked Chromium extension, drives the actual popup and sidebar, mocks every
 // Meta Graph response in the service worker, and terminates the worker during a
@@ -96,7 +97,7 @@ function findChrome() {
   return candidates.find((candidate) => existsSync(candidate)) || null;
 }
 
-async function withBrowser(task) {
+async function withBrowser(task, extension = EXTENSION) {
   const chrome = findChrome();
   if (!chrome) throw new Error('No Chrome/Chromium found. Set CHROME_PATH and retry.');
   const profile = mkdtempSync(join(tmpdir(), 'amh-browser-test-'));
@@ -106,11 +107,12 @@ async function withBrowser(task) {
     userDataDir: profile,
     defaultViewport: { width: 1280, height: 900 },
     args: [
-      `--disable-extensions-except=${EXTENSION}`,
-      `--load-extension=${EXTENSION}`,
+      `--disable-extensions-except=${extension}`,
+      `--load-extension=${extension}`,
       '--no-first-run',
       '--no-default-browser-check',
       '--disable-component-update',
+      '--enable-precise-memory-info',
     ],
   });
   try {
@@ -1074,6 +1076,12 @@ await run('settings updater: writes the release ZIP into the selected folder', a
     assert.equal(written.scheduled, true);
   });
 });
+
+await analyticsBrowserTests({ run, withBrowser, startExtension, serveFixture, until, delay, root: ROOT });
+if (process.argv.includes('--compare-idle')) {
+  await run('research idle resource comparison against v1.8.2', () =>
+    compareIdle({ withBrowser, startExtension, serveFixture, delay, root: ROOT }));
+}
 
 console.log(`\n${passed} browser checks passed`);
 if (failures.length) console.log(`${failures.length} failed`);

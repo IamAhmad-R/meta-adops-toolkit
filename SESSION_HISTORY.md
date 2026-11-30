@@ -6,6 +6,40 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-01 — Load successive results and show previews in reports (v1.9.2)
+
+**Date:** 2026-12-01
+
+**Task:** Extend Ad Library research to load successive results and show previews across reports.
+
+**Problem:** A search that Meta estimated at 290 matches yielded only 30 collected ads. Carousel creatives could be grouped as images or mixed media, and previews and landing-page ads required additional clicks.
+
+**Root Cause:** The first reader took a single rendered-card snapshot. Meta loads further cards as the results view scrolls, and Chrome can defer scroll and intersection callbacks for a background tab. Media classification used asset types without recognizing the carousel container.
+
+**Solution:** Scroll the selected source tab so Meta loads its own results, reading batches until the limit or a bounded stop condition. Deduplicate by Library ID and show Meta's visible estimate separately. Use carousel labels or horizontal media layout for classification, render available previews automatically, and show ads grouped by destination in Landing Pages.
+
+**Files Modified:** `extension/src/content/research-snapshot.js`, `extension/src/analytics/collector.js`, `extension/src/analytics/database.js`, `extension/ui/analytics.js`, `extension/ui/analytics-views.js`, `extension/ui/analytics.css`, `extension/ui/library-panel.js`, `tools/analytics-browser-test.mjs`, version metadata, and research documentation.
+
+**Verification:** Manifest and syntax checks, 90 Node checks plus the worker smoke test, and 11 Chromium checks. The browser fixture collected all 290 ads from an initial batch of 30 and exercised carousel classification, Gallery and table previews, and inline Landing Pages ads.
+
+**Lessons Learned:** Treat the page's result estimate and deduplicated sample as separate facts. Keeping the source tab in the foreground while loading lets the page handle scroll-driven updates.
+
+**Future Notes:** Validate against additional live Ad Library layouts and localized labels. Current coverage depends on the fields and cards Meta exposes in the rendered page.
+
+## 2026-11-30 — One-click rendered-card analysis (v1.9.1)
+
+**Analyze Ads** now analyzes loaded Ad Library cards and opens the saved overview automatically. It captures associated advertiser names and Page IDs, landing links, and visible preview headlines. Top Advertisers also groups and labels name-only records. Previously saved observations are unchanged, and optional supplied-file analysis remains available.
+
+The snapshot is limited to the cards already rendered in the selected tab. It requires no new permissions or network access. See the [research guide](docs/analytics.md).
+
+## 2026-11-30 — Local Ad Library Intelligence (v1.9.0)
+
+Added a context-specific popup and sidebar launcher and a separate research dashboard. Imports are limited to 100, 500 or 1,000 unique ads from authorized user-provided JSON. IndexedDB preserves session observations, with comparison, deletion, CSV and JSON backup support. Research does not use the existing token observer, private requests or a new network interceptor.
+
+Feature Management controls Creative Operations, Native Draft Automation, brand navigation and research. The mutation lease blocks local changes that would disable a feature while an operation or draft review is open. See [research documentation](docs/analytics.md), [architecture](docs/architecture.md) and [permissions review](docs/permissions.md).
+
+Local build only.
+
 ## 2026-11-30 — Partial Ads Library downloads shown as warnings
 
 **Date:** 2026-11-30  

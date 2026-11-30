@@ -53,13 +53,14 @@
         <input type="checkbox" id="sidebarMode" />
         <span>
           <strong>Open as an in-page sidebar</strong>
-          <small>Clicking the toolbar icon slides a 500px panel over Ads Manager instead of opening a popup.</small>
+          <small>Clicking the toolbar icon opens an in-page panel on Ads Manager and Ad Library.</small>
         </span>
       </label>
     </section>
 
     <section class="panel">
-      <h2>Meta Ads Library</h2>
+      <h2 id="feature-management">Feature Management</h2>
+      <div id="featureSwitches"></div>
       <p class="sub">
         Search results show ads from many brands. A brand name normally links to the
         brand’s Facebook Page; this switch sends new-tab opens to that brand’s Ads
@@ -68,7 +69,7 @@
       <label class="switch-row">
         <input type="checkbox" id="adsLibraryBrandTab" />
         <span>
-          <strong>Open brand names in their Ads Library</strong>
+          <strong>Ad Library Brand Navigation</strong>
           <small>Clicking a brand name opens its Ads Library in a background tab, so the search results stay in front. Middle-click and Ctrl/Cmd-click do the same. Right-click → Open brand Ads Library in new tab is also available.</small>
         </span>
       </label>

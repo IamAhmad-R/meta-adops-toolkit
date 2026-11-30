@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore your saved Meta Ad Library samples in a local research dashboard.">
+  <meta name="referrer" content="no-referrer">
+  <title>Ad Library Intelligence</title>
+  <link rel="stylesheet" href="analytics.css">
+</head>
+<body>
+  <div class="workspace">
+    <aside class="rail">
+      <a class="brand" href="?view=overview"><img src="../icons/icon48.png" width="32" height="32" alt=""><span>Ad Library<br><strong>Intelligence</strong></span></a>
+      <nav id="navigation" aria-label="Research reports">
+        <a href="?view=overview">Overview</a>
+        <a href="?view=gallery">Creative Gallery</a>
+        <a href="?view=top-ads">Top Ads</a>
+        <a href="?view=advertisers">Top Advertisers</a>
+        <a href="?view=copies">Ad Copies</a>
+        <a href="?view=headlines">Headlines</a>
+        <a href="?view=landing">Landing Pages</a>
+        <a href="?view=trends">Trends</a>
+        <a href="?view=saved">Saved Research</a>
+        <a href="?view=manager">Ads Manager Tools</a>
+        <a href="?view=settings">Settings</a>
+      </nav>
+      <label class="theme">Theme
+        <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+      </label>
+    </aside>
+    <main class="main">
+      <header class="top">
+        <div><p id="reportContext" class="context">Research workspace</p><h1 id="title">Overview</h1></div>
+        <a id="newResearch" class="primary" href="?view=import">New research</a>
+      </header>
+      <p id="notice" class="notice" role="status" hidden></p>
+      <section id="sample" class="sample" aria-label="Research sample" hidden></section>
+      <form id="filters" class="filters" aria-label="Report filters" hidden>
+        <label>Research session<select name="session"></select></label>
+        <label>Advertiser<select name="advertiser"></select></label>
+        <label>Media type<select name="media"></select></label>
+        <label>Reported status<select name="active"><option value="">Any status</option><option value="true">Active</option><option value="false">Inactive</option><option value="null">Unknown</option></select></label>
+        <label>Search text<input name="text" type="search" placeholder="Copy, advertiser, or ID"></label>
+        <details>
+          <summary>More filters</summary>
+          <div class="extra-filters">
+            <label>Date basis<select name="dateBasis"><option value="launched">Launched</option><option value="observed">Observed</option></select></label>
+            <label>Date range<select name="preset"><option value="">All collected ads</option><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option><option value="60">Last 60 days</option><option value="90">Last 90 days</option><option value="custom">Custom range</option></select></label>
+            <label data-custom hidden>From<input name="from" type="date"></label>
+            <label data-custom hidden>Through<input name="to" type="date"></label>
+            <label>Minimum launch age<select name="minAge"></select></label>
+            <label>Platform<select name="platform"></select></label>
+            <label>CTA<select name="cta"></select></label>
+            <button type="button" id="resetFilters">Clear filters</button>
+          </div>
+        </details>
+      </form>
+      <div id="report" aria-busy="true"><p class="empty">Loading saved research…</p></div>
+      <noscript><p>Enable JavaScript to use local Ad Library reports.</p></noscript>
+    </main>
+  </div>
+  <script type="module" src="analytics.js"></script>
+</body>
+</html>

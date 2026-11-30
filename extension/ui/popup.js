@@ -1,3 +1,6 @@
+import { siteContext } from '../src/core/context.js';
+import { owningTab } from './research-panel.js';
+import { featureSettings } from '../src/core/features.js';
 import { toCsv, PREVIEW_COLUMNS, downloadCsv, copyText } from '../src/lib/csv.js';
 import { parseAdIdsFromUrl, parseManualIds, shortPostId } from '../src/lib/adIds.js';
 import { PLACEMENTS } from '../src/features/carousel.js';
@@ -51,10 +54,7 @@ async function send(action, payload = {}) {
   return response.result;
 }
 
-async function activeTab() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  return tab;
-}
+const activeTab = owningTab;
 
 async function hardReload() {
   if (lastResults?.mode === 'draft' || await send('draftStatus')) {
@@ -71,7 +71,7 @@ async function hardReload() {
 }
 
 function isAdsManager(url) {
-  return typeof url === 'string' && url.includes('facebook.com') && url.includes('adsmanager');
+  return siteContext(url) === 'manager';
 }
 
 // ---------------------------------------------------------------------------
@@ -1170,23 +1170,17 @@ $('confirmPlacements').addEventListener('click', (event) => {
   }
 });
 
-// Re-read the tab while the popup is open, because Ads Manager navigates with pushState.
-let pollTick = 0;
-setInterval(async () => {
-  try {
-    await refreshDraft();
-    if (state.manual || state.draftRun) return;
-    pollTick += 1;
-    const tab = await activeTab();
-    if (tab?.url) await refreshSelection();
-    if (pollTick % 6 === 0) await setSessionHint();
-  } catch {
-    // Tab or worker went away; the next tick retries.
+function applyFeatureVisibility(settings) {
+  const draftActions = new Set(['draft', 'capture', 'attach', 'attachOne']);
+  for (const control of document.querySelectorAll('#actions button[data-feature]')) {
+    control.hidden = draftActions.has(control.dataset.feature) ? !settings.nativeDraftAutomation : !settings.creativeOperations;
   }
-}, 1500);
+}
 
 (async function init() {
-  $('versionLabel').textContent = `v${chrome.runtime.getManifest().version}`;
+
+  const settings = await featureSettings();
+  applyFeatureVisibility(settings);
   const tab = await activeTab();
   if (!tab || !isAdsManager(tab.url)) {
     els.selectionTitle.textContent = 'Open Meta Ads Manager';
@@ -1197,7 +1191,31 @@ setInterval(async () => {
   } else {
     await refreshSelection();
   }
+  $('versionLabel').textContent = `v${chrome.runtime.getManifest().version}`;
   setSessionHint();
   await refreshDraft();
-  await refreshSnapshot();
+  if (settings.nativeDraftAutomation) await refreshSnapshot();
+  const onUpdated = (tabId, change) => {
+    if (tabId !== tab?.id || (!change.url && change.status !== 'complete')) return;
+    refreshDraft().catch(() => {});
+    if (!state.manual && !state.draftRun) refreshSelection().catch(() => {});
+  };
+  const onRemoved = (tabId) => {
+    if (tabId === state.draftRun?.tabId) refreshDraft().catch(() => {});
+  };
+  const onStorageChanged = (changes, area) => {
+    if (area === 'session' && changes.nativeDraftRun) refreshDraft().catch(() => {});
+    if (area === 'session' && changes.fbAccessToken) setSessionHint();
+    if (area === 'sync' && (changes.creativeOperations || changes.nativeDraftAutomation)) {
+      featureSettings().then(applyFeatureVisibility).catch(() => {});
+    }
+  };
+  chrome.tabs.onUpdated?.addListener(onUpdated);
+  chrome.tabs.onRemoved?.addListener(onRemoved);
+  chrome.storage.onChanged.addListener(onStorageChanged);
+  window.addEventListener('pagehide', () => {
+    chrome.tabs.onUpdated?.removeListener(onUpdated);
+    chrome.tabs.onRemoved?.removeListener(onRemoved);
+    chrome.storage.onChanged.removeListener?.(onStorageChanged);
+  }, { once: true });
 })();

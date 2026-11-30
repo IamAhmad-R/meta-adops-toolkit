@@ -1,3 +1,5 @@
+import { FEATURE_DEFAULTS } from './core/features.js';
+
 // Shared constants and small storage helpers.
 
 export const API_VERSIONS = ['v25.0', 'v24.0', 'v23.0'];
@@ -65,7 +67,7 @@ export const SYNC_DEFAULTS = {
   autoRefresh: true,
   // In Meta Ads Library, new-tab opens of a brand name go to that brand's ads
   // instead of its Facebook Page.
-  adsLibraryBrandTab: true,
+  ...FEATURE_DEFAULTS,
   // Add the per-card media downloader to Meta Ads Library pages.
   adLibraryDownloader: true,
 };

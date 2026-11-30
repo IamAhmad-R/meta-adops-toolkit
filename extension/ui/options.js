@@ -1,3 +1,4 @@
+import { FEATURES, featureSettings } from '../src/core/features.js';
 import { ENHANCEMENTS, ENHANCEMENT_COUNT } from '../src/enhancements.js';
 import { shortPostId } from '../src/lib/adIds.js';
 import { initUpdatePanel } from './update.js';
@@ -173,3 +174,35 @@ renderLog();
 restore();
 restoreAdlib();
 initUpdatePanel();
+
+async function restoreFeatures() {
+  const settings = await featureSettings();
+  for (const { key, label } of FEATURES) {
+    if (key === 'adsLibraryBrandTab') continue;
+    const row = document.createElement('label');
+    row.className = 'switch-row';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.id = key;
+    input.checked = settings[key];
+    const title = document.createElement('strong');
+    title.textContent = label;
+    row.append(input, title);
+    document.getElementById('featureSwitches').append(row);
+    input.addEventListener('change', async () => {
+      const enabled = input.checked;
+      input.disabled = true;
+      try {
+        const response = await chrome.runtime.sendMessage({ action: 'setFeature', key, enabled });
+        if (!response?.ok) throw new Error(response?.error || 'Settings could not be saved.');
+        setStatus('Saved.');
+      } catch (error) {
+        input.checked = !enabled;
+        setStatus(error.message);
+      } finally {
+        input.disabled = false;
+      }
+    });
+  }
+}
+restoreFeatures();

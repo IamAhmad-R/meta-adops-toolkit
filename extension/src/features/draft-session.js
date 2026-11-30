@@ -32,7 +32,7 @@ function hasEdits(run) {
 
 const snapshot = async () => (await chrome.storage.session.get(SNAPSHOT_KEY))[SNAPSHOT_KEY] || null;
 
-const DRAFT_BUILD = '2026-11-15-3';
+const DRAFT_BUILD = '2026-11-30-1';
 
 async function probeFrame(tabId, frameId = 0) {
   try {
@@ -79,6 +79,20 @@ export async function withApiMutation(task) {
     if (await read()) throw new Error('Review and dismiss the native draft run before running other changes.');
     return await task();
   } finally { apiBusy = false; }
+}
+
+export async function setMutationFeature(key, enabled) {
+  if (enabled) return chrome.storage.sync.set({ [key]: enabled });
+  if (apiBusy || reserving) throw safe('Wait for the current operation to finish before switching this feature off.');
+  reserving = true;
+  try {
+    return await exclusive(async () => {
+      if (await read()) throw safe('Stop, review and dismiss the native draft run before switching this feature off.');
+      await chrome.storage.sync.set({ [key]: false });
+    });
+  } finally {
+    reserving = false;
+  }
 }
 
 export const draftHandlers = {

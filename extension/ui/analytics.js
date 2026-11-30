@@ -1,0 +1,583 @@
+import { LIBRARY_URL, MANAGER_URL, libraryContext, sameSearch, searchLabel } from '../src/core/context.js';
+import { featureSettings } from '../src/core/features.js';
+import { backupResearch, changeSession, clearResearch, deleteSession, listSessions, readSession,
+  researchUsage, restoreResearch } from '../src/analytics/database.js';
+import { collectFile } from '../src/analytics/collector.js';
+import { researchCsv, saveFile } from '../src/analytics/exports.js';
+import { LIMITS, MAX_FILE_BYTES, MEDIA, parseAdFile, validLimit } from '../src/analytics/normalize.js';
+import { parsePastedAds } from '../src/analytics/pasted-ads.js';
+import { AGE_THRESHOLDS, advertisers, compareObservations, filterRows } from '../src/analytics/reports.js';
+import { element as el } from './research-panel.js';
+import { button, options, reportView, section } from './analytics-views.js';
+
+const $ = (id) => document.getElementById(id);
+const filters = $('filters');
+const report = $('report');
+const params = new URLSearchParams(location.search);
+const nav = [...$('navigation').querySelectorAll('a')];
+const titles = Object.fromEntries(nav.map((link) => [new URL(link.href).searchParams.get('view'), link.textContent]));
+titles.import = 'Analyze Ads';
+const nonReport = new Set(['saved', 'settings', 'manager', 'import']);
+const state = { view: Object.hasOwn(titles, params.get('view')) ? params.get('view') : 'overview',
+  saved: [], data: null, filter: {}, page: 1, gallery: 'grid', sort: 'source', groupSort: 'ads',
+  minimum: 7, drill: null, importing: false, enabled: false };
+const requests = new BroadcastChannel('research-change');
+const date = (value) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(value);
+const number = (value) => Number(value).toLocaleString();
+const empty = (text) => el('p', text, { class: 'empty' });
+const muted = (text) => el('p', text, { class: 'muted' });
+let selection = 0;
+
+function notice(text) {
+  $('notice').textContent = text || '';
+  $('notice').hidden = !text;
+}
+
+function errorNotice(error) {
+  notice(error.message || 'A local research operation failed.');
+}
+
+function safeButton(label, handler, attrs) {
+  return button(label, (event) => Promise.resolve().then(() => handler(event)).catch(errorNotice), attrs);
+}
+
+function setUrl() {
+  params.set('view', state.view);
+  if (state.data) params.set('session', state.data.session.id);
+  else params.delete('session');
+  for (const field of [...filters.elements]) {
+    if (!field.name || field.name === 'session') continue;
+    if (state.filter[field.name]) params.set(field.name, state.filter[field.name]);
+    else params.delete(field.name);
+  }
+  history.replaceState(null, '', '?' + params);
+  for (const link of nav) {
+    const view = new URL(link.href).searchParams.get('view');
+    const url = new URLSearchParams(params);
+    url.set('view', view);
+    link.href = '?' + url;
+    link.toggleAttribute('aria-current', view === state.view);
+    if (view === state.view) link.setAttribute('aria-current', 'page');
+  }
+}
+
+function changeView(view, preserveDrill = false) {
+  if (state.importing) {
+    notice('Wait for the current import or select Stop.');
+    return;
+  }
+  state.view = view;
+  state.page = 1;
+  if (!preserveDrill) state.drill = null;
+  notice('');
+  setUrl();
+  render();
+}
+
+nav.forEach((link) => link.addEventListener('click', (event) => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  changeView(new URL(link.href).searchParams.get('view'));
+}));
+$('newResearch').onclick = (event) => { event.preventDefault(); changeView('import'); };
+
+function applyTheme(value) {
+  const theme = ['light', 'dark'].includes(value) ? value : 'system';
+  document.documentElement.dataset.theme = theme;
+  $('theme').value = theme;
+}
+const THEME = 'adLibraryTheme';
+chrome.storage.local.get({ [THEME]: 'system' }).then((bag) => applyTheme(bag[THEME]), errorNotice);
+$('theme').onchange = () => {
+  const value = $('theme').value;
+  applyTheme(value);
+  chrome.storage.local.set({ [THEME]: value }).catch(errorNotice);
+};
+
+function renderFilterChoices() {
+  const control = (name) => filters.elements.namedItem(name);
+  const rows = state.data?.rows || [];
+  const list = (field) => [...new Set(rows.flatMap(({ ad }) => ad[field] || []))]
+    .sort((a, b) => a.localeCompare(b)).map((item) => [item, item]);
+  options(control('session'), state.saved.map((item) => [item.id, item.name || searchLabel(item.context)]));
+  control('session').value = state.data?.session.id || '';
+  options(control('advertiser'), [['', 'All advertisers'], ...advertisers(rows).map((group) => [group.id, group.label])]);
+  options(control('media'), [['', 'All media'], ...MEDIA.map((kind) => [kind, kind])]);
+  options(control('minAge'), [['', 'Any age'], ...AGE_THRESHOLDS.map((age) => [String(age), `${age}+ days`])]);
+  options(control('platform'), [['', 'All platforms'], ...list('platforms')]);
+  options(control('cta'), [['', 'All calls to action'], ...list('cta')]);
+  for (const field of filters.querySelectorAll('[name]')) {
+    if (field.name === 'session') continue;
+    field.value = state.filter[field.name] ?? (field.name === 'dateBasis' ? 'launched' : '');
+    if (!field.value && state.filter[field.name]) delete state.filter[field.name];
+  }
+  for (const label of filters.querySelectorAll('[data-custom]')) label.hidden = state.filter.preset !== 'custom';
+}
+
+async function selectSession(id, reset = false) {
+  const request = ++selection;
+  const data = id ? await readSession(id) : null;
+  if (request !== selection || !state.enabled || state.importing) return;
+  state.data = data;
+  if (reset) state.filter = {};
+  state.drill = null;
+  state.page = 1;
+  renderFilterChoices();
+  setUrl();
+  render();
+}
+
+async function refreshSaved(id = state.data?.session.id) {
+  if (!state.enabled || state.importing) return;
+  state.saved = await listSessions();
+  if (state.importing) return;
+  const next = state.saved.some((item) => item.id === id) ? id : state.saved[0]?.id;
+  await selectSession(next);
+}
+
+function changeFilters() {
+  state.filter = Object.fromEntries([...new FormData(filters)].filter(([key, value]) => key !== 'session' && value));
+  state.page = 1;
+  for (const label of filters.querySelectorAll('[data-custom]')) label.hidden = state.filter.preset !== 'custom';
+  setUrl();
+  render();
+}
+let debounce;
+filters.onsubmit = (event) => { event.preventDefault(); changeFilters(); };
+filters.onchange = (event) => {
+  clearTimeout(debounce);
+  if (event.target.name === 'session') selectSession(event.target.value, true).catch(errorNotice);
+  else changeFilters();
+};
+filters.elements.namedItem('text').oninput = () => {
+  clearTimeout(debounce);
+  debounce = setTimeout(changeFilters, 150);
+};
+$('resetFilters').onclick = () => {
+  state.filter = {};
+  state.drill = null;
+  state.page = 1;
+  renderFilterChoices();
+  setUrl();
+  render();
+};
+
+function drill(rows, label) {
+  state.drill = { label, ids: new Set(rows.map(({ ad }) => ad.id)) };
+  changeView('gallery', true);
+}
+
+function setFilter(key, value, view) {
+  state.filter[key] = value;
+  renderFilterChoices();
+  changeView(view);
+}
+
+function sampleContent(session, count) {
+  const match = !Number.isSafeInteger(session.reportedCount) ? 'Meta-reported count unavailable' :
+    `${session.reportedCountApproximate ? 'About ' : ''}${number(session.reportedCount)} Meta-reported matches`;
+  const type = session.context.type === 'advertiser' ? 'Advertiser research' :
+    session.context.type === 'keyword' ? 'Keyword research' : 'Browse research';
+  const status = `${type} / ${session.context.country || 'Country unknown'} / ${session.status}`;
+  const source = el('a', 'Open source search', { href: session.context.url, target: '_blank', rel: 'noopener noreferrer' });
+  const context = el('p');
+  context.append(el('strong', status), ' / ', source);
+  const coverage = `${number(count)} shown from ${number(session.count)} collected ads / limit ${number(session.limit)} / ${match}`;
+  const metadata = `Imported ${date(session.createdAt)} / ` +
+    (Object.entries(session.context.filters).map(([key, value]) => `${key.replaceAll('_', ' ')}: ${value}`).join(' / ') || 'No filter parameters recorded');
+  const lines = [context, el('p', coverage), muted(metadata)];
+  if (session.reason) lines.push(muted(session.reason));
+  return lines;
+}
+
+function comparePanel() {
+  const base = state.data;
+  const older = state.saved.filter((item) => item.createdAt < base.session.createdAt && sameSearch(item.context, base.session.context));
+  const panel = section('Compare saved observations');
+  if (!older.length) {
+    panel.append(muted('Save another sample with the same search and filters to compare observations.'));
+    return panel;
+  }
+  const picker = options(el('select', null, { 'aria-label': 'Earlier research session' }),
+    [['', 'Select an earlier session'], ...older.map((item) => [item.id, `${item.name} / ${date(item.createdAt)}`])]);
+  const results = el('div');
+  picker.onchange = async () => {
+    const id = picker.value;
+    results.replaceChildren();
+    if (!id) return;
+    try {
+      const earlier = await readSession(id);
+      if (!earlier || picker.value !== id) return;
+      const currentlyFiltered = filterRows(base.rows, state.filter);
+      const earlierFiltered = filterRows(earlier.rows, state.filter);
+      const data = compareObservations({ ...base, rows: currentlyFiltered }, { ...earlier, rows: earlierFiltered });
+      if (!data) return;
+      for (const [label, ids] of [['Newly observed in this sample', data.newlyObserved],
+        ['Not observed in this sample', data.notObserved], ['Reported status changed', data.reportedStatusChanges]]) {
+        const detail = el('details');
+        detail.append(el('summary', `${number(ids.length)} ${label.toLowerCase()}`), muted(ids.join(', ') || 'None'));
+        results.append(detail);
+      }
+    } catch (error) { errorNotice(error); }
+  };
+  panel.append(muted('Comparisons use the current filters. Missing IDs are marked as not observed.'), picker, results);
+  return panel;
+}
+
+function savedView() {
+  if (!state.saved.length) return empty('No saved research. Choose New research to import your first sample.');
+  const view = el('div', null, { class: 'stack' });
+  for (const session of state.saved) {
+    const actions = el('div', null, { class: 'toolbar' });
+    actions.append(safeButton('Open report', async () => {
+      await selectSession(session.id, true);
+      changeView('overview');
+    }), safeButton('Rename', async () => {
+      const name = prompt('Research name', session.name)?.trim().slice(0, 120);
+      if (!name || name === session.name) return;
+      await changeSession(session.id, { name });
+      requests.postMessage('updated');
+      await refreshSaved();
+    }), safeButton('Export CSV', async () => {
+      const data = await readSession(session.id);
+      if (data) saveFile(`research-${session.id}.csv`, researchCsv(data), 'text/csv;charset=utf-8');
+    }), safeButton('Delete', async () => {
+      if (!confirm(`Delete “${session.name}” and its research observations?`)) return;
+      await deleteSession(session.id);
+      requests.postMessage('updated');
+      await refreshSaved();
+    }));
+    view.append(section(session.name, muted(`${date(session.createdAt)} / ${session.status} / ${number(session.count)} of ${number(session.limit)} ads`),
+      muted(searchLabel(session.context)), actions));
+  }
+  return view;
+}
+
+async function readJson(file, maxBytes = MAX_FILE_BYTES) {
+  if (!file) throw new Error('Choose a JSON file.');
+  if (file.size > maxBytes) throw new Error(`Choose a JSON file smaller than ${number(maxBytes / (1024 * 1024))} MB.`);
+  return file.text();
+}
+
+function settingsView() {
+  const usage = muted('Select Check storage to measure the size of a local JSON backup.');
+  const input = el('input', null, { type: 'file', accept: '.json,application/json', 'aria-label': 'Research backup file' });
+  const actions = el('div', null, { class: 'controls' });
+  actions.append(safeButton('Check storage', async () => {
+    const data = await researchUsage();
+    usage.textContent = `${number(data.sessions)} sessions / ${number(data.observations)} observations / ${number(Math.ceil(data.backupBytes / 1024))} KiB as JSON`;
+  }), safeButton('Download JSON backup', async () => {
+    saveFile('ad-library-research.json', JSON.stringify(await backupResearch()), 'application/json');
+  }), input, safeButton('Restore backup', async () => {
+    const backup = JSON.parse(await readJson(input.files[0], 100 * 1024 * 1024));
+    const count = await restoreResearch(backup);
+    requests.postMessage('updated');
+    await refreshSaved();
+    notice(`Restored ${number(count)} new sessions. Existing session IDs were kept.`);
+  }), safeButton('Clear research data', async () => {
+    if (!confirm('Delete all saved Ad Library research on this device?')) return;
+    await listSessions();
+    await clearResearch();
+    requests.postMessage('updated');
+    await refreshSaved();
+    notice('Ad Library research cleared.');
+  }));
+  return section('Local research data', usage, actions,
+    safeButton('Extension Settings', () => chrome.runtime.openOptionsPage()));
+}
+
+function importView() {
+  const picker = el('select', null, { id: 'sourceTab' });
+  const limit = options(el('select', null, { id: 'limit' }), Object.entries(LIMITS).map(([n, label]) => [n, `${number(n)} Ads — ${label}`]));
+  limit.value = validLimit(Number(params.get('limit'))) ? params.get('limit') : '100';
+  const file = el('input', null, { id: 'researchFile', type: 'file', accept: '.json,application/json' });
+  const pasted = el('textarea', null, { id: 'pastedAds', rows: '5', spellcheck: 'false',
+    placeholder: 'Paste copied ad cards here', 'aria-describedby': 'pasteHelp' });
+  const contextText = muted('Looking for an open Meta Ad Library tab…');
+  const chosenContext = new Map();
+  const label = (text, control) => {
+    const node = el('label', text);
+    node.append(control);
+    return node;
+  };
+  const controls = el('div', null, { class: 'controls' });
+  const status = el('p', 'Checking for an open Ad Library search…', { role: 'status' });
+  const meter = el('progress', null, { value: '0', max: '100', 'aria-label': 'Import progress', hidden: '' });
+  const preview = el('div', null, { class: 'stack' });
+  const stop = button('Stop', () => { stop.disabled = true; cancelled = true; }, { hidden: '' });
+  const begin = button('Analyze Ads', analyze, { class: 'primary' });
+  const chooseFile = button('Choose JSON File', () => file.click(), { id: 'chooseResearchFile' });
+  function analyze() {
+    if (begin.disabled || state.importing) return;
+    if (!chosenContext.has(picker.value)) {
+      status.textContent = 'Select an open Ad Library search first.';
+      picker.focus();
+    } else {
+      begin.disabled = true;
+      start().catch(errorNotice).finally(() => { begin.disabled = false; });
+    }
+  }
+  let cancelled = false;
+  const sourceChanged = () => {
+    if (state.importing) return;
+    const context = chosenContext.get(picker.value);
+    contextText.textContent = context ? `${searchLabel(context)} / Country: ${context.country || 'unknown'}` :
+      'Open a Meta Ad Library search and return to this dashboard.';
+    const selectedFile = file.files[0];
+    status.textContent = !context ? 'Select an open Ad Library search to continue.' :
+      selectedFile ? `Ready to analyze ${selectedFile.name}.` : 'Ready to analyze the ads loaded in the selected tab.';
+  };
+  picker.onchange = sourceChanged;
+  file.onchange = () => {
+    if (file.files.length) pasted.value = '';
+    sourceChanged();
+  };
+  pasted.onpaste = (event) => {
+    const text = event.clipboardData?.getData('text/plain');
+    if (!text?.trim() || begin.disabled || state.importing) return;
+    event.preventDefault();
+    pasted.value = text;
+    file.value = '';
+    analyze();
+  };
+  pasted.oninput = () => {
+    if (pasted.value.trim()) file.value = '';
+  };
+  async function refreshTabs() {
+    const tabs = await chrome.tabs.query({});
+    chosenContext.clear();
+    for (const tab of tabs) {
+      const context = libraryContext(tab.url);
+      if (context) chosenContext.set(String(tab.id), context);
+    }
+    const previous = picker.value || params.get('tab');
+    options(picker, [['', 'Choose an Ad Library tab'], ...[...chosenContext].map(([id, context]) => [id, searchLabel(context)])]);
+    if (chosenContext.has(previous)) picker.value = previous;
+    else if (chosenContext.size === 1) picker.value = chosenContext.keys().next().value;
+    const requested = libraryContext(params.get('source'));
+    if (requested && previous === params.get('tab') && !sameSearch(requested, chosenContext.get(previous))) {
+      picker.value = '';
+      notice('The original search changed. Select the intended source tab again.');
+      params.delete('source');
+    }
+    sourceChanged();
+  }
+  refreshTabs().then(() => {
+    if (params.get('auto') === '1') {
+      params.delete('auto');
+      setUrl();
+      analyze();
+    }
+  }).catch(errorNotice);
+  controls.append(label('Source search', picker), label('Collection limit', limit),
+    safeButton('Refresh tabs', refreshTabs), begin, stop);
+  const json = el('details');
+  json.append(el('summary', 'Import a sample instead'), label('Authorized JSON file', file), chooseFile,
+    el('p', 'Pasting copied cards starts analysis of that text.', { id: 'pasteHelp', class: 'muted' }), label('Copied ad cards', pasted));
+
+  async function start() {
+    if (state.importing || !state.enabled) return;
+    const tabId = Number(picker.value);
+    const context = chosenContext.get(picker.value);
+    const fileToRead = file.files[0];
+    const pastedText = pasted.value.trim();
+    if (!context || !Number.isSafeInteger(tabId) || tabId < 1) {
+      throw new Error('Select an open Ad Library search.');
+    }
+    const live = !pastedText && !fileToRead;
+    const sourceTab = await chrome.tabs.get(tabId).catch(() => null);
+    if (!sameSearch(context, libraryContext(sourceTab?.url))) throw new Error('The source search changed. Refresh tabs and select it again.');
+    const sourceQuery = new URL(sourceTab.url).search;
+    const count = Number(limit.value);
+    const owner = (await chrome.tabs.getCurrent())?.id;
+    const progressKey = `researchProgress:${tabId}`;
+    const stopKey = `researchStop:${tabId}`;
+    state.importing = true;
+    cancelled = false;
+    [picker, limit, file, pasted, chooseFile].forEach((item) => { item.disabled = true; });
+    stop.disabled = false;
+    stop.hidden = false;
+    meter.hidden = false;
+    meter.max = count;
+    meter.value = 0;
+    status.textContent = live ? 'Reading loaded ad cards…' : pastedText ? 'Reading pasted ads…' : 'Reading local file…';
+    notice('');
+    let interrupted = '';
+    let latest = null;
+    let publication = 0;
+    let publishedAds = 0;
+    const rows = [];
+    let openOverview = false;
+    let sourceActivated = false;
+    const onUpdate = (id, change, tab) => {
+      if (id === tabId && (change.status === 'loading' || (change.url && (!sameSearch(context, libraryContext(tab.url)) || new URL(tab.url).search !== sourceQuery)))) {
+        interrupted = 'The source tab navigated during import.';
+      }
+    };
+    const onRemove = (id) => { if (id === tabId) interrupted = 'The source tab closed during import.'; };
+    chrome.tabs.onUpdated.addListener(onUpdate);
+    chrome.tabs.onRemoved.addListener(onRemove);
+    try {
+      await navigator.locks.request(`research-source:${tabId}`, { ifAvailable: true }, async (lock) => {
+        if (!lock) throw new Error('An import is already active for this source tab.');
+        let input;
+        if (live) {
+          const requestCards = (action, seen = []) => chrome.tabs.sendMessage(tabId, {
+            action, url: sourceTab.url, limit: count, seen,
+          }, { frameId: 0 }).catch(() => null);
+          const snapshot = await requestCards('research:snapshot');
+          if (!snapshot) throw new Error('Reload the Ad Library tab after reloading the extension, then click Analyze Ads.');
+          if (snapshot.error) throw new Error(snapshot.error);
+          if (!snapshot.records?.length) throw new Error('No loaded ad cards were found. Wait for the results to appear and click Analyze Ads again.');
+          const seen = new Set(snapshot.records.map((record) => record.id));
+          const started = Date.now();
+          input = { ...snapshot, provenance: 'rendered-card', loadMore: async () => {
+            // The Library can defer scroll and intersection callbacks in a background tab.
+            if (!sourceActivated && owner) {
+              const dashboard = await chrome.tabs.get(owner).catch(() => null);
+              if (dashboard?.active && dashboard.windowId === sourceTab.windowId) {
+                sourceActivated = Boolean((await chrome.tabs.update(tabId, { active: true }).catch(() => null))?.active);
+              }
+            }
+            for (let attempt = 0; attempt < 2; attempt += 1) {
+              if (cancelled || interrupted || !state.enabled) return { reason: 'Analysis stopped before the next batch.' };
+              if (Date.now() - started >= 120000) return { reason: 'Stopped after two minutes of loading results.' };
+              status.textContent = `Loading more ads from Meta… ${number(rows.length)} collected`;
+              const batch = await requestCards('research:more', [...seen].slice(-1000));
+              if (batch?.error || !batch) return { reason: batch?.error || 'The source tab stopped responding.' };
+              const fresh = batch.records.filter((record) => !seen.has(record.id));
+              if (fresh.length) {
+                for (const record of fresh) seen.add(record.id);
+                return { records: fresh };
+              }
+            }
+            return { reason: 'Meta stopped loading new cards. The report includes the unique ads made available.' };
+          } };
+        } else {
+          input = pastedText ? parsePastedAds(pastedText) : parseAdFile(await readJson(fileToRead));
+        }
+        const getStatus = async () => {
+          if (cancelled || !state.enabled) return { status: 'stopped', reason: cancelled ? 'Stopped by the user.' : 'Ad Library Intelligence was switched off.' };
+          if (interrupted) return { status: 'interrupted', reason: interrupted };
+          const [tab, bag] = await Promise.all([
+            chrome.tabs.get(tabId).catch(() => null), chrome.storage.session.get(stopKey),
+          ]);
+          if (!sameSearch(context, libraryContext(tab?.url)) || new URL(tab.url).search !== sourceQuery) return { status: 'interrupted', reason: 'The source search is no longer open.' };
+          if (latest && bag[stopKey] === latest.id) return { status: 'stopped', reason: 'Stopped from the Ad Library panel.' };
+          return null;
+        };
+        if (!cancelled && !state.enabled) throw new Error('Ad Library Intelligence is disabled.');
+        const result = await collectFile({ input, context, limit: count, getStatus, onProgress: async (session, added) => {
+          latest = session;
+          rows.push(...added);
+          const elapsedMs = Date.now() - session.createdAt;
+          const eta = session.count && session.status === 'collecting' ?
+            ` / about ${Math.ceil(elapsedMs / 1000 * (count - session.count) / session.count)}s left at this rate` : '';
+          meter.value = session.count;
+          status.textContent = `${session.status} / ${number(session.count)} of ${number(count)} ads / ${session.advertiserIds.length} verified advertisers / ${Math.floor(elapsedMs / 1000)}s elapsed / ${Math.floor(100 * session.count / count)}%${eta}`;
+          const final = session.status !== 'collecting';
+          if (final || elapsedMs - publication >= 200 || publishedAds === 0) {
+            publication = elapsedMs;
+            publishedAds = session.count;
+            preview.replaceChildren(...sampleContent(session, rows.length));
+            if (rows.length) preview.append(reportView('overview', rows, session, state,
+              { drill: () => notice('Open the saved report to explore associated ads.'), setFilter: () => notice('Open the saved report to filter creatives.') }));
+            await chrome.storage.session.set({ [progressKey]: { id: session.id, count: session.count, limit: count,
+              status: session.status, advertisers: session.advertiserIds.length, reportedCount: session.reportedCount,
+              reportedCountApproximate: session.reportedCountApproximate,
+              elapsedMs, owner, source: session.context.url } }).catch(() => {});
+          }
+        } });
+        if (result) {
+          requests.postMessage('updated');
+          if (state.enabled) {
+            state.saved = await listSessions();
+            state.data = { session: result, rows };
+            state.filter = {};
+            renderFilterChoices();
+            setUrl();
+            openOverview = live && rows.length > 0 && ['completed', 'exhausted'].includes(result.status);
+            controls.append(button('Open saved report', () => changeView('overview')));
+          }
+        }
+        await chrome.storage.session.remove(stopKey).catch(() => {});
+      });
+    } catch (error) {
+      status.textContent = `Error / ${error.message}`;
+    } finally {
+      chrome.tabs.onUpdated.removeListener(onUpdate);
+      chrome.tabs.onRemoved.removeListener(onRemove);
+      state.importing = false;
+      const source = await chrome.tabs.get(tabId).catch(() => null);
+      if (!source) await chrome.storage.session.remove([stopKey, progressKey]).catch(() => {});
+      else if (sourceActivated && source.active && owner) await chrome.tabs.update(owner, { active: true }).catch(() => {});
+      [picker, limit, file, pasted, chooseFile].forEach((item) => { item.disabled = false; });
+      stop.hidden = true;
+      if (!state.enabled) render();
+      else if (openOverview) changeView('overview');
+    }
+  }
+  const url = el('a', 'Open Meta Ad Library', { href: LIBRARY_URL, target: '_blank', rel: 'noopener noreferrer' });
+  return section('Analyze loaded ads',
+    muted('Loads and analyzes results from the selected Ad Library tab up to the collection limit.'),
+    url, controls, contextText, json, meter, status, preview);
+}
+
+function render() {
+  const isReport = !nonReport.has(state.view);
+  const hasSample = state.enabled && isReport && Boolean(state.data);
+  $('title').textContent = titles[state.view];
+  $('reportContext').textContent = hasSample ? state.data.session.name : 'Research workspace';
+  $('sample').hidden = !hasSample;
+  filters.hidden = !hasSample;
+  $('newResearch').hidden = !state.enabled;
+  report.setAttribute('aria-busy', 'false');
+  if (!state.enabled) {
+    report.replaceChildren(section('Ad Library Intelligence is disabled',
+      safeButton('Open Feature Management', () => chrome.runtime.openOptionsPage())));
+    return;
+  }
+  if (!isReport) {
+    const views = { saved: savedView, settings: settingsView, import: importView, manager: () =>
+      section('Ads Manager tools', muted('Open Ads Manager and use the extension toolbar action for Creative Operations and Native Draft Automation.'),
+        el('a', 'Open Ads Manager', { href: MANAGER_URL, target: '_blank', rel: 'noopener noreferrer' })) };
+    report.replaceChildren(views[state.view]());
+    return;
+  }
+  if (!hasSample) {
+    report.replaceChildren(section('Analyze your first sample', muted('Import ad metadata from an authorized source to explore creatives, advertisers and launch trends.'),
+      button('Analyze Ads', () => changeView('import'))));
+    return;
+  }
+  const data = state.data;
+  const filtered = filterRows(data.rows, state.filter).filter(({ ad }) => !state.drill || state.drill.ids.has(ad.id));
+  $('sample').replaceChildren(...sampleContent(data.session, filtered.length));
+  if (state.drill) $('sample').append(el('p', `Associated ads: ${state.drill.label}`));
+  report.replaceChildren(reportView(state.view, filtered, data.session, state, {
+    render, notice, drill, setFilter, comparison: comparePanel,
+    clearDrill: () => { state.drill = null; state.page = 1; render(); },
+  }));
+}
+
+requests.onmessage = () => { if (state.view !== 'import') refreshSaved().catch(errorNotice); };
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'sync' || !changes.adLibraryIntelligence) return;
+  state.enabled = changes.adLibraryIntelligence.newValue !== false;
+  if (state.importing) return;
+  if (state.enabled) refreshSaved().catch(errorNotice);
+  else render();
+});
+
+try {
+  state.enabled = (await featureSettings()).adLibraryIntelligence;
+  state.filter = Object.fromEntries([...filters.querySelectorAll('[name]')].flatMap((field) => {
+    const value = params.get(field.name);
+    return field.name !== 'session' && value ? [[field.name, value.slice(0, 300)]] : [];
+  }));
+  if (state.enabled) await refreshSaved(params.get('session'));
+  else { setUrl(); render(); }
+} catch (error) {
+  report.setAttribute('aria-busy', 'false');
+  report.replaceChildren(empty('Saved research couldn’t be loaded. Reload the dashboard to retry.'));
+  errorNotice(error);
+}

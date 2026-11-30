@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict';
+import { libraryContext, sameSearch, siteContext } from '../extension/src/core/context.js';
+import { researchCsv } from '../extension/src/analytics/exports.js';
+import { DAY, LIMITS, normalizeAd, parseAdFile, textKey, validLimit } from '../extension/src/analytics/normalize.js';
+import { parsePastedAds } from '../extension/src/analytics/pasted-ads.js';
+import { adGroups, advertisers, compareObservations, filterRows, overview, rankings, trends } from '../extension/src/analytics/reports.js';
+
+const now = Date.parse('2026-11-30');
+const url = 'https://www.facebook.com/ads/library/?q=Brand&country=US&active_status=all';
+const context = libraryContext(url);
+const raw = (id, fields = {}) => ({ id, page_id: '900000000000000002', page_name: 'Example',
+  primaryText: 'Pré  sale', headline: 'A headline', active: true, start: '2026-05-20', mediaType: 'Image',
+  assets: [{ type: 'image', url: 'https://scontent.fbcdn.net/test.jpg' }],
+  platforms: ['Instagram', 'Facebook'], cta: 'Shop now',
+  destination: 'https://example.org/p?variant=1&utm_source=instagram&fbclid=123#size', ...fields });
+const rows = [
+  raw('900000000000000003'),
+  raw('900000000000000004', { start: '2026-11-28', primaryText: 'Pre\u0301 sale' }),
+  raw('900000000000000005', { page_id: '900000000000000014', start: '2026-11-26',
+    primaryText: 'Other', mediaType: 'Video', repetition: 3 }),
+  { id: '900000000000000006', active: 'true', start: '2026-02-29', headline: '<script>no</script>' },
+].map((ad) => ({ ad: normalizeAd(ad), observedAt: now }));
+
+const tests = [
+  ['parses copied ad text and keeps status, launch date and copy with the right Library ID', () => {
+    const input = parsePastedAds([
+      'Ad Library', 'Active', 'Library ID: 900000000000000001', 'Started running on Nov 1, 2026',
+      '4 ads use this creative and text', 'Sample Shop', 'Sponsored • Paid for by Sample Shop',
+      'The first copy', 'Inactive', '', 'Library ID: 900000000000000002', 'Started running on Feb 30, 2026',
+      'Library ID: 900000000000000003',
+    ].join('\r\n'));
+    assert.equal(input.provenance, 'pasted-text');
+    assert.equal(input.reportedCount, null);
+    assert.equal(input.records[0].id, '900000000000000001');
+    assert.equal(input.records[0].active, true);
+    assert.equal(input.records[0].repetition, 4);
+    assert.equal(input.records[0].start, '2026-11-01');
+    assert.equal(input.records[0].advertiser, 'Sample Shop');
+    assert.equal(input.records[0].primaryText, 'The first copy');
+    assert.equal(input.records[1].active, false);
+    assert.equal(input.records[1].start, null);
+    assert.equal(input.records[2].active, null);
+    assert.throws(() => parsePastedAds('Search results'), /Library IDs/);
+  }],
+  ['validates hosts and paths and classifies only explicit advertiser page IDs', () => {
+    assert.equal(siteContext('https://facebook.com.evil.test/adsmanager/manage'), 'other');
+    assert.equal(siteContext('https://www.facebook.com/ads/library-fake'), 'other');
+    assert.equal(siteContext('https://adsmanager.facebook.com/adsmanager/manage'), 'manager');
+    assert.equal(context.type, 'keyword');
+    assert.equal(libraryContext(url + '&view_all_page_id=900000000000000002').type, 'advertiser');
+    assert.ok(sameSearch(context, libraryContext(url + '&unknown_secret=example')));
+    assert.ok(!sameSearch(context, libraryContext(url.replace('Brand', 'Different'))));
+  }],
+  ['enforces exact limits and keeps reported counts distinct from imported rows', () => {
+    assert.deepEqual(Object.keys(LIMITS).map(Number), [100, 500, 1000]);
+    assert.ok(validLimit(500));
+    assert.ok(!validLimit(5000));
+    assert.ok(!validLimit('500'));
+    assert.equal(parseAdFile(JSON.stringify({ data: [raw('1')], reportedCount: 52409 })).reportedCount, 52409);
+    assert.throws(() => parseAdFile('{"records":[]}'));
+  }],
+  ['preserves string IDs, source variants and unknown fields', () => {
+    assert.equal(rows[0].ad.id, '900000000000000003');
+    assert.equal(normalizeAd({ id: 900000000000000003 }), null);
+    assert.equal(normalizeAd({ id: '1', ad_creative_bodies: ['first', 'second'] }).copies.length, 2);
+    assert.equal(rows[3].ad.active, null);
+    assert.equal(rows[3].ad.start, null);
+    assert.equal(rows[3].ad.mediaType, 'Other or unknown');
+    assert.equal(rows[3].ad.headline, '<script>no</script>');
+  }],
+  ['removes tracking and accepts only safe preview and destination URLs', () => {
+    assert.equal(rows[0].ad.destination, 'https://example.org/p?variant=1#size');
+    const ad = normalizeAd(raw('2', { destination: 'javascript:alert(1)',
+      assets: [{ type: 'image', url: 'https://fbcdn.net.evil.test/picture' }] }));
+    assert.equal(ad.destination, null);
+    assert.deepEqual(ad.assets, []);
+  }],
+  ['normalizes copy conservatively and divides group counts by unique ads', () => {
+    assert.equal(textKey('Pré\u200b\n sale'), 'Pré sale');
+    assert.notEqual(textKey('Pré Sale'), textKey('Pré sale'));
+    assert.equal(adGroups(rows, 'copies')[0].count, 2);
+    const stats = overview(rows, now);
+    assert.equal(stats.count, 4);
+    assert.equal(stats.active, 3);
+    assert.equal(stats.advertisers, 2);
+    assert.equal(stats.long, 1);
+    assert.equal(stats.recent, 2);
+    assert.equal(stats.headlines, 2);
+    assert.equal(stats.media.reduce((sum, [, count]) => sum + count, 0), 4);
+    assert.equal(advertisers(rows)[0].count, 2);
+  }],
+  ['distinguishes launch dates, observation dates and unknown statuses', () => {
+    assert.equal(filterRows(rows, { preset: '7', dateBasis: 'launched' }, now).length, 2);
+    assert.equal(filterRows(rows, { preset: '7', dateBasis: 'observed' }, now).length, 4);
+    assert.equal(filterRows(rows, { active: 'null' }, now).length, 1);
+    assert.equal(filterRows(rows, { preset: 'custom', from: '2026-11-27', to: '2026-11-30' }, now).length, 1);
+    assert.equal(filterRows(rows, { platform: 'instagram', minAge: 90 }, now).length, 1);
+  }],
+  ['keeps reported repetitions distinct and compares absence as not observed', () => {
+    const rank = rankings(rows, 90, now);
+    assert.equal(rank.longest.length, 1);
+    assert.equal(rank.reported.length, 1);
+    assert.equal(rank.emerging.length, 1);
+    assert.equal(rank.exact.length, 0);
+    const exact = rankings([rows[0], { ...rows[0], ad: { ...rows[0].ad, id: '9' } }], 7, now);
+    assert.equal(exact.exact[0].length, 2);
+    assert.deepEqual(trends(rows, now).weekly[0], ['2026-11-23', 2]);
+    const older = { session: { context }, rows: rows.slice(0, 2) };
+    const later = { session: { context }, rows: [{ ...rows[0], ad: { ...rows[0].ad, active: false }, observedAt: now + DAY }, rows[2]] };
+    assert.deepEqual(compareObservations(later, older), { newlyObserved: [rows[2].ad.id],
+      notObserved: [rows[1].ad.id], reportedStatusChanges: [rows[0].ad.id] });
+  }],
+  ['escapes CSV formulas and preserves source provenance', () => {
+    const ad = normalizeAd(raw('1', { primaryText: ' =HYPERLINK("https://example.com")' }));
+    const csv = researchCsv({ session: { context }, rows: [{ ...rows[0], ad }] });
+    assert.match(csv, /"'=HYPERLINK\(""/);
+    assert.match(csv, /user-file/);
+  }],
+];
+for (const [name, run] of tests) {
+  run();
+  console.log(`ok   ${name}`);
+}
+console.log(`\n${tests.length} research checks passed`);

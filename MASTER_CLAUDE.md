@@ -2,7 +2,7 @@
 
 **Project:** Meta Ads Manager Clone Helper  
 **Repository:** `IamAhmad-R/meta-ads-manager-clone-helper`  
-**Current release:** `v1.8.2`  
+**Current source version:** `v1.9.2`
 **Last updated:** 2026-11-30
 
 This file records the current architecture, permanent rules, permissions and release
@@ -24,6 +24,7 @@ Supported surfaces:
 - **Options page** (`extension/ui/options.html`) for settings, Ads Library download
   settings and updates.
 - **Meta Ads Library card downloader** on public Ads Library pages.
+- **Ad Library Intelligence** in the popup and sidebar, with a full-screen local research dashboard.
 - **Ads Library brand → brand Ads Library** routing.
 
 Current workflows:
@@ -34,6 +35,7 @@ Current workflows:
 - Duplicate ads into ad sets as real **PAUSED** API ads, reusing the source creative ID.
 - Native draft automation and capture/attach flows for unpublished drafts.
 - Download Ads Library media per card (video/image/carousel).
+- Analyze and save bounded samples of Ad Library results and optional user-supplied imports. The collector scrolls the selected source tab to let Meta load successive cards.
 - Check GitHub releases and update the unpacked extension from Settings.
 
 Core safety invariants remain:
@@ -53,7 +55,7 @@ Core safety invariants remain:
 
 `extension/src/background.js` is the MV3 service worker. It:
 
-- captures the Ads Manager Graph token from outgoing requests into session storage;
+- observes the existing Graph token only in Ads Manager context and keeps it in session storage when an Ads Manager feature is enabled;
 - routes extension messages for previews, enhancements, carousels, duplicates, draft
   operations and Ads Library brand links;
 - owns the context menu for brand Ads Library links;
@@ -72,9 +74,10 @@ The helper’s own listener handles `action` messages. Both check
 | --- | --- | --- |
 | Ads Library, MAIN world | `src/content/ads-library-main.js`, `vendor/adlibrary/bridge.js` | Capture embedded/GraphQL page data; vendor bridge forwards media payloads. |
 | Ads Library, isolated | `src/lib/adsLibrary.js`, `src/content/ads-library.js` | Brand-link routing; exact page-ID map; downloader-control guard. |
+| Ads Library, isolated | `src/content/research-snapshot.js` | Reads rendered research cards and scrolls the source tab on request. |
 | Ads Library, isolated | `vendor/adlibrary/content.js` | Per-card download controls, page parser, settings summary, job polling. |
-| All Facebook pages | `src/sidebar.js` | In-page sidebar host and iframe. |
-| All Facebook pages, all frames | `src/content/draft-core.js`, `src/content/ads-manager-ui.js`, `src/content/draft-controller.js` | Native draft/attach runner and UI adapter. |
+| Ads Manager and Ad Library | `src/sidebar.js` | In-page sidebar host and iframe with tab-local visibility. |
+| Ads Manager paths and inherited about:blank frames | `src/content/draft-core.js`, `src/content/ads-manager-ui.js`, `src/content/draft-controller.js` | Native draft/attach runner and UI adapter. |
 
 The vendor content script is gated by the sync setting
 `adLibraryDownloader` (default `true`). A disabled gate sets the content-script
@@ -130,7 +133,11 @@ Download settings are **local**, not sync. Files are saved under
 `Downloads/AdLibrary/ad-<LibraryID>/`. The standalone React side panel/history is
 not ported; progress and errors are on the card button.
 
-### 2.5 Settings updater
+### 2.5 Ad Library Intelligence
+
+Research uses an extension-page dashboard and a scoped isolated content script. The launcher passes the current Ad Library tab, search, and sample limit to the dashboard. The collector reads rendered cards, scrolls the source tab to let Meta load successive batches, and deduplicates by Library ID. On each pass it checks that the source search is unchanged. The dashboard distinguishes Meta's visible result estimate from the collected sample and opens the saved overview. Optional file and pasted-text imports use the same storage and reporting pipeline. Normalized ads and historical observations are stored in IndexedDB. Research uses no Graph token or network interceptor. See [architecture](docs/architecture.md), [research](docs/analytics.md), and [permissions](docs/permissions.md).
+
+### 2.6 Settings updater
 
 Files:
 
@@ -228,6 +235,10 @@ Browser tests currently cover:
 6. Partial carousel: one card saved, one failed, button shows amber **Partial**.
 7. GitHub release check with mocked latest release.
 8. Direct ZIP write into an OPFS test folder through the File System Access API.
+9. Research sidebar isolation, automatic loading from 30 to 290 fixture ads, carousel classification, in-report previews, file import, feature gating and safe text rendering.
+10. Research schema migration, batch cancellation, historical observations, backup/restore and 100–1,000 ads.
+
+Use `npm run test:browser -- --screenshots --compare-idle` to regenerate the research screenshots and compare synthetic idle resource use against the v1.8.2 base.
 
 Automated tests must not mutate live Meta ads, follow live Graph tokens, or create
 real files. Live checks are manual and use public Ads Library pages only. Chrome

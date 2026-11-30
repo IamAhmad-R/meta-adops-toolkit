@@ -1,9 +1,10 @@
 // Runs in the page's MAIN world on Ads Library. Wraps fetch/XHR so page data
 // from lazily loaded results (after scrolling) can be mapped to page IDs.
 (() => {
-  if (window.__amhAdsLibraryPageCapture) return;
+  if (window.__amhAdsLibraryPageCapture || !/^\/ads\/library\/?$/.test(location.pathname)) return;
   window.__amhAdsLibraryPageCapture = true;
   const seen = new Set();
+  let enabled = false;
 
   function send(pairs) {
     if (!pairs.length) return;
@@ -11,6 +12,8 @@
   }
 
   function scan(text) {
+    if (!enabled || !/^\/ads\/library\/?$/.test(location.pathname)) return;
+    if (seen.size >= 10000) seen.clear();
     if (typeof text !== 'string' || text.length < 20 || !text.includes('page_id')) return;
     const pairs = [];
     const push = (id, key, value) => {
@@ -36,27 +39,34 @@
   }
 
   const originalFetch = window.fetch;
-  if (typeof originalFetch === 'function') {
-    window.fetch = function (...args) {
-      return originalFetch.apply(this, args).then((response) => {
-        try {
-          response.clone().text().then(scan).catch(() => {});
-        } catch { /* ignore */ }
-        return response;
-      });
-    };
-  }
-
-  const originalOpen = XMLHttpRequest.prototype.open;
   const originalSend = XMLHttpRequest.prototype.send;
-  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
-    this.__amhUrl = String(url);
-    return originalOpen.call(this, method, url, ...rest);
-  };
-  XMLHttpRequest.prototype.send = function (...args) {
-    this.addEventListener('load', () => {
-      try { scan(this.responseText); } catch { /* ignore */ }
+  function wrappedFetch(...args) {
+    return originalFetch.apply(this, args).then((response) => {
+      if (enabled && /^\/ads\/library\/?$/.test(location.pathname)) {
+        try { response.clone().text().then(scan).catch(() => {}); } catch { /* Ignore unavailable response bodies. */ }
+      }
+      return response;
     });
+  }
+  function wrappedSend(...args) {
+    if (enabled && /^\/ads\/library\/?$/.test(location.pathname)) this.addEventListener('load', () => {
+      try { scan(this.responseText); } catch { /* Ignore non-text response types. */ }
+    }, { once: true });
     return originalSend.apply(this, args);
-  };
+  }
+  window.addEventListener('message', (event) => {
+    const toggle = event.data;
+    if (event.source !== window || event.origin !== location.origin ||
+        toggle?.source !== 'amh-ads-library-brand-toggle' || typeof toggle.enabled !== 'boolean' ||
+        enabled === toggle.enabled) return;
+    enabled = toggle.enabled;
+    if (enabled) {
+      if (window.fetch === originalFetch && typeof originalFetch === 'function') window.fetch = wrappedFetch;
+      if (XMLHttpRequest.prototype.send === originalSend) XMLHttpRequest.prototype.send = wrappedSend;
+    } else {
+      if (window.fetch === wrappedFetch) window.fetch = originalFetch;
+      if (XMLHttpRequest.prototype.send === wrappedSend) XMLHttpRequest.prototype.send = originalSend;
+      seen.clear();
+    }
+  });
 })();

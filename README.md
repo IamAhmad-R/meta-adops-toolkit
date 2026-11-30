@@ -3,9 +3,9 @@
 A Chrome extension that adds bulk workflows to **Meta Ads Manager**:
 turn off creative enhancements, export previews and post IDs, convert carousels to
 placement assets, duplicate paused ads across ad sets, automate native draft
-duplication, and download media from **Meta Ads Library** cards.
+duplication, and download media from **Meta Ads Library** cards. Ad Library Intelligence analyzes loaded Ad Library cards in one click.
 
-Runs entirely in your browser. No account, no server, no analytics, no Kitchn.io code.
+Runs in your browser. Ads Manager tools use your existing Meta session. Research imports, reports and backups are processed locally.
 
 ![Meta Ads Manager Clone Helper](docs/screenshots/main.png)
 
@@ -26,6 +26,7 @@ Runs entirely in your browser. No account, no server, no analytics, no Kitchn.io
 | **Attach post to current ad** | Open one copied ad, pick the matching source post, and the helper sets **Use existing post** and saves. No table scanning; the open ad and its editor are the only evidence. |
 | **Ads Library brand → brand ads** | In Meta Ads Library search results, clicking a brand name — or opening it in a new tab via middle-click, Ctrl/Cmd-click, or right-click — goes to that brand’s Ads Library instead of its Facebook Page, without switching away from the results. Recovers the exact page ID from Ads Library’s embedded data. Toggle in Settings. |
 | **Ads Library media downloads** | Adds a compact Download control to every image, video and carousel card in Meta Ads Library. Saves original/displayed images, HD/SD videos and stitched WebP carousels under `Downloads/AdLibrary/ad-&lt;LibraryID&gt;/`. Quality and carousel output are configured in Settings. |
+| **Ad Library Intelligence** | Analyze 100, 500 or 1,000 unique ads per saved sample. Explore creatives, advertiser activity, ad copy, headlines, landing pages and launch trends. |
 | **Update from GitHub** | Settings → Updates checks the latest GitHub release. **Update now** downloads the release ZIP, asks you to select the extension folder, verifies the folder and ZIP `manifest.json`, writes the new files and reloads. A manual **Download ZIP** path remains when the folder picker is unavailable. |
 
 **API duplication creates real PAUSED ads**, regardless of the source's status.
@@ -44,8 +45,7 @@ Creative-editing features modify existing ads without changing their status.
 
 No build step for the extension; the test suite uses development-only npm tools.
 
-> The extension needs Chrome **116 or newer** and an Ads Manager tab where you are
-> signed in.
+> Use Chrome **116 or newer**. Creative Operations require a signed-in Ads Manager tab.
 
 ---
 
@@ -63,6 +63,17 @@ wait for the table, then reopen the helper. It reads the session from the page's
 Graph requests — there is no login.
 
 ---
+
+## Ad Library Intelligence
+
+1. Open a keyword search or an advertiser page in Meta Ad Library.
+2. Open the extension, choose **100**, **500**, or **1,000 ads**, and click **Analyze Ads**.
+3. Keep the source search open. The extension scrolls the results to let Meta load more cards until it reaches your limit or the page stops returning new ads. The overview shows the collected sample separately from Meta's reported total.
+4. Use the sample filters and reports, then open **Saved Research** to revisit, rename, export or delete the session.
+
+Use automated collection only where authorized. Ad Library Intelligence reads rendered ad cards on explicit request and keeps historical reports in IndexedDB. [Meta collection policy](https://about.fb.com/news/2021/04/how-we-combat-scraping/)
+
+[File format and research guide](docs/analytics.md) · [Architecture](docs/architecture.md) · [Permissions review](docs/permissions.md) · [Light dashboard](docs/screenshots/research-light.png) · [Dark dashboard](docs/screenshots/research-dark.png)
 
 ## Feature guide
 
