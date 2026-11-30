@@ -282,9 +282,11 @@ control. One click saves the media through Chrome:
 - **Carousel:** one stitched horizontal WebP (default), separate card files, or both.
 - **Output:** `Downloads/AdLibrary/ad-<LibraryID>/` with numbered files. Chrome adds
   ` (1)`, ` (2)` if a file already exists; nothing is overwritten.
-- The button becomes a spinner, then a green check or a retry state. There is no
-  separate download history panel in this integration; files and the button state
-  are the record.
+- The button becomes a spinner, then a green check or a retry state. If some files
+  saved but a card or the stitched WebP failed, the button becomes an amber
+  **Partial** warning and its tooltip names the failure; successfully saved files
+  are kept. There is no separate download history panel in this integration; files
+  and the button state are the record.
 
 The downloader only accepts HTTPS media URLs on Meta’s own CDN hosts, requires
 digit-only Library IDs, and keeps generated paths inside the Chrome Downloads

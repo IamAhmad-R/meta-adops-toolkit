@@ -63,6 +63,9 @@ if (existsSync(join(VENDOR, 'content.js'))) {
   if (!vendorContent.includes('chrome.storage.sync.get({adLibraryDownloader:true}')) {
     problems.push('vendor content script is missing the adLibraryDownloader gate');
   }
+  if (!vendorContent.includes('data-state="partial"') || !vendorContent.includes('savedAny')) {
+    problems.push('vendor content script is missing the partial-download state');
+  }
 }
 
 // 2. syntax check every module

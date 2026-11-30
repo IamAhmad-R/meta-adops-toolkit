@@ -40,6 +40,18 @@ const ADLIB_FIXTURE = `<!doctype html>
   </a>
 </body></html>`;
 const ADLIB_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#5b4bc4"/></svg>';
+const ADLIB_PARTIAL_URL = 'https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=ALL&q=partial-fixture';
+const ADLIB_PARTIAL_A = 'https://www.facebook.com/adlib-fixture-a.svg';
+const ADLIB_PARTIAL_B = 'https://www.facebook.com/adlib-fixture-b.svg';
+const ADLIB_PARTIAL_FIXTURE = `<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Ad Library partial fixture</title>
+<body>
+  <a id="card" href="https://www.facebook.com/testbrand/" style="display: block; width: 320px">
+    <span>Library ID: 9876543210123</span>
+    <img src="${ADLIB_PARTIAL_A}" width="300" height="300" alt="Ad creative A">
+    <img src="${ADLIB_PARTIAL_B}" width="300" height="300" alt="Ad creative B">
+  </a>
+</body></html>`;
 const WAIT_MS = 8000;
 
 let passed = 0;
@@ -301,7 +313,7 @@ async function mockDownloads(worker) {
     globalThis.__amhDownloadCalls = [];
     chrome.downloads.download = (options, callback) => {
       const id = globalThis.__amhDownloadCalls.length + 1;
-      globalThis.__amhDownloadCalls.push({ id, ...options });
+      globalThis.__amhDownloadCalls.push({ id, fail: false, ...options });
       setTimeout(() => callback(id), 0);
     };
     chrome.downloads.search = (query, callback) => {
@@ -314,6 +326,39 @@ async function mockDownloads(worker) {
           filename: `C:\\Downloads\\${call.filename}`,
           mime: 'image/svg+xml',
         }] : []), 0);
+        return;
+      }
+      setTimeout(() => callback([]), 0);
+    };
+  });
+}
+
+async function mockDownloadsPartial(worker) {
+  await worker.evaluate(() => {
+    globalThis.__amhDownloadCalls = [];
+    let sequence = 0;
+    chrome.downloads.download = (options, callback) => {
+      sequence += 1;
+      const id = sequence;
+      const fail = options.filename.endsWith('2.jpg');
+      globalThis.__amhDownloadCalls.push({ id, fail, ...options });
+      setTimeout(() => callback(fail ? undefined : id), 0);
+    };
+    chrome.downloads.search = (query, callback) => {
+      if (query && typeof query.id === 'number') {
+        const call = globalThis.__amhDownloadCalls.find((item) => item.id === query.id);
+        if (!call) {
+          setTimeout(() => callback([]), 0);
+          return;
+        }
+        setTimeout(() => callback([{
+          id: call.id,
+          state: call.fail ? 'interrupted' : 'complete',
+          error: call.fail ? 'SERVER_BAD_CONTENT' : undefined,
+          fileSize: call.fail ? 0 : 123,
+          filename: `C:\\Downloads\\${call.filename}`,
+          mime: 'image/svg+xml',
+        }]), 0);
         return;
       }
       setTimeout(() => callback([]), 0);
@@ -809,6 +854,60 @@ await run('Ads Library downloader: card control, settings and mocked download', 
         ?.shadowRoot?.querySelector('button');
       return button?.dataset.state === 'done';
     }, { timeout: 10000 });
+  });
+});
+
+await run('Ads Library downloader: partial carousel shows a warning, not a failure', async () => {
+  await withBrowser(async (browser) => {
+    const { worker, id } = await startExtension(browser);
+    await mockDownloadsPartial(worker);
+
+    const options = await openOptions(browser, id);
+    await options.waitForFunction(
+      () => document.getElementById('adlibCarouselOutput')?.value === 'stitched',
+      { timeout: 10000 },
+    );
+    await options.select('#adlibCarouselOutput', 'both');
+    await options.waitForFunction(
+      async () => (await chrome.storage.local.get('adlib.settings.v1'))['adlib.settings.v1']
+        ?.defaults?.carouselOutput === 'both',
+      { timeout: 10000 },
+    );
+    await options.close();
+
+    const page = await browser.newPage();
+    await serveFixture(page, ADLIB_PARTIAL_FIXTURE, ADLIB_PARTIAL_URL, {
+      navHost: 'https://www.facebook.com/',
+      assets: {
+        [ADLIB_PARTIAL_A]: { contentType: 'image/svg+xml', body: ADLIB_SVG },
+        [ADLIB_PARTIAL_B]: { contentType: 'image/svg+xml', body: ADLIB_SVG },
+      },
+    });
+    await page.waitForSelector('[data-adlib-inline="download"]', { timeout: 10000 });
+    await page.evaluate(() => {
+      document.querySelector('[data-adlib-inline="download"]').shadowRoot.querySelector('button').click();
+    });
+
+    const button = await until(async () => {
+      const value = await page.evaluate(() => {
+        const control = document.querySelector('[data-adlib-inline="download"]')
+          ?.shadowRoot?.querySelector('button');
+        return control?.dataset.state === 'partial'
+          ? { state: control.dataset.state, label: control.getAttribute('aria-label'), title: control.title }
+          : null;
+      });
+      return value;
+    }, 'partial download state', 20000);
+    assert.equal(button.state, 'partial');
+    assert.equal(button.label, 'Ad saved partially');
+    assert.ok(/fail|partial/i.test(button.title), `unexpected button title: ${button.title}`);
+
+    const jobs = await worker.evaluate(() => chrome.storage.local.get('adlib.jobs.v1'));
+    const job = (jobs['adlib.jobs.v1'] || []).find((candidate) => candidate.adId === '9876543210123');
+    assert.equal(job.status, 'completed-with-errors');
+    assert.ok(job.downloads.some((row) => row.state === 'complete'), 'no successful card');
+    assert.ok(job.downloads.some((row) => row.state === 'failed'), 'no failed card');
+    assert.ok(job.stitches.some((row) => row.state === 'failed'), 'no failed stitch');
   });
 });
 
