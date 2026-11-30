@@ -321,6 +321,57 @@ async function mockDownloads(worker) {
   });
 }
 
+function makeTestZip(entries) {
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const name = Buffer.from(entry.name, 'utf8');
+    const data = Buffer.from(entry.data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0, 6);
+    local.writeUInt16LE(0, 8);
+    local.writeUInt16LE(0, 10);
+    local.writeUInt16LE(0, 12);
+    local.writeUInt32LE(0, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    local.writeUInt16LE(0, 28);
+    locals.push(local, name, data);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(0, 8);
+    central.writeUInt16LE(0, 10);
+    central.writeUInt16LE(0, 12);
+    central.writeUInt16LE(0, 14);
+    central.writeUInt32LE(0, 16);
+    central.writeUInt32LE(data.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(name.length, 28);
+    central.writeUInt16LE(0, 30);
+    central.writeUInt16LE(0, 32);
+    central.writeUInt16LE(0, 34);
+    central.writeUInt16LE(0, 36);
+    central.writeUInt32LE(0, 38);
+    central.writeUInt32LE(offset, 42);
+    centrals.push(central, name);
+    offset += local.length + name.length + data.length;
+  }
+  const directory = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, end]);
+}
+
 async function closePopup(browser) {
   for (const target of browser.targets()) {
     if (target.type() !== 'page' || !target.url().endsWith(POPUP_PATH)) continue;
@@ -758,6 +809,170 @@ await run('Ads Library downloader: card control, settings and mocked download', 
         ?.shadowRoot?.querySelector('button');
       return button?.dataset.state === 'done';
     }, { timeout: 10000 });
+  });
+});
+
+await run('settings updater: checks the latest GitHub release and offers the update', async () => {
+  await withBrowser(async (browser) => {
+    const { id } = await startExtension(browser);
+    const api = 'https://api.github.com/repos/IamAhmad-R/meta-ads-manager-clone-helper/releases/latest';
+    const release = {
+      tag_name: 'v9.9.9',
+      name: 'v9.9.9',
+      html_url: 'https://github.com/IamAhmad-R/meta-ads-manager-clone-helper/releases/tag/v9.9.9',
+      body: 'Test release notes for the updater.',
+      published_at: '2026-11-30T00:00:00Z',
+      assets: [{
+        name: 'meta-ads-manager-clone-helper-9.9.9.zip',
+        browser_download_url: 'https://github.com/IamAhmad-R/meta-ads-manager-clone-helper/releases/download/v9.9.9/meta-ads-manager-clone-helper-9.9.9.zip',
+        size: 1234,
+      }],
+    };
+
+    const options = await browser.newPage();
+    await options.setRequestInterception(true);
+    options.on('request', (request) => {
+      if (request.url() === api) {
+        request.respond({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(release),
+        });
+        return;
+      }
+      request.continue().catch(() => {});
+    });
+    await options.goto(`chrome-extension://${id}/ui/options.html`, { waitUntil: 'domcontentloaded' });
+    await options.waitForFunction(
+      (version) => document.getElementById('updateCurrent')?.textContent === `v${version}`,
+      { timeout: 10000 },
+      MANIFEST.version,
+    );
+    assert.equal(await options.$eval('#updateLatest', (element) => element.textContent), 'Not checked');
+    assert.equal(await options.evaluate(() => typeof window.showDirectoryPicker), 'function');
+    await options.click('#checkUpdates');
+    await options.waitForFunction(
+      () => document.getElementById('updateLatest')?.textContent === 'v9.9.9',
+      { timeout: 10000 },
+    );
+    assert.equal(await options.$eval('#updateNow', (element) => element.hidden), false);
+    assert.equal(await options.$eval('#downloadUpdate', (element) => element.hidden), false);
+    assert.ok((await options.$eval('#updateNotes', (element) => element.textContent))
+      .includes('Test release notes'));
+    assert.ok((await options.$eval('#updateStatus', (element) => element.textContent))
+      .includes('v9.9.9 is available'));
+  });
+});
+
+await run('settings updater: writes the release ZIP into the selected folder', async () => {
+  await withBrowser(async (browser) => {
+    const { id } = await startExtension(browser);
+    const api = 'https://api.github.com/repos/IamAhmad-R/meta-ads-manager-clone-helper/releases/latest';
+    const assetUrl = 'https://github.com/IamAhmad-R/meta-ads-manager-clone-helper/releases/download/v9.9.9/meta-ads-manager-clone-helper-9.9.9.zip';
+    const zip = makeTestZip([
+      {
+        name: 'manifest.json',
+        data: JSON.stringify({
+          manifest_version: 3,
+          name: 'Meta Ads Manager Clone Helper',
+          version: '9.9.9',
+        }),
+      },
+      { name: 'src/update-marker.js', data: 'export const updated = true;\n' },
+      { name: 'update-marker.txt', data: 'update fixture\n' },
+    ]);
+    const release = {
+      tag_name: 'v9.9.9',
+      name: 'v9.9.9',
+      html_url: 'https://github.com/IamAhmad-R/meta-ads-manager-clone-helper/releases/tag/v9.9.9',
+      body: 'Release notes for the direct updater test.',
+      published_at: '2026-11-30T00:00:00Z',
+      assets: [{
+        name: 'meta-ads-manager-clone-helper-9.9.9.zip',
+        browser_download_url: assetUrl,
+        size: zip.length,
+      }],
+    };
+
+    const options = await browser.newPage();
+    await options.setRequestInterception(true);
+    options.on('request', (request) => {
+      if (request.url() === api) {
+        request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(release) });
+        return;
+      }
+      if (request.url() === assetUrl) {
+        request.respond({ status: 200, contentType: 'application/zip', body: zip });
+        return;
+      }
+      request.continue().catch(() => {});
+    });
+    await options.goto(`chrome-extension://${id}/ui/options.html`, { waitUntil: 'domcontentloaded' });
+    await options.waitForFunction(() => document.getElementById('updateCurrent')?.textContent?.startsWith('v'));
+
+    const pickerType = await options.evaluate(() => typeof window.showDirectoryPicker);
+    if (pickerType !== 'function') {
+      // The fallback remains the supported path on browsers without the picker.
+      await options.click('#checkUpdates');
+      await options.waitForFunction(() => document.getElementById('updateLatest')?.textContent === 'v9.9.9');
+      assert.equal(await options.$eval('#updateNow', (element) => element.hidden), true);
+      return;
+    }
+
+    await options.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const directory = await root.getDirectoryHandle('amh-update-test', { create: true });
+      const manifest = await directory.getFileHandle('manifest.json', { create: true });
+      const writable = await manifest.createWritable();
+      await writable.write(JSON.stringify({
+        manifest_version: 3,
+        name: chrome.runtime.getManifest().name,
+        version: chrome.runtime.getManifest().version,
+      }));
+      await writable.close();
+      window.__amhUpdateDirectory = directory;
+      window.showDirectoryPicker = async () => directory;
+      window.confirm = () => true;
+      const originalSetTimeout = window.setTimeout.bind(window);
+      window.setTimeout = (fn, ms, ...args) => {
+        if (ms === 900) {
+          window.__amhUpdateReloadScheduled = true;
+          return 0;
+        }
+        return originalSetTimeout(fn, ms, ...args);
+      };
+    });
+
+    await options.click('#checkUpdates');
+    await options.waitForFunction(
+      () => document.getElementById('updateLatest')?.textContent === 'v9.9.9',
+      { timeout: 10000 },
+    );
+    assert.equal(await options.$eval('#updateNow', (element) => element.hidden), false);
+    await options.click('#updateNow');
+    await options.waitForFunction(
+      () => window.__amhUpdateReloadScheduled === true,
+      { timeout: 15000 },
+    );
+    const written = await options.evaluate(async () => {
+      const directory = window.__amhUpdateDirectory;
+      const marker = await directory.getFileHandle('update-marker.txt');
+      const sourceDirectory = await directory.getDirectoryHandle('src').catch(() => null);
+      const source = sourceDirectory
+        ? await sourceDirectory.getFileHandle('update-marker.js').catch(() => null)
+        : null;
+      const manifest = await directory.getFileHandle('manifest.json');
+      return {
+        marker: await (await marker.getFile()).text(),
+        source: source ? await (await source.getFile()).text() : null,
+        version: JSON.parse(await (await manifest.getFile()).text()).version,
+        scheduled: window.__amhUpdateReloadScheduled,
+      };
+    });
+    assert.equal(written.marker, 'update fixture\n');
+    assert.equal(written.source, 'export const updated = true;\n');
+    assert.equal(written.version, '9.9.9');
+    assert.equal(written.scheduled, true);
   });
 });
 

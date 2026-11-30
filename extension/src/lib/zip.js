@@ -1,0 +1,116 @@
+// Minimal ZIP reader for the GitHub release asset. Uses the browser's
+// DecompressionStream for deflated entries and validates every offset against
+// the downloaded buffer. No third-party ZIP dependency.
+const EOCD = 0x06054b50;
+const CENTRAL = 0x02014b50;
+const LOCAL = 0x04034b50;
+const MAX_ENTRIES = 2000;
+const MAX_FILE_BYTES = 20 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 32 * 1024 * 1024;
+
+function zipError(message) {
+  return new Error(`The update ZIP is not usable: ${message}`);
+}
+
+function findEndOfCentralDirectory(view) {
+  const length = view.byteLength;
+  const stop = Math.max(0, length - 22 - 0xffff);
+  for (let offset = length - 22; offset >= stop; offset -= 1) {
+    if (view.getUint32(offset, true) === EOCD) return offset;
+  }
+  return -1;
+}
+
+function decodeName(bytes) {
+  return new TextDecoder('utf-8').decode(bytes).replace(/\0+$/, '');
+}
+
+async function inflate(buffer) {
+  if (typeof DecompressionStream !== 'function') {
+    throw zipError('this browser cannot decompress ZIP files.');
+  }
+  const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Response(stream).arrayBuffer();
+}
+
+/**
+ * Reads a ZIP into a Map of normalized relative path -> Uint8Array.
+ * Directory entries and unsafe paths are rejected before the caller writes
+ * anything to disk.
+ */
+export async function readZip(input) {
+  let buffer;
+  if (input instanceof ArrayBuffer) {
+    buffer = input;
+  } else if (ArrayBuffer.isView(input)) {
+    buffer = input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength);
+  } else if (input?.buffer instanceof ArrayBuffer) {
+    buffer = input.buffer.slice(input.byteOffset || 0, (input.byteOffset || 0) + input.byteLength);
+  }
+  if (!(buffer instanceof ArrayBuffer) || buffer.byteLength < 22) {
+    throw zipError('the file is empty.');
+  }
+  const view = new DataView(buffer);
+  const eocd = findEndOfCentralDirectory(view);
+  if (eocd < 0) throw zipError('no end-of-central-directory record was found.');
+  const entries = view.getUint16(eocd + 10, true);
+  const directorySize = view.getUint32(eocd + 12, true);
+  const directoryOffset = view.getUint32(eocd + 16, true);
+  if (entries === 0 || entries > MAX_ENTRIES) throw zipError('the entry count is invalid.');
+  if (directoryOffset + directorySize > buffer.byteLength) {
+    throw zipError('the central directory is outside the file.');
+  }
+
+  const output = new Map();
+  let total = 0;
+  let offset = directoryOffset;
+  for (let index = 0; index < entries; index += 1) {
+    if (view.getUint32(offset, true) !== CENTRAL) throw zipError('a central-directory entry is corrupt.');
+    const flags = view.getUint16(offset + 8, true);
+    const method = view.getUint16(offset + 10, true);
+    const compressedSize = view.getUint32(offset + 20, true);
+    const uncompressedSize = view.getUint32(offset + 24, true);
+    const nameLength = view.getUint16(offset + 28, true);
+    const extraLength = view.getUint16(offset + 30, true);
+    const commentLength = view.getUint16(offset + 32, true);
+    const localOffset = view.getUint32(offset + 42, true);
+    if (flags & 0x1) throw zipError('encrypted entries are not supported.');
+    if (uncompressedSize > MAX_FILE_BYTES) throw zipError('an entry is too large.');
+    total += uncompressedSize;
+    if (total > MAX_TOTAL_BYTES) throw zipError('the archive is too large.');
+    const nameStart = offset + 46;
+    const nameEnd = nameStart + nameLength;
+    if (nameEnd > buffer.byteLength) throw zipError('an entry name is outside the file.');
+    const name = decodeName(new Uint8Array(buffer, nameStart, nameLength)).replace(/\\/g, '/');
+    offset = nameEnd + extraLength + commentLength;
+    if (offset > buffer.byteLength) throw zipError('the central directory is truncated.');
+    if (!name || name.endsWith('/')) continue;
+    const segments = name.split('/');
+    if (segments.some((segment) => !segment || segment === '.' || segment === '..' || segment.startsWith('.'))) {
+      throw zipError(`unsafe entry path: ${name}`);
+    }
+
+    if (view.getUint32(localOffset, true) !== LOCAL) throw zipError(`the local header for ${name} is corrupt.`);
+    const localNameLength = view.getUint16(localOffset + 26, true);
+    const localExtraLength = view.getUint16(localOffset + 28, true);
+    const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+    const dataEnd = dataStart + compressedSize;
+    if (dataEnd > buffer.byteLength) throw zipError(`the data for ${name} is outside the file.`);
+    const compressed = buffer.slice(dataStart, dataEnd);
+    let bytes;
+    if (method === 0) {
+      bytes = new Uint8Array(compressed);
+    } else if (method === 8) {
+      const inflated = await inflate(compressed);
+      if (inflated.byteLength !== uncompressedSize) {
+        throw zipError(`the decompressed size of ${name} is wrong.`);
+      }
+      bytes = new Uint8Array(inflated);
+    } else {
+      throw zipError(`compression method ${method} is not supported.`);
+    }
+    output.set(name, bytes);
+  }
+  if (output.size === 0) throw zipError('the archive contains no files.');
+  return output;
+}

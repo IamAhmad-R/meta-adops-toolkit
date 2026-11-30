@@ -188,6 +188,29 @@
       <div id="enhancementLog" class="log-list"></div>
     </section>
 
+    <section class="panel" id="updates">
+      <h2>Updates</h2>
+      <p class="sub">
+        Checks the latest GitHub release for this repository. Chrome does not let an
+        unpacked extension replace its own files silently: <strong>Update now</strong>
+        downloads the release ZIP and asks you to pick this extension’s folder. If the
+        folder picker is unavailable, download the ZIP and replace the folder yourself.
+      </p>
+      <div class="update-grid">
+        <div><strong>Current</strong><span id="updateCurrent">v—</span></div>
+        <div><strong>Latest</strong><span id="updateLatest">Not checked</span></div>
+      </div>
+      <div id="updateStatus" class="status" role="status" aria-live="polite"></div>
+      <div class="update-actions">
+        <button id="checkUpdates" class="secondary" type="button">Check for updates</button>
+        <button id="updateNow" class="primary" type="button" hidden>Update now</button>
+        <button id="downloadUpdate" class="secondary" type="button" hidden>Download ZIP</button>
+        <button id="openRelease" class="secondary" type="button" hidden>Open release</button>
+        <button id="reloadExtension" class="secondary" type="button">Reload extension</button>
+      </div>
+      <pre id="updateNotes" class="update-notes" hidden></pre>
+    </section>
+
     <section class="panel">
       <h2>Session</h2>
       <p class="sub">

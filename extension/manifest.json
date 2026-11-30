@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Meta Ads Manager Clone Helper",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "Meta Ads Manager tools and Ads Library utilities: enhancement opt-outs, preview/post-ID export, carousel conversion, paused ad copies, native draft automation and per-card media downloads.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -20,7 +20,10 @@
     "https://*.fbcdn.net/*",
     "https://*.fbsbx.com/*",
     "https://*.cdninstagram.com/*",
-    "https://*.instagram.com/*"
+    "https://*.instagram.com/*",
+    "https://github.com/*",
+    "https://*.github.com/*",
+    "https://*.githubusercontent.com/*"
   ],
   "action": {
     "default_popup": "ui/popup.html",

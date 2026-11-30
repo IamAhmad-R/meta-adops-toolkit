@@ -1,5 +1,6 @@
 import { ENHANCEMENTS, ENHANCEMENT_COUNT } from '../src/enhancements.js';
 import { shortPostId } from '../src/lib/adIds.js';
+import { initUpdatePanel } from './update.js';
 
 const LOG_KEY = 'enhancementLog';
 
@@ -171,3 +172,4 @@ renderLog();
 
 restore();
 restoreAdlib();
+initUpdatePanel();

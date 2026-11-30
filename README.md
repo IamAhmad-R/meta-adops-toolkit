@@ -26,6 +26,7 @@ Runs entirely in your browser. No account, no server, no analytics, no Kitchn.io
 | **Attach post to current ad** | Open one copied ad, pick the matching source post, and the helper sets **Use existing post** and saves. No table scanning; the open ad and its editor are the only evidence. |
 | **Ads Library brand → brand ads** | In Meta Ads Library search results, clicking a brand name — or opening it in a new tab via middle-click, Ctrl/Cmd-click, or right-click — goes to that brand’s Ads Library instead of its Facebook Page, without switching away from the results. Recovers the exact page ID from Ads Library’s embedded data. Toggle in Settings. |
 | **Ads Library media downloads** | Adds a compact Download control to every image, video and carousel card in Meta Ads Library. Saves original/displayed images, HD/SD videos and stitched WebP carousels under `Downloads/AdLibrary/ad-&lt;LibraryID&gt;/`. Quality and carousel output are configured in Settings. |
+| **Update from GitHub** | Settings → Updates checks the latest GitHub release. **Update now** downloads the release ZIP, asks you to select the extension folder, verifies the folder and ZIP `manifest.json`, writes the new files and reloads. A manual **Download ZIP** path remains when the folder picker is unavailable. |
 
 **API duplication creates real PAUSED ads**, regardless of the source's status.
 **UI draft duplication leaves unpublished drafts**; it never uses API creation as a substitute.
@@ -320,6 +321,19 @@ folder. Nothing is uploaded. It is adapted from the MIT-licensed
 - **Copy post ID** recovers a post that was replaced, so it can be re-attached with
   “Use existing post”.
 
+**Updates**
+- **Check for updates** reads the latest release from
+  `github.com/IamAhmad-R/meta-ads-manager-clone-helper`.
+- Chrome does not let an unpacked extension replace its own files silently. **Update
+  now** downloads the release ZIP, asks you to select this extension’s folder, verifies
+  the folder and ZIP `manifest.json`, writes the new files and reloads the extension.
+- If the folder picker is unavailable, **Download ZIP** opens a normal download; unzip
+  it over the extension folder and click **Reload extension**.
+- The updater only accepts releases from the configured repository and only installs a
+  release that includes a `.zip` asset. It verifies the ZIP manifest name and version,
+  but trusts GitHub’s TLS response; there is no separate signature. GitHub may
+  rate-limit unauthenticated checks.
+
 **Session**
 - Forget the current token. Tokens live in `chrome.storage.session` only.
 
@@ -342,9 +356,11 @@ to `graph.facebook.com`.
 | `contextMenus` | adds the **Open brand Ads Library in new tab** item on Meta Ads Library links |
 | `downloads` | saves Ads Library videos, images and stitched carousels through Chrome’s Downloads folder |
 | `offscreen` | composes stitched carousel WebPs and creates local blob URLs without a visible page |
-| `host_permissions` | `*.facebook.com` (page + token), `graph.facebook.com` (API), and Meta CDN/Instagram media hosts for downloads |
+| `host_permissions` | `*.facebook.com` (page + token), `graph.facebook.com` (API), Meta CDN/Instagram media hosts for downloads, and GitHub API/release hosts for the updater |
 
-There is no `<all_urls>`, no `scripting`, no remote server and no third-party analytics.
+There is no `<all_urls>`, no `scripting`, no extension backend and no third-party
+analytics. Update checks go directly to GitHub; media downloads go directly from Meta’s
+CDN to Chrome’s Downloads folder.
 
 ---
 
@@ -385,6 +401,9 @@ There is no `<all_urls>`, no `scripting`, no remote server and no third-party an
 
 - No backend, no account, no telemetry.
 - The token never leaves your browser except as the auth header to `graph.facebook.com`.
+- The updater contacts `api.github.com` only when you click **Check for updates**;
+  it sends no Ads Manager token, cookies or account data. A release ZIP is fetched
+  only when you click **Update now** or **Download ZIP**.
 - Ads Library media downloads go directly from Meta’s CDN to Chrome’s Downloads
   folder. The extension does not upload or proxy them through a server.
 - Most settings sync through Chrome; the token, run log, download jobs and Ads
@@ -403,7 +422,7 @@ There is no `<all_urls>`, no `scripting`, no remote server and no third-party an
 npm install            # development-only test tools (jsdom, puppeteer-core)
 npm test               # domain, API request, ad-set filter, draft safety and worker checks
 npm run check          # manifest paths, JS syntax, imports, element ids, key list
-npm run test:browser   # real Chromium: popup/sidebar, Paused filter, worker restart, Ads Library download
+npm run test:browser   # real Chromium: popup/sidebar, Paused filter, worker restart, downloads, updater
 ```
 
 `npm run test:browser` uses an installed Chrome/Chromium. Set `CHROME_PATH` if
