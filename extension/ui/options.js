@@ -12,6 +12,7 @@ const KEYS = [
   'verifyCreatives',
   'autoRefresh',
   'adsLibraryBrandTab',
+  'adLibraryDownloader',
 ];
 
 const status = document.getElementById('status');
@@ -34,6 +35,7 @@ async function restore() {
     verifyCreatives: true,
     autoRefresh: true,
     adsLibraryBrandTab: true,
+    adLibraryDownloader: true,
     concurrency: 2,
   });
   for (const key of KEYS) {
@@ -62,6 +64,44 @@ document.getElementById('concurrency').addEventListener('change', async (event) 
   await chrome.storage.sync.set({ concurrency: Number(event.target.value) });
   setStatus('Saved.');
 });
+
+const ADLIB_SETTINGS_KEY = 'adlib.settings.v1';
+const ADLIB_DEFAULTS = { videoQuality: 'hd', imageQuality: 'hd', carouselOutput: 'stitched' };
+const ADLIB_QUALITIES = new Set(['hd', 'sd']);
+const ADLIB_CAROUSELS = new Set(['individual', 'stitched', 'both']);
+
+async function restoreAdlib() {
+  const bag = await chrome.storage.local.get(ADLIB_SETTINGS_KEY);
+  const stored = bag[ADLIB_SETTINGS_KEY]?.defaults ?? {};
+  const defaults = { ...ADLIB_DEFAULTS, ...stored };
+  document.getElementById('adlibVideoQuality').value =
+    ADLIB_QUALITIES.has(defaults.videoQuality) ? defaults.videoQuality : ADLIB_DEFAULTS.videoQuality;
+  document.getElementById('adlibImageQuality').value =
+    ADLIB_QUALITIES.has(defaults.imageQuality) ? defaults.imageQuality : ADLIB_DEFAULTS.imageQuality;
+  document.getElementById('adlibCarouselOutput').value =
+    ADLIB_CAROUSELS.has(defaults.carouselOutput) ? defaults.carouselOutput : ADLIB_DEFAULTS.carouselOutput;
+}
+
+async function saveAdlib() {
+  const settings = {
+    defaults: {
+      videoQuality: document.getElementById('adlibVideoQuality').value,
+      imageQuality: document.getElementById('adlibImageQuality').value,
+      carouselOutput: document.getElementById('adlibCarouselOutput').value,
+    },
+  };
+  await chrome.storage.local.set({ [ADLIB_SETTINGS_KEY]: settings });
+  try {
+    await chrome.runtime.sendMessage({ type: 'settings:update', settings });
+  } catch {
+    // The downloader worker may be asleep; the local settings still apply on reload.
+  }
+  setStatus('Saved.');
+}
+
+for (const id of ['adlibVideoQuality', 'adlibImageQuality', 'adlibCarouselOutput']) {
+  document.getElementById(id).addEventListener('change', saveAdlib);
+}
 
 document.getElementById('clearToken').addEventListener('click', async () => {
   await chrome.storage.session.remove('fbAccessToken');
@@ -130,3 +170,4 @@ async function renderLog() {
 renderLog();
 
 restore();
+restoreAdlib();

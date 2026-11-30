@@ -29,6 +29,17 @@ const SIMPLE_FIXTURE = `<!doctype html>
 </body></html>`;
 const ADS_URL = 'https://adsmanager.facebook.com/adsmanager/manage/ads?act=200&selected_ad_ids=101,102,103';
 const ADSET_URL = 'https://adsmanager.facebook.com/adsmanager/manage/adsets?act=200&selected_campaign_ids=300&selected_adset_ids=100';
+const ADLIB_URL = 'https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=ALL';
+const ADLIB_SVG_URL = 'https://www.facebook.com/adlib-fixture.svg';
+const ADLIB_FIXTURE = `<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Ad Library fixture</title>
+<body>
+  <a id="card" href="https://www.facebook.com/testbrand/" style="display: block; width: 320px">
+    <span>Library ID: 1234567890123</span>
+    <img src="${ADLIB_SVG_URL}" width="300" height="300" alt="Ad creative">
+  </a>
+</body></html>`;
+const ADLIB_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#5b4bc4"/></svg>';
 const WAIT_MS = 8000;
 
 let passed = 0;
@@ -132,7 +143,7 @@ async function setCheckbox(page, id, enabled) {
   );
 }
 
-async function serveFixture(page, html, url) {
+async function serveFixture(page, html, url, { navHost = 'https://adsmanager.facebook.com/', assets = {} } = {}) {
   await page.setRequestInterception(true);
   page.on('request', (request) => {
     const target = request.url();
@@ -140,8 +151,13 @@ async function serveFixture(page, html, url) {
       request.continue().catch(() => {});
       return;
     }
-    if (request.isNavigationRequest() && target.startsWith('https://adsmanager.facebook.com/')) {
+    if (request.isNavigationRequest() && target.startsWith(navHost)) {
       request.respond({ status: 200, contentType: 'text/html; charset=utf-8', body: html });
+      return;
+    }
+    const asset = assets[target];
+    if (asset) {
+      request.respond({ status: 200, contentType: asset.contentType, body: asset.body });
       return;
     }
     request.abort().catch(() => {});
@@ -278,6 +294,31 @@ async function resolveAdset(worker, id, body) {
 
 async function adPosts(worker) {
   return worker.evaluate(() => globalThis.__amhTest.adPosts);
+}
+
+async function mockDownloads(worker) {
+  await worker.evaluate(() => {
+    globalThis.__amhDownloadCalls = [];
+    chrome.downloads.download = (options, callback) => {
+      const id = globalThis.__amhDownloadCalls.length + 1;
+      globalThis.__amhDownloadCalls.push({ id, ...options });
+      setTimeout(() => callback(id), 0);
+    };
+    chrome.downloads.search = (query, callback) => {
+      if (query && typeof query.id === 'number') {
+        const call = globalThis.__amhDownloadCalls.find((item) => item.id === query.id);
+        setTimeout(() => callback(call ? [{
+          id: call.id,
+          state: 'complete',
+          fileSize: 1234,
+          filename: `C:\\Downloads\\${call.filename}`,
+          mime: 'image/svg+xml',
+        }] : []), 0);
+        return;
+      }
+      setTimeout(() => callback([]), 0);
+    };
+  });
 }
 
 async function closePopup(browser) {
@@ -613,6 +654,110 @@ await run('native draft: worker restart restores needs-inspection without a seco
     }
     assert.ok(resultText.includes('Draft ad set: 101') || resultText.includes('Duplication was attempted'),
       'the restored run does not identify the created draft or uncertain duplicate');
+  });
+});
+
+await run('Ads Library downloader: card control, settings and mocked download', async () => {
+  await withBrowser(async (browser) => {
+    const { worker, id } = await startExtension(browser);
+    await mockDownloads(worker);
+
+    const options = await openOptions(browser, id);
+    await options.waitForFunction(
+      () => document.getElementById('adlibVideoQuality')?.value === 'hd',
+      { timeout: 10000 },
+    );
+    assert.equal(await options.$eval('#adlibCarouselOutput', (element) => element.value), 'stitched');
+    assert.equal(await options.$eval('#adLibraryDownloader', (element) => element.checked), true);
+    await options.select('#adlibCarouselOutput', 'individual');
+    await options.waitForFunction(
+      async () => (await chrome.storage.local.get('adlib.settings.v1'))['adlib.settings.v1']
+        ?.defaults?.carouselOutput === 'individual',
+      { timeout: 10000 },
+    );
+    await options.select('#adlibCarouselOutput', 'stitched');
+    await options.waitForFunction(
+      async () => (await chrome.storage.local.get('adlib.settings.v1'))['adlib.settings.v1']
+        ?.defaults?.carouselOutput === 'stitched',
+      { timeout: 10000 },
+    );
+
+    // The gate defaults on. Turning it off must keep the card controls away
+    // until the page is reloaded with the setting back on.
+    await options.click('#adLibraryDownloader');
+    await options.waitForFunction(
+      async () => (await chrome.storage.sync.get('adLibraryDownloader')).adLibraryDownloader === false,
+      { timeout: 10000 },
+    );
+    await options.close();
+
+    const offscreenPing = await worker.evaluate(async () => {
+      const contexts = await chrome.runtime.getContexts({
+        contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT],
+      });
+      if (!contexts.length) {
+        await chrome.offscreen.createDocument({
+          url: 'vendor/adlibrary/offscreen.html',
+          reasons: [chrome.offscreen.Reason.BLOBS],
+          justification: 'Verify the vendored carousel stitcher loads in the browser test.',
+        });
+      }
+      const pong = await chrome.runtime.sendMessage({ target: 'adlib-offscreen', op: 'ping' });
+      await chrome.offscreen.closeDocument();
+      return pong;
+    });
+    assert.equal(offscreenPing?.ok, true, 'vendored offscreen document did not answer');
+
+    const page = await browser.newPage();
+    await serveFixture(page, ADLIB_FIXTURE, ADLIB_URL, {
+      navHost: 'https://www.facebook.com/',
+      assets: {
+        [ADLIB_SVG_URL]: { contentType: 'image/svg+xml', body: ADLIB_SVG },
+      },
+    });
+    await delay(2500);
+    assert.equal(await page.$('[data-adlib-inline="download"]'), null,
+      'download control appeared while the gate was off');
+
+    await worker.evaluate(() => chrome.storage.sync.set({ adLibraryDownloader: true }));
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-adlib-inline="download"]', { timeout: 10000 });
+    assert.ok(await page.$('[data-adlib-inline="settings"]'), 'floating download settings control missing');
+    const pagesBefore = (await browser.pages()).length;
+    await page.evaluate(() => {
+      document.querySelector('[data-adlib-inline="download"]').shadowRoot.querySelector('button').click();
+    });
+
+    const job = await until(async () => {
+      const bag = await worker.evaluate(() => chrome.storage.local.get('adlib.jobs.v1'));
+      return (bag['adlib.jobs.v1'] || []).find(
+        (candidate) => candidate.adId === '1234567890123' && candidate.downloads?.length,
+      ) || null;
+    }, 'Ads Library download job');
+
+    const calls = await until(async () => {
+      const rows = await worker.evaluate(() => globalThis.__amhDownloadCalls);
+      return rows.length ? rows : null;
+    }, 'mocked download start');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, ADLIB_SVG_URL);
+    assert.equal(calls[0].filename, 'AdLibrary/ad-1234567890123/1.jpg');
+    assert.equal(calls[0].conflictAction, 'uniquify');
+    assert.equal(calls[0].saveAs, false);
+
+    const completed = await until(async () => {
+      const bag = await worker.evaluate(() => chrome.storage.local.get('adlib.jobs.v1'));
+      const row = (bag['adlib.jobs.v1'] || []).find((candidate) => candidate.id === job.id);
+      return row?.status === 'completed' ? row : null;
+    }, 'mocked download completion');
+    assert.equal(completed.assets.length, 1);
+    assert.equal((await browser.pages()).length, pagesBefore,
+      'clicking Download must not open a brand link tab');
+    await page.waitForFunction(() => {
+      const button = document.querySelector('[data-adlib-inline="download"]')
+        ?.shadowRoot?.querySelector('button');
+      return button?.dataset.state === 'done';
+    }, { timeout: 10000 });
   });
 });
 

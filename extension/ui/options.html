@@ -10,7 +10,7 @@
   <main class="page">
     <header>
       <h1>Meta Ads Manager Clone Helper</h1>
-      <p class="sub">Settings apply instantly and sync through your Chrome profile.</p>
+      <p class="sub">Settings apply instantly. Most sync through your Chrome profile; Ads Library download quality is stored locally.</p>
     </header>
 
     <section class="panel">
@@ -71,6 +71,53 @@
           <strong>Open brand names in their Ads Library</strong>
           <small>Clicking a brand name opens its Ads Library in a background tab, so the search results stay in front. Middle-click and Ctrl/Cmd-click do the same. Right-click → Open brand Ads Library in new tab is also available.</small>
         </span>
+      </label>
+    </section>
+
+    <section class="panel" id="adlibrary-downloads">
+      <h2>Meta Ads Library downloads</h2>
+      <p class="sub">
+        Adds a small Download control to every image, video and carousel card in Meta
+        Ads Library. Files are saved under <code>Downloads/AdLibrary/ad-&lt;LibraryID&gt;/</code>.
+        Settings are stored locally; nothing is uploaded.
+      </p>
+      <label class="switch-row">
+        <input type="checkbox" id="adLibraryDownloader" />
+        <span>
+          <strong>Show download controls on Ads Library cards</strong>
+          <small>Reload the Ads Library tab after changing this. The downloader uses the same Meta CDN hosts as the page and never uploads media.</small>
+        </span>
+      </label>
+      <label class="switch-row">
+        <span>
+          <strong>Video quality</strong>
+          <small>HD uses <code>video_hd_url</code> when Meta exposes it, then falls back to SD. A thumbnail is never labelled HD.</small>
+        </span>
+        <select id="adlibVideoQuality">
+          <option value="hd">HD + SD fallback</option>
+          <option value="sd">SD only</option>
+        </select>
+      </label>
+      <label class="switch-row">
+        <span>
+          <strong>Image quality</strong>
+          <small>Original uses <code>original_image_url</code>; Displayed uses the rendered creative URL.</small>
+        </span>
+        <select id="adlibImageQuality">
+          <option value="hd">Original</option>
+          <option value="sd">Displayed</option>
+        </select>
+      </label>
+      <label class="switch-row">
+        <span>
+          <strong>Carousel output</strong>
+          <small>Stitched writes one horizontal WebP under 5 MB. Cards separate writes one file per card. Both writes the cards and the stitched WebP.</small>
+        </span>
+        <select id="adlibCarouselOutput">
+          <option value="stitched">Stitched WebP</option>
+          <option value="individual">Cards separate</option>
+          <option value="both">Both</option>
+        </select>
       </label>
     </section>
 

@@ -32,6 +32,39 @@ for (const path of referenced) {
   if (!existsSync(join(EXT, path))) problems.push(`manifest path missing: ${path}`);
 }
 
+// 1b. vendored Ads Library downloader integrity
+const VENDOR = join(EXT, 'vendor/adlibrary');
+for (const path of [
+  'background.js',
+  'content.js',
+  'bridge.js',
+  'offscreen.html',
+  'assets/constants-CdVBZstw.js',
+  'assets/media-url-52q1tXKp.js',
+  'assets/settings-DsLItGMT.js',
+  'assets/offscreen-Bx2H_abe.js',
+]) {
+  if (!existsSync(join(VENDOR, path))) problems.push(`vendor file missing: ${path}`);
+}
+if (existsSync(join(VENDOR, 'background.js'))) {
+  const vendorBackground = readFileSync(join(VENDOR, 'background.js'), 'utf8');
+  if (!vendorBackground.includes('vendor/adlibrary/offscreen.html')) {
+    problems.push('vendor background does not point at vendor/adlibrary/offscreen.html');
+  }
+  if (!vendorBackground.includes('ui/options.html#adlibrary-downloads')) {
+    problems.push('vendor background does not point settings at ui/options.html#adlibrary-downloads');
+  }
+  if (vendorBackground.includes('openPanelOnActionClick:!0')) {
+    problems.push('vendor background still claims the action click for a side panel');
+  }
+}
+if (existsSync(join(VENDOR, 'content.js'))) {
+  const vendorContent = readFileSync(join(VENDOR, 'content.js'), 'utf8');
+  if (!vendorContent.includes('chrome.storage.sync.get({adLibraryDownloader:true}')) {
+    problems.push('vendor content script is missing the adLibraryDownloader gate');
+  }
+}
+
 // 2. syntax check every module
 for (const file of jsFiles) {
   try {

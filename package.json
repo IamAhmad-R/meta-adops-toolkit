@@ -1,6 +1,6 @@
 {
   "name": "meta-ads-manager-clone-helper",
-  "version": "1.7.9",
+  "version": "1.8.0",
   "private": true,
   "type": "module",
   "description": "Clean-room Chrome extension for bulk Meta Ads Manager workflows",

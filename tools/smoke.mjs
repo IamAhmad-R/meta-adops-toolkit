@@ -2,17 +2,39 @@
 // top-level crashes (bad imports, undefined constants) without a browser.
 
 function stub() {
-  const fn = () => undefined;
+  const fn = () => ({ catch: () => undefined });
   return new Proxy(fn, {
     get: (_target, property) => {
       if (property === 'then') return undefined;
       return stub();
     },
-    apply: () => undefined,
+    apply: () => ({ catch: () => undefined }),
   });
 }
 
-globalThis.chrome = stub();
+function storageArea() {
+  return {
+    get: async () => ({}),
+    set: async () => undefined,
+    remove: async () => undefined,
+  };
+}
+
+const chromeStub = new Proxy(stub(), {
+  get: (_target, property) => {
+    if (property === 'storage') {
+      return {
+        local: storageArea(),
+        sync: storageArea(),
+        session: storageArea(),
+        onChanged: { addListener: () => undefined },
+      };
+    }
+    return stub();
+  },
+});
+
+globalThis.chrome = chromeStub;
 
 try {
   await import('../extension/src/background.js');

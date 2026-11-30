@@ -211,6 +211,10 @@
   function brandLinkFrom(event) {
     const target = event.target;
     const el = target?.nodeType === 1 ? target : target?.parentElement;
+    // The vendored Ads Library downloader mounts its controls inside ad cards.
+    // Never treat those controls as a brand link, even if the card is wrapped
+    // in an anchor.
+    if (el?.closest?.('[data-adlib-inline]')) return null;
     return el?.closest?.('a[href]') || null;
   }
 

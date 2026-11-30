@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Meta Ads Manager Clone Helper",
-  "version": "1.7.9",
-  "description": "Meta Ads Manager tools: enhancement opt-outs, preview/post-ID export, carousel conversion, paused ad copies and native draft automation.",
+  "version": "1.8.0",
+  "description": "Meta Ads Manager tools and Ads Library utilities: enhancement opt-outs, preview/post-ID export, carousel conversion, paused ad copies, native draft automation and per-card media downloads.",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
@@ -10,11 +10,17 @@
     "webRequest",
     "webNavigation",
     "contextMenus",
-    "clipboardWrite"
+    "clipboardWrite",
+    "downloads",
+    "offscreen"
   ],
   "host_permissions": [
     "https://*.facebook.com/*",
-    "https://graph.facebook.com/*"
+    "https://graph.facebook.com/*",
+    "https://*.fbcdn.net/*",
+    "https://*.fbsbx.com/*",
+    "https://*.cdninstagram.com/*",
+    "https://*.instagram.com/*"
   ],
   "action": {
     "default_popup": "ui/popup.html",
@@ -29,6 +35,33 @@
     "type": "module"
   },
   "content_scripts": [
+    {
+      "matches": [
+        "https://www.facebook.com/ads/library*",
+        "https://web.facebook.com/ads/library*",
+        "https://m.facebook.com/ads/library*",
+        "https://business.facebook.com/ads/library*"
+      ],
+      "js": [
+        "vendor/adlibrary/bridge.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://www.facebook.com/ads/library*",
+        "https://web.facebook.com/ads/library*",
+        "https://m.facebook.com/ads/library*",
+        "https://business.facebook.com/ads/library*"
+      ],
+      "js": [
+        "vendor/adlibrary/content.js"
+      ],
+      "run_at": "document_end",
+      "all_frames": false
+    },
     {
       "matches": [
         "https://*.facebook.com/ads/library*"

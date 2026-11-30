@@ -2,7 +2,8 @@
 
 A Chrome extension that adds bulk workflows to **Meta Ads Manager**:
 turn off creative enhancements, export previews and post IDs, convert carousels to
-placement assets, duplicate paused ads across ad sets, and automate native draft duplication.
+placement assets, duplicate paused ads across ad sets, automate native draft
+duplication, and download media from **Meta Ads Library** cards.
 
 Runs entirely in your browser. No account, no server, no analytics, no Kitchn.io code.
 
@@ -24,6 +25,7 @@ Runs entirely in your browser. No account, no server, no analytics, no Kitchn.io
 | **Capture source posts / attach to copied ads** | Two-step manual-duplicate path: capture the source ad set’s ad IDs and post IDs, duplicate the ad set yourself in Ads Manager, select the copied ads, and attach each original post. Maps copies by unique ad name; no API creation and no publishing. |
 | **Attach post to current ad** | Open one copied ad, pick the matching source post, and the helper sets **Use existing post** and saves. No table scanning; the open ad and its editor are the only evidence. |
 | **Ads Library brand → brand ads** | In Meta Ads Library search results, clicking a brand name — or opening it in a new tab via middle-click, Ctrl/Cmd-click, or right-click — goes to that brand’s Ads Library instead of its Facebook Page, without switching away from the results. Recovers the exact page ID from Ads Library’s embedded data. Toggle in Settings. |
+| **Ads Library media downloads** | Adds a compact Download control to every image, video and carousel card in Meta Ads Library. Saves original/displayed images, HD/SD videos and stitched WebP carousels under `Downloads/AdLibrary/ad-&lt;LibraryID&gt;/`. Quality and carousel output are configured in Settings. |
 
 **API duplication creates real PAUSED ads**, regardless of the source's status.
 **UI draft duplication leaves unpublished drafts**; it never uses API creation as a substitute.
@@ -267,6 +269,30 @@ falls back to an exact brand-name Ads Library search instead of the Page. It als
 decodes `l.facebook.com/l.php` redirects first and keeps the current search country.
 The feature runs only on `facebook.com/ads/library`.
 
+### Meta Ads Library media downloads
+
+Settings → **Meta Ads Library downloads** (on by default).
+
+Every image, video and carousel card in Meta Ads Library gets a small **Download**
+control. One click saves the media through Chrome:
+
+- **Video:** HD + SD fallback, or SD only.
+- **Image:** original or displayed rendition.
+- **Carousel:** one stitched horizontal WebP (default), separate card files, or both.
+- **Output:** `Downloads/AdLibrary/ad-<LibraryID>/` with numbered files. Chrome adds
+  ` (1)`, ` (2)` if a file already exists; nothing is overwritten.
+- The button becomes a spinner, then a green check or a retry state. There is no
+  separate download history panel in this integration; files and the button state
+  are the record.
+
+The downloader only accepts HTTPS media URLs on Meta’s own CDN hosts, requires
+digit-only Library IDs, and keeps generated paths inside the Chrome Downloads
+folder. Nothing is uploaded. It is adapted from the MIT-licensed
+**AdLibrary Downloader** project; see `extension/vendor/adlibrary/NOTICE.md`.
+
+> Reload the Ads Library tab after changing the downloader toggle. The toggle only
+> controls whether the controls mount; settings changes apply to new clicks.
+
 ---
 
 ## Settings
@@ -314,7 +340,9 @@ to `graph.facebook.com`.
 | `webNavigation` | enumerate the editor frame used by the native draft attach workflow |
 | `clipboardWrite` | copy previews and post IDs from the sidebar iframe with the legacy command, because the host page’s Permissions-Policy blocks the async Clipboard API there |
 | `contextMenus` | adds the **Open brand Ads Library in new tab** item on Meta Ads Library links |
-| `host_permissions` | `*.facebook.com` (page + token) and `graph.facebook.com` (API) |
+| `downloads` | saves Ads Library videos, images and stitched carousels through Chrome’s Downloads folder |
+| `offscreen` | composes stitched carousel WebPs and creates local blob URLs without a visible page |
+| `host_permissions` | `*.facebook.com` (page + token), `graph.facebook.com` (API), and Meta CDN/Instagram media hosts for downloads |
 
 There is no `<all_urls>`, no `scripting`, no remote server and no third-party analytics.
 
@@ -357,7 +385,10 @@ There is no `<all_urls>`, no `scripting`, no remote server and no third-party an
 
 - No backend, no account, no telemetry.
 - The token never leaves your browser except as the auth header to `graph.facebook.com`.
-- Settings sync through Chrome; the token and run log stay local.
+- Ads Library media downloads go directly from Meta’s CDN to Chrome’s Downloads
+  folder. The extension does not upload or proxy them through a server.
+- Most settings sync through Chrome; the token, run log, download jobs and Ads
+  Library download quality stay local.
 - Native draft progress and the run lock are stored in extension session storage,
   including source/draft IDs, names, intended posts, and verification flags.
   Closing/reopening the helper retains them; ending the browser session clears
@@ -372,7 +403,7 @@ There is no `<all_urls>`, no `scripting`, no remote server and no third-party an
 npm install            # development-only test tools (jsdom, puppeteer-core)
 npm test               # domain, API request, ad-set filter, draft safety and worker checks
 npm run check          # manifest paths, JS syntax, imports, element ids, key list
-npm run test:browser   # real Chromium: popup/sidebar fixture, Paused filter, worker restart
+npm run test:browser   # real Chromium: popup/sidebar, Paused filter, worker restart, Ads Library download
 ```
 
 `npm run test:browser` uses an installed Chrome/Chromium. Set `CHROME_PATH` if
@@ -392,6 +423,7 @@ extension/          loadable Manifest V3 extension
     features/       enhancements, carousel, duplicate, read-only draft source/session
     lib/            Graph client, errors, CSV, IDs, concurrency pool
   ui/               popup, options, styles
+  vendor/adlibrary/ Ads Library downloader (MIT; see NOTICE.md)
   icons/
 tools/              checks, self-tests, icon generator, dev server
 docs/screenshots/   README images

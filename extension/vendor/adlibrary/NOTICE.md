@@ -1,0 +1,22 @@
+# Vendored AdLibrary downloader
+
+The files in this folder are the built **AdLibrary Downloader 1.0.0** content,
+background, offscreen and bridge code from the attached
+`AdLibrary-Bulk-Downloader-Extension` project (MIT, authored by Ahmad).
+
+Source project: `AdLibrary-Bulk-Downloader-Extension`  
+Built folder: `dist/`  
+Vendored with only these changes:
+
+1. The offscreen document URL is `vendor/adlibrary/offscreen.html` so it can live
+   inside this extension.
+2. The download settings link opens this extension's
+   `ui/options.html#adlibrary-downloads` instead of the standalone side panel.
+3. The standalone side-panel action behavior is disabled; this extension keeps
+   its existing popup/sidebar action.
+4. The content script checks the `adLibraryDownloader` sync setting before
+   mounting. It defaults to on; reload the Ads Library tab after changing it.
+
+The downloader keeps its own `adlib.*` local-storage keys and does not share
+state with the Ads Manager workflows. All Graph API code remains in this
+extension's own modules.

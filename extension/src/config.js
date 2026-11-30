@@ -66,6 +66,8 @@ export const SYNC_DEFAULTS = {
   // In Meta Ads Library, new-tab opens of a brand name go to that brand's ads
   // instead of its Facebook Page.
   adsLibraryBrandTab: true,
+  // Add the per-card media downloader to Meta Ads Library pages.
+  adLibraryDownloader: true,
 };
 
 export async function getSyncSettings() {
