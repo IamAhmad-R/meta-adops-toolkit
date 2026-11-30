@@ -1,0 +1,191 @@
+# SESSION_HISTORY.md
+
+Dated engineering history for work that has lasting value. Newest first. Routine
+edits, formatting and debugging chatter do not belong here; current architecture and
+rules live in `MASTER_CLAUDE.md`.
+
+---
+
+## 2026-11-30 — Partial Ads Library downloads shown as warnings
+
+**Date:** 2026-11-30  
+**Task:** Explain and fix the red error icon shown after an Ads Library video/card had already downloaded.  
+**Problem:** The card download button showed a red error/warning icon even though media files were saved. Users could not tell a partial success from a complete failure.
+
+**Root Cause:**
+- The vendored downloader maps the job status `completed-with-errors` to its red error button state.
+- `completed-with-errors` means at least one output succeeded while another card or the stitched WebP failed. With carousels set to **Both** or **Stitched WebP**, the video/image cards can save before a later card or stitch fails.
+- The same red state was also used for `failed`/`cancelled` jobs even when the job records contained completed files.
+- The detail was only in the button title, so the visible icon looked like a total failure.
+
+**Solution:**
+- Added an amber `partial` button state.
+- `completed-with-errors` now shows **Partial** / **“Ad saved partially”**, with the job error in the tooltip.
+- `failed`/`cancelled` jobs that have at least one complete download or stitch also show the partial state.
+- Saved files remain untouched.
+- Added a browser regression with a two-card carousel where one card downloads, one fails, and the button must show `partial`.
+
+**Files Modified:**
+- `extension/vendor/adlibrary/content.js` — partial CSS/icon/label/status handling.
+- `extension/src/background.js` — Ads Library build marker `1.8.2`.
+- `extension/manifest.json`, `package.json`, `package-lock.json` — version `1.8.2`.
+- `tools/browser-test.mjs` — partial-carousel regression and partial download mock.
+- `tools/check.mjs` — vendor partial-state integrity check.
+- `README.md`, `docs/screenshots/settings.png`.
+
+**Verification:**
+- `npm test` — 81 Node checks + background smoke pass.
+- `npm run check` — 44 files (32 JS), 333.9 KiB, 82 active enhancement keys; OK.
+- `npm run test:browser` — 8/8 checks, including the partial-carousel case.
+- Published `v1.8.2`; verified the release asset has 44 entries and manifest version `1.8.2`.
+
+**Lessons Learned:**
+- Job status names must distinguish partial success from total failure. Do not map `completed-with-errors` to a hard error.
+- Preserve successful files and surface the specific failed card/stitch reason.
+- A red state should mean no file was verified saved.
+- `Compress-Archive`-built release ZIPs use backslashes in entry names; the ZIP reader normalizes them.
+
+**Future Notes:**
+- If a red state still appears after a file is saved, inspect `adlib.jobs.v1` for the download/stitch records and worker-recovery path.
+- A future download-history panel could list successful and failed files explicitly.
+
+---
+
+## 2026-11-30 — GitHub release updater in Settings (v1.8.1)
+
+**Date:** 2026-11-30  
+**Task:** Add a Settings update feature that installs the latest GitHub release.  
+**Problem:** The extension is loaded unpacked; Chrome gives it no API to replace its own files. Users otherwise had to manually download and replace the extension folder.
+
+**Root Cause:**
+- `chrome.runtime.requestUpdateCheck()` is only useful for store-managed extensions.
+- Extensions cannot write to their installation directory through a normal extension API.
+- A real in-settings update needs a user-selected folder and a ZIP writer path.
+
+**Solution:**
+- Added **Settings → Updates** with current/latest versions, release notes, check, update, download, open-release and reload actions.
+- `Check for updates` reads the hardcoded repository’s `/releases/latest` and validates the release page, ZIP asset and version.
+- `Update now` uses the File System Access API to ask for the extension folder, verifies its `manifest.json`, downloads the release ZIP, verifies the ZIP manifest name/version, writes files with `manifest.json` last, then calls `chrome.runtime.reload()`.
+- Added a dependency-free ZIP reader in `src/lib/zip.js`; it supports stored and deflated entries and normalizes `\` to `/`.
+- Fixed a parser bug found against the real v1.7.9 asset: `Compress-Archive` writes backslashes, which the first parser skipped.
+- Added a **Download ZIP** fallback and explicit instructions when the folder picker is unavailable.
+- Added GitHub API/release host permissions and documented that this is not a silent auto-updater.
+
+**Files Modified:**
+- `extension/ui/update.js`, `extension/src/lib/updates.js`, `extension/src/lib/zip.js`.
+- `extension/ui/options.html`, `options.css`, `options.js`.
+- `extension/manifest.json`, `package.json`, `package-lock.json`, `src/background.js`.
+- `tools/update-test.mjs`, `tools/browser-test.mjs`, `tools/check.mjs`, `README.md`.
+
+**Verification:**
+- `npm test` — 81 Node checks + background smoke, including version comparison, ZIP parsing and unsafe-path rejection.
+- `npm run check` — 44 files (32 JS), 332.0 KiB at v1.8.1; OK.
+- `npm run test:browser` — 7/7 at v1.8.1, including a mocked GitHub check and a direct ZIP write into OPFS via a mocked folder picker.
+- Live GitHub API query succeeded (v1.7.9 was latest before release; current v1.8.1 correctly reported up to date).
+- Parsed the real published v1.7.9 ZIP: 30 entries and a valid manifest.
+- Published `v1.8.1` with a 44-entry ZIP asset; verified the tag, asset and manifest.
+
+**Lessons Learned:**
+- Unpacked Chrome extensions cannot update silently; use the folder picker or a manual ZIP replacement.
+- Test ZIP parsing against a real `Compress-Archive` asset, not only a synthetic `/`-path ZIP.
+- Validate both the selected folder manifest and the ZIP manifest before writing.
+- Write `manifest.json` last so a failed write does not advertise a half-written update.
+- The updater has no separate signature; it trusts GitHub TLS. Document that clearly.
+- Versions before 1.8.1 need one manual install; the updater only helps from 1.8.1 onward.
+
+**Future Notes:**
+- Manually verify the native folder picker and a real extension-folder write in a disposable checkout.
+- Consider a separate signature/checksum for stronger supply-chain guarantees.
+- The updater overwrites files but does not remove stale vendor assets from older releases.
+
+---
+
+## 2026-11-30 — Ads Library media downloader integrated (v1.8.1)
+
+**Date:** 2026-11-30  
+**Task:** Add the attached AdLibrary Bulk Downloader extension’s per-card media download function to the helper without breaking existing workflows.  
+**Problem:** The attached project was a standalone TypeScript/React/Vite extension with its own background, side panel, offscreen stitcher and toolbar action. The helper is a plain-JS MV3 extension with an established popup/sidebar action and Ads Library brand routing.
+
+**Root Cause:**
+- The downloader function depended on a separate message namespace, downloads/offscreen permissions, CDN host permissions and an inline content script.
+- Mounting controls inside Ads Library cards could conflict with the helper’s brand-link capture, especially when a card is wrapped in an anchor.
+- The helper’s action behavior must remain its own popup/sidebar.
+
+**Solution:**
+- Vendored the built downloader `content.js`, `bridge.js`, `background.js`, `offscreen.html` and required assets under `extension/vendor/adlibrary/`.
+- Imported the vendor background into the helper’s service worker; both message listeners coexist (`type` vs `action` messages).
+- Patched the offscreen path, settings URL, removed standalone side-panel action behavior, and added the `adLibraryDownloader` sync gate.
+- Added `downloads`, `offscreen` and Meta CDN/Instagram host permissions.
+- Added the downloader settings panel and the `adLibraryDownloader` toggle to the existing options page.
+- Added a guard so `[data-adlib-inline]` controls never count as brand links.
+- Kept the existing popup/sidebar action; the standalone React side panel/history was not duplicated.
+
+**Files Modified:**
+- `extension/manifest.json`, `src/background.js`, `src/config.js`.
+- `extension/ui/options.html`, `options.js`, `options.css`.
+- `extension/src/content/ads-library.js`.
+- `extension/vendor/adlibrary/**` (built vendor, license/notices).
+- `tools/browser-test.mjs`, `tools/check.mjs`, `tools/smoke.mjs`, README/docs/screenshot.
+
+**Verification:**
+- `npm test` and `npm run check` pass with the vendor graph loaded.
+- `npm run test:browser` — card control, settings, mocked downloads and offscreen document ping.
+- Live public Ads Library check: 30 download controls and the settings gear; one real HD video downloaded (1.48 MB) to `Downloads/AdLibrary/ad-546329785085856/1.mp4`; test file removed.
+- Offscreen stitcher loaded and answered a ping; a live multi-image carousel stitched successfully (test file removed).
+
+**Lessons Learned:**
+- Vendoring a built subsystem is safer than rewriting a large parser/job manager, but paths, action ownership and message namespaces must be patched and documented.
+- Download controls inside anchor cards can be mistaken for brand links; guard by the control marker, not link text.
+- The vendor’s `completed-with-errors` status is a partial-success state, not a total failure. This later required the amber partial fix.
+- Keep the vendor MIT license/notices next to the built files.
+
+**Future Notes:**
+- The standalone side panel/history is still not integrated; settings and button state cover the current UX.
+- Live mixed video/image carousel stitching still needs verification on more accounts.
+
+---
+
+## 2026-11-29 — Paused ad-set filter race and popup hardening (v1.7.9)
+
+**Date:** 2026-11-29  
+**Task:** Fix the duplication dialog’s status filter race and add a deterministic regression test.  
+**Problem:** Choosing **Paused** while **All statuses** was still loading could leave Active ad sets selectable. Rapid switches and a filter change during **Load more** could also apply stale results; an old selection could remain submittable.
+
+**Root Cause:**
+- `loadAdsets()` began with `if (adsetState.loading) return;`.
+- A filter change therefore dropped its reset request while the All-statuses request was in flight.
+- When the old All response arrived, it populated the list even though the filter showed Paused.
+- There was no request generation to reject stale responses or stale Load-more pages.
+- The reset path cleared selection only when it actually ran; the skipped reset left an old selection usable.
+
+**Solution:**
+- Added an `adsetRequest` generation counter.
+- Resets always start a new generation, even while loading; Load-more is still refused while loading.
+- Each request snapshots statuses/after and applies its response only if its generation is current.
+- Stale responses and stale errors are ignored; the latest generation owns `loading` and rendering.
+- Reset clears selection immediately and disables **Create PAUSED ads** while the new page loads.
+- `runDuplication()` also refuses while loading.
+- Added tests for held All response, Paused-first/stale-All-second, old selection, rapid Active/Paused, filter change during Load-more, pagination/search and the 3×2 confirmation wording.
+- Also hardened popup accessibility/wording, made partial draft rows easier to identify, removed unused `scripting`, and fixed `tools/serve.mjs` to resolve relative to itself.
+
+**Files Modified:**
+- `extension/ui/popup.js`, `popup.html`, `popup.css`.
+- `extension/manifest.json`, `src/background.js`, `src/enhancements.js`, `tools/serve.mjs`.
+- `tools/popup-test.mjs`, `tools/browser-test.mjs`, `docs/native-drafts.md`, README.
+
+**Verification:**
+- `npm test` — 76 Node checks + smoke at v1.7.9, including 6 popup checks.
+- `npm run check` — 30 files (22 JS), 231.7 KiB; OK.
+- `npm run test:browser` — 4/4 including the real popup race and draft worker restart.
+- `tools/serve.mjs` loaded `/ui/popup.html` with HTTP 200 from a different working directory and a relocated checkout.
+- Published `v1.7.9`.
+
+**Lessons Learned:**
+- A “loading” guard must not swallow reset/filter actions. Use generation tokens rather than a single boolean.
+- Stale responses must be ignored before mutating rows, counts, cursors or errors.
+- Clear selection synchronously at reset so an old ID set cannot be submitted.
+- Test held responses and out-of-order release, not just final rendered state.
+
+**Future Notes:**
+- Verify the Paused filter against a large live Ads Manager account with real pagination.
+- Native draft selectors still need live Ads Manager validation; automated tests use synthetic fixtures.

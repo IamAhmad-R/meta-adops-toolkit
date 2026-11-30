@@ -1,0 +1,355 @@
+# MASTER_CLAUDE.md
+
+**Project:** Meta Ads Manager Clone Helper  
+**Repository:** `IamAhmad-R/meta-ads-manager-clone-helper`  
+**Current release:** `v1.8.2`  
+**Last updated:** 2026-11-30
+
+This file records the current architecture, permanent rules, permissions and release
+workflow. For dated engineering history use `SESSION_HISTORY.md`. Do not put session
+summaries or debugging logs here.
+
+---
+
+## 1. Current product state
+
+A Manifest V3 Chrome extension in `extension/`, loaded unpacked from that folder.
+No build step is required for the shipped extension; it is plain JavaScript, HTML
+and CSS. Development-only test tools live outside `extension/`.
+
+Supported surfaces:
+
+- **Popup** (`extension/ui/popup.html`) and **in-page sidebar** (the same popup in an
+  iframe) for Ads Manager workflows.
+- **Options page** (`extension/ui/options.html`) for settings, Ads Library download
+  settings and updates.
+- **Meta Ads Library card downloader** on public Ads Library pages.
+- **Ads Library brand → brand Ads Library** routing.
+
+Current workflows:
+
+- Turn off creative enhancements and verify the rebuilt creative.
+- Export previews, post IDs, post links, ad set and campaign names.
+- Convert carousels to placement-specific assets.
+- Duplicate ads into ad sets as real **PAUSED** API ads, reusing the source creative ID.
+- Native draft automation and capture/attach flows for unpublished drafts.
+- Download Ads Library media per card (video/image/carousel).
+- Check GitHub releases and update the unpacked extension from Settings.
+
+Core safety invariants remain:
+
+- API duplicates are always created `PAUSED`, regardless of source status.
+- Native draft automation leaves drafts unpublished and never falls back to API
+  creation or publishing.
+- Creative edits modify existing ads without changing status.
+- Native draft runs and other API mutations are mutually exclusive through the
+  background session lease.
+
+---
+
+## 2. Runtime architecture
+
+### 2.1 Background
+
+`extension/src/background.js` is the MV3 service worker. It:
+
+- captures the Ads Manager Graph token from outgoing requests into session storage;
+- routes extension messages for previews, enhancements, carousels, duplicates, draft
+  operations and Ads Library brand links;
+- owns the context menu for brand Ads Library links;
+- refreshes open Ads Library tabs when `ADS_LIBRARY_BUILD` changes;
+- imports the vendored downloader background:
+  `import '../vendor/adlibrary/background.js';`
+
+The vendored background registers its own `chrome.runtime.onMessage` listener for
+`type` messages (`ad:download`, `job:get`, `settings:get`, `settings:update`, etc.).
+The helper’s own listener handles `action` messages. Both check
+`sender.id === chrome.runtime.id`. Do not merge these message shapes.
+
+### 2.2 Content scripts
+
+| Context | Files | Purpose |
+| --- | --- | --- |
+| Ads Library, MAIN world | `src/content/ads-library-main.js`, `vendor/adlibrary/bridge.js` | Capture embedded/GraphQL page data; vendor bridge forwards media payloads. |
+| Ads Library, isolated | `src/lib/adsLibrary.js`, `src/content/ads-library.js` | Brand-link routing; exact page-ID map; downloader-control guard. |
+| Ads Library, isolated | `vendor/adlibrary/content.js` | Per-card download controls, page parser, settings summary, job polling. |
+| All Facebook pages | `src/sidebar.js` | In-page sidebar host and iframe. |
+| All Facebook pages, all frames | `src/content/draft-core.js`, `src/content/ads-manager-ui.js`, `src/content/draft-controller.js` | Native draft/attach runner and UI adapter. |
+
+The vendor content script is gated by the sync setting
+`adLibraryDownloader` (default `true`). A disabled gate sets the content-script
+guard and mounts nothing; **reload the Ads Library tab** after changing it.
+
+### 2.3 Ads Library brand routing
+
+`ads-library.js` intercepts brand links on Ads Library and opens the exact
+`view_all_page_id` library in a new background tab. It uses:
+
+- explicit `view_all_page_id`/`page_id` from the link/card;
+- `page_id` ↔ `page_name` / `page_profile_uri` pairs from page data;
+- profile-slug matching before name matching;
+- a keyword search only as a last fallback.
+
+The vendored downloader controls are mounted inside ad cards. `brandLinkFrom()`
+must always return `null` for `[data-adlib-inline]` controls, even when the card is
+wrapped in an anchor. Do not remove that guard.
+
+### 2.4 Vendored AdLibrary downloader
+
+Location: `extension/vendor/adlibrary/`  
+Source: the attached **AdLibrary Bulk Downloader Extension** built assets, MIT.  
+See `NOTICE.md`, `LICENSE` and `THIRD_PARTY_NOTICES.md`.
+
+Vendored pieces:
+
+- `background.js` — job manager, direct downloads, recovery, offscreen stitching.
+- `content.js` — card detection, media parser, inline buttons, settings summary.
+- `bridge.js` — MAIN-world GraphQL/SSR capture.
+- `offscreen.html` + `assets/offscreen-*.js` — stitched WebP composition.
+- fixed `assets/` modules used by background/offscreen.
+
+Deliberate patches:
+
+1. Offscreen URL → `vendor/adlibrary/offscreen.html`.
+2. Settings link → `ui/options.html#adlibrary-downloads`.
+3. Standalone side-panel action behavior is disabled; the helper keeps its own
+   popup/sidebar action.
+4. Content mounting respects `adLibraryDownloader` (sync storage).
+5. Partial-success state is an amber **Partial** warning, not the red error state.
+   Red means no file was verified saved.
+6. The updater ZIP reader normalizes `Compress-Archive` backslashes to `/`.
+
+The downloader keeps its own local-storage keys:
+
+- `adlib.settings.v1`
+- `adlib.jobs.v1`
+- `adlib.history.v1`
+- `adlib.activeJobId.v1`
+
+Download settings are **local**, not sync. Files are saved under
+`Downloads/AdLibrary/ad-<LibraryID>/`. The standalone React side panel/history is
+not ported; progress and errors are on the card button.
+
+### 2.5 Settings updater
+
+Files:
+
+- `extension/ui/update.js` — update panel controller and folder-write flow.
+- `extension/src/lib/updates.js` — version comparison and GitHub release validation.
+- `extension/src/lib/zip.js` — dependency-free ZIP reader.
+- `extension/ui/options.html` / `options.css` / `options.js` — panel, status and
+  initialization.
+
+Behavior:
+
+- **Check for updates** fetches the latest release from
+  `api.github.com/repos/IamAhmad-R/meta-ads-manager-clone-helper/releases/latest`.
+- Only releases from that repository with a `.zip` asset are accepted.
+- `Update now` downloads the ZIP, asks the user to select the extension folder via
+  the File System Access API, verifies the folder manifest and ZIP manifest, writes
+  files with `manifest.json` last, then calls `chrome.runtime.reload()`.
+- If the folder picker is unavailable, **Download ZIP** saves the asset and the UI
+  instructs the user to replace the folder and click **Reload extension**.
+- `Compress-Archive` ZIPs use backslashes in entry names; `readZip` normalizes them.
+- The updater trusts GitHub TLS; it does not verify a separate signature.
+- Chrome cannot silently replace unpacked extension files. Never claim a fully
+  automatic update without the folder picker.
+- Users on versions before **1.8.1** do not have the updater and need one manual
+  install.
+
+---
+
+## 3. Permissions and data
+
+Manifest permissions:
+
+`storage`, `tabs`, `webRequest`, `webNavigation`, `contextMenus`, `clipboardWrite`,
+`downloads`, `offscreen`.
+
+Host permissions:
+
+- `https://*.facebook.com/*`
+- `https://graph.facebook.com/*`
+- `https://*.fbcdn.net/*`
+- `https://*.fbsbx.com/*`
+- `https://*.cdninstagram.com/*`
+- `https://*.instagram.com/*`
+- `https://github.com/*`
+- `https://*.github.com/*`
+- `https://*.githubusercontent.com/*`
+
+There is **no** `scripting` permission, no `<all_urls>`, no side-panel permission
+and no extension backend. Do not add `scripting` back without a traced call site.
+
+Token handling:
+
+- Graph token is read from Ads Manager’s own request URL via `webRequest`.
+- Token lives in `chrome.storage.session`; it is never logged or exported.
+- Draft source reads use GET only and rebuild pagination URLs; never follow
+  token-bearing `paging.next`.
+
+Downloader security:
+
+- Only HTTPS media URLs on Meta CDN suffixes are accepted.
+- Library IDs are digits; output paths cannot escape Downloads.
+- `downloads`/`offscreen` are required by the vendored downloader.
+
+Updater security:
+
+- Hardcoded repository only.
+- Release and asset URLs must match the repository.
+- ZIP manifest name/version must match this extension and the release tag.
+- Release notes are displayed as text, never HTML.
+
+---
+
+## 4. Testing and verification
+
+Always run from the repository root:
+
+```powershell
+npm test
+npm run check
+npm run test:browser
+```
+
+`npm test` covers domain rules, API payloads, concurrency, draft safety,
+Ads Library routing, popup ad-set loading, updater/ZIP parsing and the background
+module graph. The browser suite uses real Chromium with a fresh temporary profile
+and mocked Graph/download/update responses.
+
+Browser tests currently cover:
+
+1. Paused filter wins over a stale All-statuses response.
+2. An old selection cannot submit while the new filter loads.
+3. Embedded sidebar on a fixture.
+4. Native draft worker restart without a second Duplicate.
+5. Ads Library card control, settings, mocked download and offscreen ping.
+6. Partial carousel: one card saved, one failed, button shows amber **Partial**.
+7. GitHub release check with mocked latest release.
+8. Direct ZIP write into an OPFS test folder through the File System Access API.
+
+Automated tests must not mutate live Meta ads, follow live Graph tokens, or create
+real files. Live checks are manual and use public Ads Library pages only. Chrome
+downloads created by manual checks must be removed afterwards.
+
+---
+
+## 5. Release process
+
+For a new release:
+
+1. Bump `version` in:
+   - `extension/manifest.json`
+   - `package.json`
+   - `package-lock.json` (root and `packages[""].version`)
+2. If Ads Library content changes, bump `ADS_LIBRARY_BUILD` in
+   `extension/src/background.js`. If native draft content changes, bump the draft
+   build markers in `draft-controller.js` and `draft-session.js` together.
+3. Run `npm test`, `npm run check`, `npm run test:browser`.
+4. Build the release ZIP from the extension contents (manifest at ZIP root):
+
+   ```powershell
+   Compress-Archive -Path extension\* -DestinationPath <tag>.zip -Force
+   ```
+
+5. Verify the ZIP manifest version matches the tag and that it contains all files.
+6. Commit and push `main`.
+7. Create the GitHub release with the ZIP asset:
+
+   ```powershell
+   gh release create vX.Y.Z --target main --title vX.Y.Z --notes-file <notes> --latest <zip>
+   ```
+
+8. Verify the tag, asset and `manifest.json` inside the published asset.
+
+The updater requires a release ZIP asset. A release without the asset is not
+installable from Settings.
+
+---
+
+## 6. Permanent working rules
+
+- Keep the extension loadable from `extension/` via **Load unpacked**.
+- Preserve existing Ads Manager workflows when adding Ads Library features.
+- Keep new browser/test dependencies development-only; never put `node_modules` in
+  the extension.
+- Do not use `var`, `==`/`!=`, `eval`, `document.write`, or unsanitized `innerHTML`
+  for new code.
+- Prefer textContent for release notes, ad names and error text.
+- Ads Library downloader controls must never route through brand-link handling.
+- A partial download must not be presented as a total failure; preserve saved files
+  and show the specific error in the tooltip.
+- Do not silently download/update from an arbitrary host. Only the configured
+  repository and Meta CDN hosts.
+- Do not promise automatic updates for unpacked extensions; the folder picker is
+  required.
+- Keep ZIP parsing tolerant of both `/` and `\` entry separators.
+- Keep `docs/` and README claims aligned with actual permissions and behavior.
+- When changing shared Draft/Ads Library code, run the full Node and browser suites.
+
+---
+
+## 7. Known limits and follow-ups
+
+- **Native draft live validation:** selectors and save semantics are still validated
+  against synthetic fixtures, not a live Ads Manager account.
+- **Live Paused filter:** verify against a large account with real pagination; the
+  automated test uses mocked responses.
+- Stitched carousels: offscreen loading is tested, and a live multi-image carousel
+  stitched successfully, but live mixed video/image carousels still need checks.
+- **Downloader history:** the original React side panel/history is not integrated;
+  settings live in options and state is on the card.
+- **Updater native picker:** the write logic is tested with OPFS and a mocked picker;
+  the native folder picker and real extension-folder write need a manual run.
+- **Updater signing:** no separate signature verification; GitHub TLS is trusted.
+- **Stale files:** the updater overwrites files but does not delete stale vendor
+  assets from older releases.
+- **Chrome worker restarts:** download jobs recover through `adlib.jobs.v1`; if a
+  red error persists after a file saved, inspect the job’s download/stitch records.
+- **Ads Library markup changes:** vendor `content.js` card detection and page parser
+  are the first places to update if Meta changes the DOM.
+
+---
+
+## 8. Key file map
+
+```text
+extension/
+  manifest.json
+  src/
+    background.js                 helper service worker + vendor import
+    config.js                     sync/session defaults
+    sidebar.js                    in-page sidebar
+    content/
+      ads-library-main.js         page-data capture
+      ads-library.js              brand routing + control guard
+      draft-core.js               draft runner
+      ads-manager-ui.js           draft DOM adapter
+      draft-controller.js         draft message bridge
+    features/
+      enhancements.js             enhancement list
+      carousel.js                 carousel conversion
+      duplicate.js                PAUSED duplication
+      draft-session.js            leases/checkpoints
+      draft-source.js             read-only source loader
+    lib/
+      api.js                      Graph client
+      adsLibrary.js               brand URL helpers
+      updates.js                  version/release validation
+      zip.js                      ZIP reader
+  ui/
+    popup.html / popup.js / popup.css
+    options.html / options.js / options.css
+    update.js                     GitHub updater UI
+  vendor/adlibrary/               vendored downloader (MIT)
+tools/
+  browser-test.mjs                real Chromium suite
+  popup-test.mjs                  jsdom popup tests
+  update-test.mjs                 version/ZIP tests
+  check.mjs                       manifest/syntax/vendor checks
+  fixtures/                       synthetic UI contracts
+docs/
+  native-drafts.md
+  screenshots/
+```
