@@ -1,5 +1,6 @@
 import { PLACEMENTS } from './features/carousel.js';
-import { libraryContext, siteContext } from './core/context.js';
+import { libraryContext, managerAccount, siteContext } from './core/context.js';
+import { fetchBudgetSummary } from './features/budget-summary.js';
 import { FEATURE_DEFAULTS } from './core/features.js';
 import { setToken, tokenFromUrl, hasToken, fetchPreviews, fetchAdNames, fetchAd, listAdsets } from './lib/api.js';
 import { turnOffEnhancements as removeEnhancements } from './features/enhancements.js';
@@ -22,7 +23,7 @@ chrome.webRequest.onBeforeRequest.addListener(
   async (details) => {
     if (!details.url.includes('access_token=')) return;
     const settings = await getSyncSettings();
-    if (!settings.creativeOperations && !settings.nativeDraftAutomation) return;
+    if (!settings.creativeOperations && !settings.nativeDraftAutomation && !settings.activeBudgetCalculator) return;
     if (details.tabId >= 0) {
       const tab = await chrome.tabs.get(details.tabId).catch(() => null);
       if (siteContext(tab?.url) !== 'manager') return;
@@ -158,6 +159,14 @@ async function askSkip(adId, reason) {
 // ---------------------------------------------------------------------------
 
 const handlers = {
+  async calculateActiveBudgets({ tabId, accountId }) {
+    const check = async () => {
+      if (!(await getSyncSettings()).activeBudgetCalculator) throw new Error('Active Budget Calculator is disabled.');
+      const tab = await chrome.tabs.get(tabId).catch(() => null);
+      if (managerAccount(tab?.url)?.accountId !== accountId) throw new Error('The source Ads Manager account changed or closed.');
+    };
+    return fetchBudgetSummary(accountId, { check });
+  },
   ...draftHandlers,
   async uiTab(_message, sender) {
     return { id: sender.tab.id, url: sender.tab.url };
@@ -258,6 +267,7 @@ function isExtensionPage(sender, page) {
 }
 
 function authorize(action, sender) {
+  if (action === 'calculateActiveBudgets') return isExtensionPage(sender, 'account-tools');
   if (libraryActions.has(action)) return sender.frameId === 0 && Boolean(libraryContext(sender.url));
   if (action === 'sidebarState') return sender.frameId === 0 && Boolean(sender.tab?.id) && siteContext(sender.url) !== 'other';
   if (action === 'uiTab') return Boolean(sender.tab && isExtensionPage(sender, 'popup'));
@@ -271,6 +281,10 @@ const ids = (values) => Array.isArray(values) && values.length > 0 && values.len
 
 function validate(message) {
   const { action } = message;
+  if (action === 'calculateActiveBudgets' && (!Number.isSafeInteger(message.tabId) || message.tabId < 1 ||
+      typeof message.accountId !== 'string' || !/^\d{1,30}$/.test(message.accountId))) {
+    throw new Error('Select a valid Ads Manager account.');
+  }
   if (['adNames', 'previews', 'accountId', 'turnOffEnhancements', 'convertCarousels'].includes(action) &&
       !ids(message.adIds)) throw new Error('Invalid ad selection.');
   if (action === 'duplicateAds' && (!ids(message.sourceAdIds) || !ids(message.adsetIds))) {

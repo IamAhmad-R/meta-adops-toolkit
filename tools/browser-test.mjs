@@ -1,4 +1,5 @@
 import { analyticsBrowserTests, compareIdle } from './analytics-browser-test.mjs';
+import { accountUtilitiesBrowserTests } from './account-utilities-browser-test.mjs';
 // Real-browser regression tests for the extension. Loads extension/ as an
 // unpacked Chromium extension, drives the actual popup and sidebar, mocks every
 // Meta Graph response in the service worker, and terminates the worker during a
@@ -1078,6 +1079,7 @@ await run('settings updater: writes the release ZIP into the selected folder', a
 });
 
 await analyticsBrowserTests({ run, withBrowser, startExtension, serveFixture, until, delay, root: ROOT });
+await accountUtilitiesBrowserTests({ run, withBrowser, startExtension, serveFixture, until, root: ROOT });
 if (process.argv.includes('--compare-idle')) {
   await run('research idle resource comparison against v1.8.2', () =>
     compareIdle({ withBrowser, startExtension, serveFixture, delay, root: ROOT }));

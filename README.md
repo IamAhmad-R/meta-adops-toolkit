@@ -69,6 +69,13 @@ Graph requests — there is no login.
 1. Open a keyword search or an advertiser page in Meta Ad Library.
 2. Open the extension, choose **100**, **500**, or **1,000 ads**, and click **Analyze Ads**.
 3. Keep the source search open. The extension scrolls the results to let Meta load more cards until it reaches your limit or the page stops returning new ads. The overview shows the collected sample separately from Meta's reported total.
+
+## Ads Manager account utilities
+
+- **Calculate Active Budgets** reads the current account's configured budgets without an ad selection. Compare ABO and CBO daily budgets, review lifetime budgets and exclusions, and export the campaign breakdown.
+- **Transfer Column Presets** captures selected columns from Meta's Customize Columns dialog. Save and edit presets locally, preview destination compatibility, then apply and verify supported reporting columns. Save a new native preset after confirmation when the native list and save controls can be verified.
+
+[Account utilities guide](docs/account-utilities.md)
 4. Use the sample filters and reports, then open **Saved Research** to revisit, rename, export or delete the session.
 
 Use automated collection only where authorized. Ad Library Intelligence reads rendered ad cards on explicit request and keeps historical reports in IndexedDB. [Meta collection policy](https://about.fb.com/news/2021/04/how-we-combat-scraping/)

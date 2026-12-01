@@ -1,6 +1,6 @@
 # Extension architecture
 
-The unpacked Manifest V3 extension uses one repository and one manifest. Chrome loads the JavaScript modules directly. There is no production build. Account Utilities is reserved for future Ads Manager tools.
+The unpacked Manifest V3 extension uses one repository and one manifest. Chrome loads the JavaScript modules directly. There is no production build. The Ads Manager helper exposes separate creative and draft operations and account utilities. Ad Library Intelligence opens in its own research dashboard.
 
 ```mermaid
 flowchart LR
@@ -31,7 +31,7 @@ flowchart LR
 | Shared core | `src/core/context.js` validates HTTPS host and path and extracts allowlisted search parameters. `src/core/features.js` defines feature settings. `src/config.js` retains existing defaults. |
 | Creative Operations | Existing `src/features`, `src/lib/api.js` and `ui/popup.js`. The worker controls Graph operations and serializes API mutations against native draft runs. |
 | Native Draft Automation | Existing Ads Manager content scripts and draft state. The controller registers its operation listener when enabled. An active runner retains its checkpoint, stop and status channel until it finishes. |
-| Account Utilities | Reserved. There are no budget or column controls to initialize. |
+| Account Utilities | `ui/account-tools.html` hosts read-only budget summaries and the local column preset library. Budget requests pin the account to an open Ads Manager tab and use Graph GETs. `src/content/columns-ui.js` scopes reporting preference changes to the native Customize Columns dialog and verifies the result. |
 | Ad Library Intelligence | `src/analytics` owns import, normalization, IndexedDB, reporting and export. `ui/analytics.html` requests a rendered-card snapshot from `research-snapshot.js` on explicit user action. There is no worker message route, Graph dependency or network interceptor for research. |
 | Brand Navigation | Existing Ad Library isolated script, MAIN-world mapping bridge and right-click menu. The isolated script unregisters its navigation handlers when disabled and signals the mapping bridge to detach. |
 | Per-card download | Independent legacy vendor content, service-worker and offscreen modules. The existing setting remains available. |

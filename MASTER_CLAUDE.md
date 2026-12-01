@@ -2,7 +2,7 @@
 
 **Project:** Meta Ads Manager Clone Helper  
 **Repository:** `IamAhmad-R/meta-ads-manager-clone-helper`  
-**Current source version:** `v1.9.2`
+**Current source version:** `v1.10.0`
 **Last updated:** 2026-11-30
 
 This file records the current architecture, permanent rules, permissions and release
@@ -77,6 +77,7 @@ The helper’s own listener handles `action` messages. Both check
 | Ads Library, isolated | `src/content/research-snapshot.js` | Reads rendered research cards and scrolls the source tab on request. |
 | Ads Library, isolated | `vendor/adlibrary/content.js` | Per-card download controls, page parser, settings summary, job polling. |
 | Ads Manager and Ad Library | `src/sidebar.js` | In-page sidebar host and iframe with tab-local visibility. |
+| Ads Manager, top frame | `src/content/columns-ui.js` | Account-pinned capture, preview, and verified application of visible reporting columns. |
 | Ads Manager paths and inherited about:blank frames | `src/content/draft-core.js`, `src/content/ads-manager-ui.js`, `src/content/draft-controller.js` | Native draft/attach runner and UI adapter. |
 
 The vendor content script is gated by the sync setting
@@ -137,7 +138,13 @@ not ported; progress and errors are on the card button.
 
 Research uses an extension-page dashboard and a scoped isolated content script. The launcher passes the current Ad Library tab, search, and sample limit to the dashboard. The collector reads rendered cards, scrolls the source tab to let Meta load successive batches, and deduplicates by Library ID. On each pass it checks that the source search is unchanged. The dashboard distinguishes Meta's visible result estimate from the collected sample and opens the saved overview. Optional file and pasted-text imports use the same storage and reporting pipeline. Normalized ads and historical observations are stored in IndexedDB. Research uses no Graph token or network interceptor. See [architecture](docs/architecture.md), [research](docs/analytics.md), and [permissions](docs/permissions.md).
 
-### 2.6 Settings updater
+### 2.6 Ads Manager account utilities
+
+The Ads Manager sidebar and popup launch `ui/account-tools.html` with a verified source tab. **Active Budget Calculator** pins the account ID, reads account metadata and paginates the campaign and ad set edges with Graph GETs, and totals verified configured budgets in Meta currency units. ABO and CBO, daily and lifetime, and partial or unclassified results remain distinct.
+
+**Column Preset Manager** persists configuration metadata in local storage. Its top-frame script reads the native ordered selected columns and binds previews to the destination account, reporting level, and native state. It applies only verified reporting columns and reads them back before reporting success. A separate confirmation can create a native named preset after checking Meta's visible preset list for collisions and verifying the resulting name. Custom metrics with unverifiable definitions or dependencies stay in the Meta interface. See [account utilities](docs/account-utilities.md).
+
+### 2.7 Settings updater
 
 Files:
 

@@ -6,6 +6,22 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-01 — Ads Manager Account Utilities (v1.10.0)
+
+**Task:** Add a configured budget calculator and a cross-account reporting column workflow alongside Creative Operations and Ad Library Intelligence.
+
+**Problem:** Operators had to sum active campaign and ad set budgets manually, and recreate reporting columns when working across accounts.
+
+**Solution:** The budget reader pins the account from the Ads Manager tab, paginates supported Graph edges, and classifies verified ABO and CBO ownership. Daily and lifetime budgets use the published Meta currency offsets. The column tool captures the ordered native selection, keeps local editable presets, previews compatibility against the target account, and verifies the native layout after applying.
+
+**Files Modified:** `extension/src/features/budget-summary.js`, `extension/src/features/column-presets.js`, `extension/src/content/columns-ui.js`, `extension/ui/account-tools.*`, popup and settings integration, account utilities fixtures and tests, and usage documentation.
+
+**Verification:** 103 Node checks plus the worker smoke test and 12 Chromium checks passed. Fixtures cover paging, partial results, destination safety, cancellation, order, read-back and duplicate native preset names. Chromium integration uses mocked Graph responses and synthetic Meta controls.
+
+**Lessons Learned:** Meta's currency offsets can differ from the default ISO currency fraction digits. Native Apply is gated on a verified staged order, and cross-account custom metrics need visible dependency evidence.
+
+**Future Notes:** Validate English native UI selectors on live accounts, including the complete native preset list and save controls. Use Meta's own controls when verification is unavailable, and map unsupported custom metrics manually.
+
 ## 2026-12-01 — Load successive results and show previews in reports (v1.9.2)
 
 **Date:** 2026-12-01

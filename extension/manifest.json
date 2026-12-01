@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Meta Ads Manager Clone Helper",
-  "version": "1.9.2",
-  "description": "Meta Ads Manager creative tools, Ad Library brand navigation, media downloads and local research on rendered ad cards.",
+  "version": "1.10.0",
+  "description": "Meta Ads Manager creative tools, budget summaries, column presets, and local Ad Library research.",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
@@ -110,6 +110,20 @@
       ],
       "js": [
         "src/sidebar.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://adsmanager.facebook.com/adsmanager/*",
+        "https://www.facebook.com/adsmanager/*",
+        "https://business.facebook.com/adsmanager/*",
+        "https://web.facebook.com/adsmanager/*",
+        "https://m.facebook.com/adsmanager/*",
+        "https://facebook.com/adsmanager/*"
+      ],
+      "js": [
+        "src/content/columns-ui.js"
       ],
       "run_at": "document_idle"
     },

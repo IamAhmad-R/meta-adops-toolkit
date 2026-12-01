@@ -1,0 +1,17 @@
+/* Hallmark v2 | shape: app screen | palette: existing dashboard tokens | signature: budget split and verification */
+/* Critique: keep the summaries compact and place verification next to the action it describes. */
+.account-toolbar { align-items: end; }
+.account-tools-nav a { padding: 8px 12px; border-radius: 8px; }
+.account-tools-nav a[aria-current="page"] { background: var(--tint); color: var(--accent); font-weight: 650; text-decoration: none; }
+.account-metrics { margin-block: 16px; }
+.account-toolbar > label { min-width: 160px; }
+.account-tools th, .account-tools td { min-width: 96px; overflow-wrap: anywhere; }
+.account-tools td:first-child { min-width: 160px; }
+.account-tools details > summary { white-space: normal; }
+.metric-order { margin-block: 8px; padding-inline-start: 32px; }
+.metric-order li + li { margin-top: 8px; }
+.metric-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-block: 8px; border-bottom: 1px solid var(--line); }
+.metric-order .toolbar { margin-top: 4px; }
+.transfer-counts { margin-block: 8px; }
+.transfer-counts ul { margin-block: 4px; }
+#tool > section { min-width: 0; }

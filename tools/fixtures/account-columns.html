@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Customize Columns fixture</title>
+<body>
+  <h1>Ads Manager fixture</h1>
+  <div role="toolbar">
+    <button id="columns">Columns: Performance</button>
+    <button id="customize" hidden>Customize columns</button>
+    <div id="nativePresets" aria-label="Column presets" hidden></div>
+  </div>
+  <section role="dialog" aria-label="Customize columns" id="dialog" hidden>
+    <h2>Customize columns</h2>
+    <fieldset><legend>Available metrics</legend><div id="catalog"></div></fieldset>
+    <h3>Selected columns</h3><ol data-selected-columns id="selected"></ol>
+    <label><input id="save" type="checkbox">Save as a column preset</label>
+    <label id="nativeNameRow" hidden>Preset name <input id="nativeName" type="text"></label>
+    <label><input id="defaultPreset" type="checkbox">Set as default preset</label>
+    <button id="apply">Apply</button>
+    <button id="cancel">Cancel</button>
+  </section>
+  <script>
+    const query = new URLSearchParams(location.search);
+    const metrics = [
+      ['campaign', 'Campaign'], ['reach', 'Reach'], ['clicks', 'Link clicks'], ['impressions', 'Impressions'],
+      ['spend', 'Amount spent'], ['custom', 'Blended rate', 'clicks / impressions'], ['custom2', 'Account event rate', 'conversion_123 / impressions'],
+    ];
+    const catalog = document.getElementById('catalog');
+    const root = document.getElementById('dialog');
+    const apply = document.getElementById('apply');
+    const nativePresets = document.getElementById('nativePresets');
+    const save = document.getElementById('save');
+    const nativeName = document.getElementById('nativeName');
+    const nativeNames = ['Performance'];
+    const selected = document.getElementById('selected');
+    const source = query.get('act') === '200';
+    const options = source ? metrics : metrics.filter(([id]) => id !== 'custom2' && id !== 'reach');
+    let saved = source ? ['campaign', 'impressions', 'clicks', 'custom', 'reach', 'custom2'] :
+      ['campaign', 'clicks', 'impressions', 'spend'];
+    let staged;
+    let applies = 0;
+    function identify(el, id, metric, formula) {
+      el.dataset.metricId = id;
+      el.dataset.metricName = metric;
+      if (formula) {
+        el.dataset.customMetric = 'true';
+        el.dataset.metricFormula = formula;
+        el.dataset.metricFormat = 'percentage';
+        el.dataset.metricDependencies = formula.includes('123') ? 'conversion_123,impressions' : 'clicks,impressions';
+      }
+    }
+    function render() {
+      catalog.replaceChildren();
+      selected.replaceChildren();
+      for (const [id, metric, formula] of options) {
+        const label = document.createElement('label');
+        identify(label, id, metric, formula);
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = staged.includes(id);
+        box.disabled = id === 'campaign';
+        box.onchange = () => {
+          if (box.checked) staged.push(id);
+          else staged = staged.filter((item) => item !== id);
+          render();
+        };
+        label.append(box, metric);
+        catalog.append(label, document.createElement('br'));
+      }
+      for (const [index, id] of staged.entries()) {
+        const [, metric, formula] = metrics.find((item) => item[0] === id);
+        const row = document.createElement('li');
+        identify(row, id, metric, formula);
+        row.dataset.mandatory = String(id === 'campaign');
+        row.append(metric);
+        if (index > 1 && !query.has('noMove')) {
+          const up = document.createElement('button');
+          up.textContent = 'Move ' + metric + ' up';
+          up.onclick = () => {
+            [staged[index], staged[index - 1]] = [staged[index - 1], staged[index]];
+            render();
+          };
+          row.append(up);
+        }
+        selected.append(row);
+      }
+    }
+    document.getElementById('columns').onclick = () => {
+      document.getElementById('customize').hidden = false;
+      nativePresets.replaceChildren(...nativeNames.map((name) => {
+        const entry = document.createElement('div');
+        entry.setAttribute('role', 'menuitemradio');
+        entry.textContent = name;
+        return entry;
+      }));
+      nativePresets.hidden = false;
+    };
+    document.getElementById('customize').onclick = () => {
+      document.getElementById('customize').hidden = true;
+      nativePresets.hidden = true;
+      save.checked = false;
+      document.getElementById('nativeNameRow').hidden = true;
+      staged = [...saved];
+      root.hidden = false;
+      render();
+    };
+    apply.onclick = () => {
+      applies += 1;
+      saved = query.has('failVerify') ? ['campaign', 'clicks', 'impressions'] : [...staged];
+      if (save.checked && nativeName.value) nativeNames.push(nativeName.value);
+      root.hidden = true;
+    };
+    save.onchange = () => { document.getElementById('nativeNameRow').hidden = !save.checked; };
+    document.getElementById('cancel').onclick = () => { root.hidden = true; };
+    window.fixtureColumns = () => ({ saved: [...saved], applies, nativeNames: [...nativeNames] });
+  </script>
+</body></html>

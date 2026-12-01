@@ -17,6 +17,16 @@ export function siteContext(value) {
   return 'other';
 }
 
+export function managerAccount(value) {
+  if (siteContext(value) !== 'manager') return null;
+  const url = new URL(value);
+  const ids = url.searchParams.getAll('act');
+  if (ids.length !== 1 || !/^\d{1,30}$/.test(ids[0])) return null;
+  const [accountId] = ids;
+  const level = url.pathname.match(/\/(campaigns|adsets|ads)(?:\/|$)/)?.[1] || null;
+  return { accountId, level };
+}
+
 export function libraryContext(value) {
   if (siteContext(value) !== 'library') return null;
   const url = new URL(value);

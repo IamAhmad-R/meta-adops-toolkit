@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Configured budgets and reporting columns for Meta Ads Manager.">
+  <title>Ads Manager Account Utilities</title>
+  <link rel="stylesheet" href="analytics.css">
+  <link rel="stylesheet" href="account-tools.css">
+</head>
+<body>
+  <main class="main">
+    <nav class="toolbar account-tools-nav" aria-label="Account utilities">
+      <a href="?view=budget" id="budgetLink">Active Budget Calculator</a>
+      <a href="?view=presets" id="presetsLink">Column Preset Manager</a>
+    </nav>
+    <header class="top">
+      <div>
+        <p class="context">Ads Manager account utilities</p>
+        <h1 id="title">Account utilities</h1>
+      </div>
+    </header>
+    <p id="notice" class="notice" role="status">Loading…</p>
+    <div id="tool" class="stack"></div>
+  </main>
+  <script type="module" src="account-tools.js"></script>
+</body>
+</html>
