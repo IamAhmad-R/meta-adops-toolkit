@@ -4,14 +4,16 @@ import { backupResearch, changeSession, clearResearch, deleteSession, listSessio
   researchUsage, restoreResearch } from '../src/analytics/database.js';
 import { collectFile } from '../src/analytics/collector.js';
 import { researchCsv, saveFile } from '../src/analytics/exports.js';
-import { LIMITS, MAX_FILE_BYTES, MEDIA, parseAdFile, validLimit } from '../src/analytics/normalize.js';
+import { DAY, LIMITS, MAX_FILE_BYTES, MEDIA, parseAdFile, validLimit } from '../src/analytics/normalize.js';
 import { parsePastedAds } from '../src/analytics/pasted-ads.js';
-import { AGE_THRESHOLDS, advertisers, compareObservations, filterRows } from '../src/analytics/reports.js';
+import { AGE_THRESHOLDS, AGE_WINDOWS, QUICK_MINIMUM_AGES, adAge, advertisers, ageWindowCounts, compareObservations,
+  filterBaseRows, filterRows, matchesAge, minimumAgeCounts, readAgeRange } from '../src/analytics/reports.js';
 import { element as el } from './research-panel.js';
-import { button, options, reportView, section } from './analytics-views.js';
+import { button, options, showCreativePreview, reportView, section } from './analytics-views.js';
 
 const $ = (id) => document.getElementById(id);
 const filters = $('filters');
+const control = (name) => filters.elements.namedItem(name);
 const report = $('report');
 const params = new URLSearchParams(location.search);
 const nav = [...$('navigation').querySelectorAll('a')];
@@ -21,15 +23,84 @@ titles.manager = 'Ads Manager tools'; // Preserve existing dashboard bookmarks.
 const nonReport = new Set(['saved', 'settings', 'manager', 'import']);
 const state = { view: Object.hasOwn(titles, params.get('view')) ? params.get('view') : 'overview',
   saved: [], data: null, filter: {}, page: 1, gallery: 'grid', sort: 'source', groupSort: 'ads',
-  minimum: 7, drill: null, preparing: false, importing: false, enabled: false };
+  rankSort: 'longest', rankSize: 25, ageDraft: null, drill: null, preparing: false, importing: false, enabled: false };
 const requests = new BroadcastChannel('research-change');
 const date = (value) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(value);
 const number = (value) => Number(value).toLocaleString();
 const empty = (text) => el('p', text, { class: 'empty' });
 const muted = (text) => el('p', text, { class: 'muted' });
-const sessionStatus = { collecting: 'Collecting', completed: 'Collected to limit', exhausted: 'Source exhausted',
-  stopped: 'Stopped', interrupted: 'Interrupted', failed: 'Failed' };
+const sessionStatus = { collecting: 'Collecting', waiting: 'Waiting for more ads', completed: 'Collected to limit', exhausted: 'Source exhausted',
+  stopped: 'Stopped', interrupted: 'Interrupted', failed: 'Failed', error: 'Collection error', 'access limited': 'Access limited' };
 let selection = 0;
+let baseCache;
+let lastWindowCounts;
+
+const topAds = () => state.view === 'top-ads';
+const displayedStatus = () => state.filter.active || (topAds() ? 'true' : 'any');
+const rangeFields = () => ({ minAge: control('minAge').value, maxAge: control('maxAge').value });
+const ageButtons = QUICK_MINIMUM_AGES.map((minimum) => button('', () => applyAge(minimum, null), { 'aria-pressed': 'false' }));
+$('quickAges').append(...ageButtons);
+options($('minimumAgeChoices'), AGE_THRESHOLDS.map((age) => [String(age), `${age}+ days`]));
+function populateAgeWindows(counts) {
+  options($('ageWindow'), [['all', 'All ages'], ...AGE_WINDOWS.map(([key, label, minimum, maximum], index) => {
+    const count = counts?.[index];
+    return [key, `${label} (${minimum}${maximum === null ? '+' : '–' + maximum} days)` +
+      (count === undefined ? '' : ` · ${number(count)} ${count === 1 ? 'ad' : 'ads'}`)];
+  }), ['custom', 'Custom range']]);
+}
+populateAgeWindows();
+
+function paintAge(range, counts) {
+  const { minimum, maximum } = range;
+  $('ageWindow').value = minimum === null && maximum === null ? 'all' :
+    AGE_WINDOWS.find(([, , min, max]) => min === minimum && max === maximum)?.[0] || 'custom';
+  ageButtons.forEach((button, index) => {
+    const value = QUICK_MINIMUM_AGES[index];
+    if (counts) button.textContent = `${value === null ? 'All ages' : value + '+ days'} (${number(counts[index])})`;
+    button.setAttribute('aria-pressed', String(maximum === null && (minimum === value || (value === null && minimum === 0))));
+  });
+}
+
+function validateAgeEditor() {
+  const values = rangeFields();
+  const error = $('ageError');
+  let range;
+  try {
+    range = readAgeRange(values);
+    error.textContent = '';
+  } catch (problem) {
+    error.textContent = problem.message + ' Showing the last applied range.';
+  }
+  error.hidden = Boolean(range);
+  for (const name of ['minAge', 'maxAge']) control(name).setAttribute('aria-invalid', String(!range));
+  if (range) paintAge(range);
+  else {
+    $('ageWindow').value = 'custom';
+    for (const button of ageButtons) button.setAttribute('aria-pressed', 'false');
+  }
+  return range;
+}
+
+function applyAge(minimum, maximum) {
+  control('minAge').value = minimum ?? '';
+  control('maxAge').value = maximum ?? '';
+  changeFilters();
+}
+
+for (const name of ['minAge', 'maxAge']) control(name).oninput = () => {
+  state.ageDraft = rangeFields();
+  validateAgeEditor();
+};
+$('ageWindow').onchange = () => {
+  const key = $('ageWindow').value;
+  if (key === 'custom') control('minAge').focus();
+  else if (key === 'all') applyAge(null, null);
+  else {
+    const [, , minimum, maximum] = AGE_WINDOWS.find(([value]) => value === key);
+    applyAge(minimum, maximum);
+  }
+};
+$('resetAge').onclick = () => applyAge(null, null);
 
 function notice(text, tone = '') {
   const feedback = $('notice');
@@ -102,7 +173,6 @@ $('newResearch').onclick = (event) => { event.preventDefault(); changeView('impo
 globalThis.AdOpsAppearance.bind($('theme'), errorNotice);
 
 function renderFilterChoices() {
-  const control = (name) => filters.elements.namedItem(name);
   const rows = state.data?.rows || [];
   const list = (field) => [...new Set(rows.flatMap(({ ad }) => ad[field] || []))]
     .sort((a, b) => a.localeCompare(b)).map((item) => [item, item]);
@@ -110,14 +180,19 @@ function renderFilterChoices() {
   control('session').value = state.data?.session.id || '';
   options(control('advertiser'), [['', 'All advertisers'], ...advertisers(rows).map((group) => [group.id, group.label])]);
   options(control('media'), [['', 'All media'], ...MEDIA.map((kind) => [kind, kind])]);
-  options(control('minAge'), [['', 'Any age'], ...AGE_THRESHOLDS.map((age) => [String(age), `${age}+ days`])]);
   options(control('platform'), [['', 'All platforms'], ...list('platforms')]);
   options(control('cta'), [['', 'All calls to action'], ...list('cta')]);
   for (const field of filters.querySelectorAll('[name]')) {
-    if (field.name === 'session') continue;
+    if (['session', 'active'].includes(field.name)) continue;
+    if (state.ageDraft && Object.hasOwn(state.ageDraft, field.name)) {
+      field.value = state.ageDraft[field.name];
+      continue;
+    }
     field.value = state.filter[field.name] ?? (field.name === 'dateBasis' ? 'launched' : '');
     if (!field.value && state.filter[field.name]) delete state.filter[field.name];
   }
+  control('active').value = displayedStatus();
+  validateAgeEditor();
   for (const label of filters.querySelectorAll('[data-custom]')) label.hidden = state.filter.preset !== 'custom';
 }
 
@@ -126,7 +201,7 @@ async function selectSession(id, reset = false) {
   const data = id ? await readSession(id) : null;
   if (request !== selection || !state.enabled || state.importing) return;
   state.data = data;
-  if (reset) state.filter = {};
+  if (reset) { state.filter = {}; state.ageDraft = null; }
   state.drill = null;
   state.page = 1;
   renderFilterChoices();
@@ -142,8 +217,23 @@ async function refreshSaved(id = state.data?.session.id) {
   await selectSession(next);
 }
 
-function changeFilters() {
-  state.filter = Object.fromEntries([...new FormData(filters)].filter(([key, value]) => key !== 'session' && value));
+function changeFilters(event) {
+  const range = validateAgeEditor();
+  if (event?.target.name === 'active') state.filter.active = control('active').value;
+  const status = state.filter.active;
+  const previous = { minAge: state.filter.minAge, maxAge: state.filter.maxAge };
+  state.ageDraft = range ? null : rangeFields();
+  const next = Object.fromEntries([...new FormData(filters)].filter(([key, value]) =>
+    !['session', 'active', 'minAge', 'maxAge'].includes(key) && value));
+  if (status) next.active = status;
+  if (range) {
+    if (range.minimum !== null) next.minAge = String(range.minimum);
+    if (range.maximum !== null) next.maxAge = String(range.maximum);
+  } else {
+    for (const [key, value] of Object.entries(previous)) if (value !== undefined) next[key] = value;
+  }
+  state.filter = next;
+  notice('');
   state.page = 1;
   for (const label of filters.querySelectorAll('[data-custom]')) label.hidden = state.filter.preset !== 'custom';
   setUrl();
@@ -152,9 +242,10 @@ function changeFilters() {
 let debounce;
 filters.onsubmit = (event) => { event.preventDefault(); changeFilters(); };
 filters.onchange = (event) => {
+  if (event.target.id === 'ageWindow') return;
   clearTimeout(debounce);
   if (event.target.name === 'session') selectSession(event.target.value, true).catch(errorNotice);
-  else changeFilters();
+  else changeFilters(event);
 };
 filters.elements.namedItem('text').oninput = () => {
   clearTimeout(debounce);
@@ -162,6 +253,7 @@ filters.elements.namedItem('text').oninput = () => {
 };
 $('resetFilters').onclick = () => {
   state.filter = {};
+  state.ageDraft = null;
   state.drill = null;
   state.page = 1;
   renderFilterChoices();
@@ -180,24 +272,30 @@ function setFilter(key, value, view) {
   changeView(view);
 }
 
-function sampleContent(session, count) {
-  const match = !Number.isSafeInteger(session.reportedCount) ? 'Meta-reported count unavailable' :
-    `${session.reportedCountApproximate ? 'About ' : ''}${number(session.reportedCount)} Meta-reported matches`;
+function sampleContent(session, count, active) {
+  const match = !Number.isSafeInteger(session.reportedCount) ? 'Unavailable' :
+    `${session.reportedCountApproximate ? 'About ' : ''}${number(session.reportedCount)}`;
   const type = session.context.type === 'advertiser' ? 'Advertiser research' :
     session.context.type === 'keyword' ? 'Keyword research' : 'Browse research';
   const source = el('a', 'Open source search', { href: session.context.url, target: '_blank', rel: 'noopener noreferrer' });
   const context = el('div', null, { class: 'sample-head' });
   const tone = ['completed', 'exhausted'].includes(session.status) ? 'success' :
-    ['stopped', 'interrupted', 'failed'].includes(session.status) ? 'warning' : '';
-  context.append(el('strong', type), muted(session.context.country || 'Country unknown'),
+    ['stopped', 'interrupted', 'failed', 'error', 'access limited'].includes(session.status) ? 'warning' : '';
+  context.append(el('strong', type), el('time', date(session.createdAt), { datetime: new Date(session.createdAt).toISOString() }),
     el('span', sessionStatus[session.status] || session.status, { class: 'badge', 'data-tone': tone }), source);
-  const coverage = `${number(count)} shown from ${number(session.count)} collected ads / limit ${number(session.limit)} / ${match}`;
+  const coverage = el('dl', null, { class: 'sample-counts' });
+  for (const [label, value] of [['Collected ads', number(session.count)], ['Matching ads', number(count)],
+    ['Meta-reported matches', match], ['Reported active in sample', number(active)]]) {
+    const item = el('div');
+    item.append(el('dt', label), el('dd', value));
+    coverage.append(item);
+  }
   const details = el('details', null, { class: 'sample-details' });
   const metadata = Object.entries(session.context.filters).map(([key, value]) => `${key.replaceAll('_', ' ')}: ${value}`).join(' / ');
-  details.append(el('summary', 'Sample details'), el('p', `Saved ${date(session.createdAt)}`));
+  details.append(el('summary', 'Research Details'), el('p', `Collection limit ${number(session.limit)} ads · Country ${session.context.country || 'Unknown'}`));
   if (metadata) details.append(el('p', metadata));
   if (session.reason) details.append(el('p', session.reason));
-  return [context, el('p', coverage), details];
+  return [context, coverage, details];
 }
 
 function comparePanel() {
@@ -504,7 +602,7 @@ function importView() {
           showStatus(`${session.status} / ${number(session.count)} of ${number(count)} ads / ${number(session.advertiserIds.length)} verified advertisers`,
             { busy: !final, error: session.status === 'failed' });
           if (final) {
-            preview.replaceChildren(...sampleContent(session, rows.length));
+            preview.replaceChildren(...sampleContent(session, rows.length, rows.filter(({ ad }) => ad.active === true).length));
             if (rows.length) preview.append(reportView('overview', rows, session, state,
               { drill: () => notice('Open the saved report to explore associated ads.'), setFilter: () => notice('Open the saved report to filter creatives.') }));
           }
@@ -523,6 +621,7 @@ function importView() {
             state.saved = await listSessions();
             state.data = { session: result, rows };
             state.filter = {};
+            state.ageDraft = null;
             renderFilterChoices();
             setUrl();
             openOverview = live && rows.length > 0 && ['completed', 'exhausted'].includes(result.status);
@@ -556,6 +655,24 @@ function importView() {
   return intake;
 }
 
+function reportRows(data, now = Date.now()) {
+  const { minAge, maxAge, ...filters } = state.filter;
+  filters.active = displayedStatus();
+  const key = JSON.stringify([Math.floor(now / DAY), filters]);
+  if (!baseCache || baseCache.rows !== data.rows || baseCache.key !== key || baseCache.drill !== state.drill) {
+    const local = filterBaseRows(data.rows, filters, now)
+      .filter(({ ad }) => !state.drill || state.drill.ids.has(ad.id));
+    baseCache = { rows: data.rows, key, drill: state.drill, candidates: local.map((row) => ({ row, age: adAge(row.ad.start, now) })),
+      active: data.rows.reduce((count, { ad }) => count + Number(ad.active === true), 0) };
+  }
+  const range = readAgeRange({ minAge, maxAge });
+  const entries = baseCache.candidates.filter(({ age }) => matchesAge(age, range, topAds()));
+  const counts = topAds() ? (baseCache.counts ??= minimumAgeCounts(baseCache.candidates)) : null;
+  const windows = baseCache.windows ??= ageWindowCounts(baseCache.candidates);
+  const undated = topAds() ? (baseCache.undated ??= baseCache.candidates.reduce((sum, { age }) => sum + Number(age === null), 0)) : 0;
+  return { entries, range, counts, windows, undated, active: baseCache.active };
+}
+
 function render() {
   const isReport = !nonReport.has(state.view);
   const hasSample = state.enabled && isReport && Boolean(state.data);
@@ -565,6 +682,13 @@ function render() {
   $('reportContext').hidden = !hasSample;
   $('sample').hidden = !hasSample;
   filters.hidden = !hasSample;
+  const ageSlot = $(topAds() ? 'topAgeFilters' : 'advancedAgeFilters');
+  if ($('ageFilters').parentElement !== ageSlot) ageSlot.append($('ageFilters'));
+  $('topAgeFilters').hidden = !topAds();
+  $('advancedAgeFilters').hidden = topAds();
+  $('quickAges').hidden = !topAds();
+  control('active').value = displayedStatus();
+  control('minAge').placeholder = topAds() ? '0 days' : 'Any age';
   $('newResearch').hidden = !state.enabled;
   report.setAttribute('aria-busy', 'false');
   if (!state.enabled) {
@@ -585,14 +709,24 @@ function render() {
     return;
   }
   const data = state.data;
-  const filtered = filterRows(data.rows, state.filter).filter(({ ad }) => !state.drill || state.drill.ids.has(ad.id));
+  const { entries, range, counts, windows, undated, active } = reportRows(data);
+  const filtered = entries.map(({ row }) => row);
+  if (windows !== lastWindowCounts) {
+    populateAgeWindows(windows);
+    lastWindowCounts = windows;
+  }
+  paintAge(range, counts);
+  if (state.ageDraft) validateAgeEditor();
   const sample = $('sample');
   const detailsOpen = Boolean(sample.querySelector('details[open]'));
-  sample.replaceChildren(...sampleContent(data.session, filtered.length));
+  sample.replaceChildren(...sampleContent(data.session, filtered.length, active));
   sample.querySelector('details').open = detailsOpen;
   if (state.drill) $('sample').append(el('p', `Associated ads: ${state.drill.label}`));
   report.replaceChildren(reportView(state.view, filtered, data.session, state, {
-    render, notice, drill, setFilter, comparison: comparePanel,
+    render, notice, drill, setFilter, comparison: comparePanel, entries, undated,
+    preview: (ad) => showCreativePreview($('creativePreview'), ad),
+    exportRanking: (rows) => saveFile(`meta-adops-top-ads-${data.session.id}.csv`, researchCsv({ session: data.session, rows }),
+      'text/csv;charset=utf-8'),
     clearDrill: () => { state.drill = null; state.page = 1; render(); },
   }));
 }
@@ -612,6 +746,11 @@ try {
     const value = params.get(field.name);
     return field.name !== 'session' && value ? [[field.name, value.slice(0, 300)]] : [];
   }));
+  try { readAgeRange(state.filter); } catch {
+    state.ageDraft = { minAge: state.filter.minAge || '', maxAge: state.filter.maxAge || '' };
+    delete state.filter.minAge;
+    delete state.filter.maxAge;
+  }
   if (state.enabled) await refreshSaved(params.get('session'));
   else { setUrl(); render(); }
 } catch (error) {

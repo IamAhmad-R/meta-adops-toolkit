@@ -65,6 +65,10 @@ Graph requests — there is no login.
 3. Keep the source search open. The extension scrolls the results to let Meta load more cards until it reaches your limit or the page stops returning new ads. The overview shows the collected sample separately from Meta's reported total.
 4. Use **Saved Research** to revisit, rename, export, or delete a session.
 
+Open **Top Ads** to rank reported-active creatives by elapsed days since their Meta-reported launch. Use the quick minimums for evergreen research or an inclusive age window for recent launches. The table shows full available destination URLs, preview and copy actions, and 25, 50, or 100 ads per page. **Export matching CSV** includes the full filtered ranking.
+
+[Top Ads screenshot](docs/screenshots/top-ads-light.png) · [Research filters and exports](docs/analytics.md) · [Changelog](CHANGELOG.md)
+
 ## Ads Manager account utilities
 
 - **Calculate Active Budgets** reads the current account's configured budgets without an ad selection. Compare ABO and CBO daily budgets, review lifetime budgets and exclusions, and export the campaign breakdown.

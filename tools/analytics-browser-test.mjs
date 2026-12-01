@@ -10,6 +10,7 @@ const SOURCE = 'https://www.facebook.com/ads/library/?q=outdoor+lighting&country
 const FIXTURE = '<!doctype html><html lang="en"><title>Mock Ad Library</title><body><h1>Ad Library</h1></body></html>';
 const FIRST_PREVIEW = 'https://scontent.fbcdn.net/fixture-creative.svg';
 const SECOND_PREVIEW = 'https://scontent.fbcdn.net/fixture-creative-2.svg';
+const VIDEO_PREVIEW = 'https://scontent.fbcdn.net/fixture-video.mp4';
 const image = { contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"><rect width="240" height="160" fill="#a3d6bb"/></svg>' };
 const RENDERED_ADS = `<!doctype html><html lang="en"><title>Mock Ad Library</title><body><main>
   <h1>~290 results</h1>
@@ -90,10 +91,12 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
         Boolean(document.querySelector('.metrics')), { timeout: 60000 });
       assert.match(await dashboard.title(), /Meta AdOps Toolkit/);
       assert.equal(await dashboard.$eval('#navigation [aria-current=page]', (node) => node.textContent), 'Overview');
-      const sample = await dashboard.$eval('#sample', (node) => node.textContent);
+      const sample = await sampleCounts(dashboard);
       const rendered = await tab.evaluate(() => ({ y: scrollY, height: document.documentElement.scrollHeight,
         viewport: innerHeight, cards: document.querySelectorAll('article').length }));
-      assert.match(sample, /290 shown from 290 collected ads.*About 290 Meta-reported matches/, JSON.stringify(rendered));
+      assert.equal(sample['Collected ads'], '290', JSON.stringify(rendered));
+      assert.equal(sample['Matching ads'], '290');
+      assert.equal(sample['Meta-reported matches'], 'About 290');
       assert.match(await dashboard.$eval('#report', (node) => node.textContent), /Carousel1 \(/);
       await dashboard.click('a[href*="view=advertisers"]');
       assert.match(await dashboard.$eval('#report', (node) => node.textContent), /Fixture Wellness/);
@@ -103,7 +106,7 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       assert.match(await dashboard.$eval('#report', (node) => node.textContent), /Magnesium Drink Mix/);
       await dashboard.click('a[href*="view=landing"]');
       await dashboard.waitForFunction(() => [...document.querySelectorAll('#report a')].some((link) =>
-        link.href === 'https://example.com/magnesium?size=60'));
+        link.href === 'https://example.com/magnesium?size=60' && link.textContent === link.href));
       await dashboard.waitForSelector('.ad-thumbnail img');
       await dashboard.click('a[href*="view=gallery"]');
       assert.equal((await dashboard.$$('.preview-carousel img')).length, 2);
@@ -148,7 +151,7 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       await dashboard.waitForFunction(() => [...document.querySelectorAll('button')].some((node) => node.textContent === 'Open saved report'));
       await dashboard.evaluate(() => [...document.querySelectorAll('button')].find((node) => node.textContent === 'Open saved report').click());
       await dashboard.waitForSelector('.metrics');
-      assert.match(await dashboard.$eval('#sample', (node) => node.textContent), /54,282 Meta-reported matches/);
+      assert.equal((await sampleCounts(dashboard))['Meta-reported matches'], '54,282');
       await dashboard.click('a[href*="view=gallery"]');
       await dashboard.waitForSelector('.creative');
       assert.equal(await dashboard.$('.creative img'), null);
@@ -240,6 +243,227 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       });
     });
   });
+  await run('Top Ads filters, previews, paging, and shared age state', async () => {
+    await withBrowser(async (browser) => {
+      const { id } = await startExtension(browser);
+      const page = await browser.newPage();
+      const requestedVideos = [];
+      const originals = [
+        { bg: '#212a29', ink: '#f2e3be', label: 'Light the garden', shape: 'M110 116h28m-14 0V60m-19 0h38l-8-22h-22z' },
+        { bg: '#d6e8dc', ink: '#124f48', label: 'Evenings outside', shape: 'M72 94h96m-76 0V45m56 49V45m-56 14h56m-45 0v16m34-16v16' },
+      ];
+      const artwork = ({ bg, ink, label, shape }) => ({
+        contentType: 'image/svg+xml',
+        body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160"><rect width="240" height="160" fill="${bg}"/><path d="${shape}" stroke="${ink}" stroke-width="4" fill="none"/><text x="120" y="138" text-anchor="middle" font-family="sans-serif" font-size="14" fill="${ink}">${label}</text></svg>`,
+      });
+      await page.setRequestInterception(true);
+      page.on('request', (request) => {
+        const index = [FIRST_PREVIEW, SECOND_PREVIEW].indexOf(request.url());
+        if (index >= 0) request.respond({ status: 200, ...artwork(originals[index]) }).catch(() => {});
+        else if (request.url().startsWith('chrome-extension://')) request.continue().catch(() => {});
+        else {
+          if (request.url() === VIDEO_PREVIEW) requestedVideos.push(request.url());
+          request.abort().catch(() => {});
+        }
+      });
+      await page.goto(`chrome-extension://${id}/ui/options.html`);
+      const leadUrl = 'https://example.org/products/weatherproof-lanterns/solar-pathway-and-garden-lights?finish=antique-brass&size=medium';
+      const sample = await page.evaluate(async ({ source, leadUrl, first, second, video }) => {
+        const { libraryContext } = await import('../src/core/context.js');
+        const { collectFile } = await import('../src/analytics/collector.js');
+        const stamp = Math.floor(Date.now() / 86400000);
+        const ages = [0, 6, 7, 13, 14, 20, 21, 29, 30, 59, 60, 89, 90, 180];
+        const records = Array.from({ length: 100 }, (_, i) => {
+          const type = i === 96 ? 'Video' : i === 97 ? 'Carousel' : 'Image';
+          return {
+            id: `11223344556677${String(i).padStart(2, '0')}`,
+            pageId: String(90001 + i % 3), advertiser: ['Northline Home', 'Ember & Field', 'Studio Sol'][i % 3],
+            mediaType: type, active: i === 1 ? false : i === 2 ? null : true,
+            start: i === 98 ? '2026-02-30' : new Date((stamp - (i === 99 ? -1 : ages[i] ?? i + 200)) * 86400000).toISOString().slice(0, 10),
+            headline: i === 97 ? 'Warm up the garden with weatherproof lanterns for patios and pathways' : 'Outdoor lighting, made simple',
+            primaryText: i === 97 ? 'Make the patio part of the evening. '.repeat(7).trim() : 'Light for the hours you spend outside.',
+            destination: i === 97 ? leadUrl + '&utm_source=removed' : 'https://example.org/lighting?collection=outdoor',
+            assets: type === 'Video' ? [{ type, url: video }] : [
+              { type: 'Image', url: i % 2 === 0 ? first : second },
+              ...(type === 'Carousel' ? [{ type: 'Image', url: first }] : []),
+            ],
+          };
+        });
+        const result = await collectFile({ input: { records, reportedCount: 54282 }, limit: 100,
+          context: libraryContext(source), getStatus: async () => null, onProgress() {} });
+        return result.id;
+      }, { source: SOURCE, leadUrl, first: FIRST_PREVIEW, second: SECOND_PREVIEW, video: VIDEO_PREVIEW });
+
+      const url = `chrome-extension://${id}/ui/analytics.html?view=top-ads&session=${sample}`;
+      const screenshot = async (name) => {
+        if (process.argv.includes('--top-ads-screenshots')) {
+          await page.evaluate(() => scrollTo(0, 0));
+          await page.screenshot({ path: join(root, 'docs/screenshots', `top-ads-${name}.png`), fullPage: name !== 'preview' });
+        }
+      };
+      const rank = '.longevity-table tbody tr';
+      const ages = () => page.$$eval(`${rank} .longevity-launch strong`, (cells) => cells.map((cell) => parseInt(cell.textContent)));
+      const setAge = (name, value) => page.$eval(`[name=${name}]`, (node, value) => {
+        node.value = value;
+        node.dispatchEvent(new Event('input', { bubbles: true }));
+        node.dispatchEvent(new Event('change', { bubbles: true }));
+      }, value);
+      const agesUI = () => page.evaluate(() => [document.querySelector('[name=minAge]').value,
+        document.querySelector('[name=maxAge]').value, document.querySelector('#ageWindow').value]);
+      await page.goto(url);
+      await page.waitForSelector(rank);
+      assert.equal(await page.$eval('#title', (node) => node.textContent), 'Top Ads');
+      assert.match(await page.$eval('#report h2', (node) => node.textContent), /Ad Longevity Ranking/);
+      assert.doesNotMatch(await page.$eval('#report', (node) => node.textContent), /Exact supplied creative matches|Emerging candidates|Reported repetition/);
+      assert.deepEqual(await agesUI(), ['', '', 'all']);
+      assert.equal(await page.$eval('[name=active]', (node) => node.value), 'true');
+      assert.equal(await page.$eval('[aria-label="Sort ads"]', (node) => node.value), 'longest');
+      assert.equal((await sampleCounts(page))['Matching ads'], '96');
+      assert.equal((await sampleCounts(page))['Collected ads'], '100');
+      assert.equal((await ages()).length, 25);
+      assert.equal((await ages())[0], 297);
+      assert.equal(await page.$eval(`${rank} .destination a`, (node) => node.textContent), leadUrl);
+      assert.equal(await page.$eval(`${rank} .destination a`, (node) => node.href), leadUrl);
+      assert.equal(await page.$('video'), null);
+      const dimensions = await page.$eval('.longevity', (node) => [node.offsetWidth, node.parentElement.offsetWidth]);
+      assert.equal(dimensions[0], dimensions[1]);
+      await page.waitForFunction(() => document.querySelector('.longevity-preview img')?.complete);
+      await screenshot('light');
+      await page.click(`${rank} .longevity-preview`);
+      await page.waitForSelector('#creativePreview[open] img');
+      assert.equal((await page.$$('#creativePreview img')).length, 1);
+      assert.equal(await page.$eval('#creativePreview img', (node) => node.src), SECOND_PREVIEW);
+      await screenshot('preview');
+      await page.click('#creativePreview .preview-navigation button:last-child');
+      assert.equal(await page.$eval('#creativePreview img', (node) => node.src), FIRST_PREVIEW);
+      assert.match(await page.$eval('#creativePreview .preview-navigation', (node) => node.textContent), /Creative 2 of 2/);
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('#creativePreview').open && !document.querySelector('#creativePreview img'));
+      assert.equal(requestedVideos.length, 0);
+      await page.click(`${rank}:nth-child(2) .longevity-preview`);
+      assert.equal(await page.$eval('#creativePreview video', (element) => element.preload), 'none');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('#creativePreview video'));
+
+      await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', {
+        configurable: true, value: async (text) => { window.copied = text; },
+      }));
+      await page.click(`${rank} .longevity-actions summary`);
+      const values = await page.evaluate(async () => {
+        const copied = [];
+        for (const node of document.querySelectorAll('.longevity-table tbody tr:first-child .copy-fields button')) {
+          node.click();
+          await Promise.resolve();
+          copied.push(window.copied);
+        }
+        return copied;
+      });
+      assert.equal(values[0], 'Warm up the garden with weatherproof lanterns for patios and pathways');
+      assert.match(values[1], /Make the patio part/);
+      assert.equal(values[2], leadUrl);
+      assert.equal(values[3], '1122334455667797');
+      const download = await page.evaluate(async () => {
+        const createUrl = URL.createObjectURL;
+        const click = HTMLAnchorElement.prototype.click;
+        let data;
+        let name;
+        try {
+          URL.createObjectURL = (blob) => { data = blob; return createUrl(blob); };
+          HTMLAnchorElement.prototype.click = function () {
+            if (this.download) name = this.download;
+            else click.call(this);
+          };
+          [...document.querySelectorAll('#report button')].find((node) => node.textContent === 'Export matching CSV').click();
+          const csv = await data.text();
+          return { name, lines: csv.split('\r\n').length, first: csv.split('\r\n')[1] };
+        } finally {
+          URL.createObjectURL = createUrl;
+          HTMLAnchorElement.prototype.click = click;
+        }
+      });
+      assert.match(download.name, /meta-adops-top-ads-.+\.csv/);
+      assert.equal(download.lines, 97);
+      assert.match(download.first, /^"1122334455667797"/);
+
+      await page.click('.longevity-pager button:last-child');
+      assert.equal(await page.$eval(`${rank} td`, (node) => node.textContent), '26');
+      assert.match(await page.$eval('.longevity-pager', (node) => node.textContent), /26–50 of 96.*Page 2 of 4/);
+      await page.select('[aria-label="Ads per page"]', '50');
+      assert.equal((await ages()).length, 50);
+      await page.select('[aria-label="Ads per page"]', '100');
+      assert.equal((await ages()).length, 96);
+      await page.select('[aria-label="Ads per page"]', '25');
+      await page.select('[aria-label="Sort ads"]', 'recent');
+      assert.equal((await ages())[0], 0);
+      await page.select('[aria-label="Sort ads"]', 'advertiser');
+      assert.equal(await page.$eval(`${rank} td:nth-child(3)`, (node) => node.textContent), 'Ember & Field');
+      await page.select('[aria-label="Sort ads"]', 'media');
+      assert.equal(await page.$eval(`${rank} .longevity-creative .muted`, (node) => node.textContent), 'Carousel');
+      await page.select('[aria-label="Sort ads"]', 'longest');
+
+      const before = await page.$$eval('#quickAges button', (buttons) => buttons.map((node) => node.textContent));
+      assert.equal(before[0], 'All ages (96)');
+      assert.equal(before[1], '7+ days (95)');
+      await page.select('#ageWindow', 'emerging');
+      assert.deepEqual(await agesUI(), ['7', '13', 'emerging']);
+      assert.deepEqual(await ages(), [13]);
+      assert.deepEqual(await page.$$eval('#quickAges button', (buttons) => buttons.map((node) => node.textContent)), before);
+      assert.match(await page.$eval('#ageWindow option:checked', (option) => option.textContent), /7–13 days\).*1 ad$/);
+      await page.select('#theme', 'dark');
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+      await screenshot('dark-filtered');
+      await page.setViewport({ width: 430, height: 850 });
+      await assertFitsViewport(page);
+      const mobile = await page.$eval(rank, (row) => {
+        const [, preview, brand, , , destination] = [...row.cells].map((cell) => cell.getBoundingClientRect());
+        return { preview: preview.right, brandLeft: brand.left, brandWidth: brand.width, destination: destination.width, total: row.clientWidth };
+      });
+      assert.ok(mobile.brandLeft >= mobile.preview && mobile.brandWidth > 120, JSON.stringify(mobile));
+      assert.ok(mobile.destination >= mobile.total - 2, JSON.stringify(mobile));
+      await screenshot('narrow');
+      await page.setViewport({ width: 1280, height: 900 });
+      await page.select('#ageWindow', 'early');
+      assert.deepEqual(await ages(), [20, 14]);
+      await page.select('#ageWindow', 'sustained');
+      assert.deepEqual(await ages(), [29, 21]);
+      await setAge('maxAge', '21');
+      assert.deepEqual(await ages(), [21]);
+      assert.deepEqual(await agesUI(), ['21', '21', 'custom']);
+      await setAge('maxAge', '20');
+      assert.match(await page.$eval('#ageError', (node) => node.textContent), /at least the minimum/);
+      assert.deepEqual(await ages(), [21]);
+      await setAge('maxAge', '');
+      assert.equal((await ages()).at(-1) >= 21, true);
+      await page.click('#quickAges button:last-child');
+      assert.deepEqual(await agesUI(), ['180', '', 'custom']);
+      await page.select('#ageWindow', 'fresh');
+      assert.deepEqual(await ages(), [0]);
+      await page.select('[name=active]', 'any');
+      assert.deepEqual(await ages(), [6, 0]);
+      await page.select('#ageWindow', 'evergreen');
+      assert.deepEqual(await agesUI(), ['90', '', 'evergreen']);
+      await page.click('#quickAges button:first-child');
+      assert.deepEqual(await agesUI(), ['', '', 'all']);
+      assert.equal((await sampleCounts(page))['Matching ads'], '98');
+
+      await page.select('#ageWindow', 'sustained');
+      for (const view of ['overview', 'gallery', 'advertisers', 'copies', 'headlines', 'landing', 'trends', 'top-ads']) {
+        await page.click(`#navigation a[href*="view=${view}"]`);
+        assert.deepEqual(await agesUI(), ['21', '29', 'sustained']);
+        assert.equal((await sampleCounts(page))['Matching ads'], '2', view);
+      }
+      await page.reload();
+      await page.waitForSelector(rank);
+      assert.deepEqual(await agesUI(), ['21', '29', 'sustained']);
+      await page.goto(url + '&minAge=90');
+      await page.waitForSelector(rank);
+      assert.deepEqual(await agesUI(), ['90', '', 'evergreen']);
+      await setAge('minAge', '999');
+      assert.match(await page.$eval('#report .empty', (node) => node.textContent), /No ads with a valid reported launch date/);
+      await screenshot('empty');
+    });
+  });
+
   await run('research database migration, persistence, cancellation and large-sample profiling', async () => {
     await withBrowser(async (browser) => {
       const { id } = await startExtension(browser);
@@ -355,6 +579,23 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
         await page.evaluate(() => new Promise(requestAnimationFrame));
         measurements.measurements[index].dashboardReadyMs = Date.now() - t;
       }
+      const topAdsMeasurements = [];
+      for (const [index, sessionId] of measurements.samples.entries()) {
+        const t = Date.now();
+        await page.goto(`chrome-extension://${id}/ui/analytics.html?view=top-ads&session=${sessionId}`);
+        await page.waitForSelector('#report table');
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+        const readyMs = Date.now() - t;
+        const renderedRows = (await page.$$('#report tbody tr')).length;
+        assert.equal(renderedRows, 25);
+        const heapBytes = (await snapshot()).JSHeapUsedSize;
+        await page.select('#ageWindow', 'fresh');
+        assert.match(await page.$eval('.longevity-pager', (node) => node.textContent), /Page 1/);
+        topAdsMeasurements.push({ limit: measurements.measurements[index].limit, readyMs, renderedRows, heapBytes });
+      }
+      console.log('     synthetic Top Ads benchmark ' + JSON.stringify(topAdsMeasurements));
+      await page.goto(`chrome-extension://${id}/ui/analytics.html?session=${measurements.samples.at(-1)}`);
+      await page.waitForSelector('.metrics');
       const active = await snapshot();
       await delay(1000);
       const idle = await snapshot();
@@ -370,7 +611,7 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       assert.equal(await page.$eval('html', (node) => getComputedStyle(node).colorScheme), 'dark');
       await page.select('#theme', 'light');
       await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
-      if (process.argv.includes('--screenshots')) {
+      if (process.argv.includes('--screenshots') || process.argv.includes('--top-ads-screenshots')) {
         await page.evaluate(async () => {
           const theme = document.querySelector('#theme');
           theme.value = 'light';
@@ -403,6 +644,11 @@ async function assertFitsViewport(page) {
       `${node.localName}${node.id ? '#' + node.id : ''}${typeof node.className === 'string' && node.className ? '.' + node.className.replaceAll(' ', '.') : ''}`) : [] };
   });
   assert.ok(dimensions.scrollWidth <= dimensions.width, JSON.stringify(dimensions));
+}
+
+function sampleCounts(page) {
+  return page.$$eval('#sample .sample-counts > div', (pairs) => Object.fromEntries(pairs.map((pair) =>
+    [pair.querySelector('dt').textContent, pair.querySelector('dd').textContent])));
 }
 
 export async function compareIdle({ withBrowser, startExtension, serveFixture, delay, root }) {

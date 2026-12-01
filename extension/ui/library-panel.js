@@ -22,7 +22,7 @@ export function showResearchPanel(tab, initial, settings) {
   const analyze = element('button', 'Analyze Ads', { type: 'button', class: 'primary' });
   const overview = actionRow('library', 'Open Analytics Dashboard', 'Explore advertisers, copy and creative formats');
   const saved = actionRow('presets', 'Saved Research', 'Reopen and compare locally saved samples');
-  const discovery = actionRow('budget', 'Ad discovery', 'Rank ads by observed duration');
+  const discovery = actionRow('budget', 'Top Ads', 'Rank ads by days since launch');
   const reported = element('p', '', { class: 'hint', hidden: '' });
   const progress = element('div', '', { role: 'status', class: 'status', hidden: '' });
   const runText = element('span', '');

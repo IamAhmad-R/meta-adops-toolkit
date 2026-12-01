@@ -133,6 +133,8 @@ not ported; progress and errors are on the card button.
 
 Research uses an extension-page dashboard and a scoped isolated content script. The launcher passes the current Ad Library tab, search, and sample limit to the dashboard. The collector reads rendered cards, scrolls the source tab to let Meta load successive batches, and deduplicates by Library ID. On each pass it checks that the source search is unchanged. The dashboard distinguishes Meta's visible result estimate from the collected sample and opens the saved overview. Optional file and pasted-text imports use the same storage and reporting pipeline. Normalized ads and historical observations are stored in IndexedDB. Research uses no Graph token or network interceptor. See [architecture](docs/architecture.md), [research](docs/analytics.md), and [permissions](docs/permissions.md).
 
+Research reports share inclusive UTC launch-age boundaries. Top Ads requires a valid non-future reported launch date and defaults to reported active. It ranks the full matching dataset before paginating, and its CSV exports the full sorted selection. Preset counts use candidates before age filtering.
+
 ### 2.6 Ads Manager account utilities
 
 The Ads Manager sidebar and popup launch `ui/account-tools.html` with a verified source tab. **Active Budget Calculator** pins the account ID, reads account metadata and paginates the campaign and ad set edges with Graph GETs, and totals verified configured budgets in Meta currency units. ABO and CBO, daily and lifetime, and partial or unclassified results remain distinct.

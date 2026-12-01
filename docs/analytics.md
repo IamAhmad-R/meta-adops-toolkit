@@ -54,9 +54,35 @@ Use unique Library IDs and Page IDs as JSON strings. Only the Library ID is requ
 - **Completed** means the requested limit was reached. **Exhausted** means the file ended below the requested limit. **Access limited** means there were no eligible records. **Stopped**, **Interrupted** and **Error** retain committed batches. There is no live feed to wait for. Open the saved report after stopping or finishing an import.
 - Active status and launch dates are reported fields. Launch age is elapsed calendar days using the current UTC date. A 90-day-old ad with a reported active flag may have spent time inactive. The observed date records this extension's import time.
 - Media mix counts unique ads. Carousel asset lists stay with their ad. Platforms can overlap. Advertiser views require verified Page IDs. Text grouping uses NFC, collapsed whitespace and a small set of invisible character removals while retaining original text. Landing pages strip known tracking parameters and keep destination-specific parameters.
-- The ranking shows active ads by launch age, exact matches of supplied creative metadata, Meta-reported repetitions when present, and recent ads with repetition evidence. File order is shown as source file order. Verified impression sorting and a composite winner score are unavailable for imports.
+- Top Ads opens with reported-active ads sorted by longest since launch. The ranking uses valid reported launch dates. The Gallery and exports still show supplied repetition data where available.
 - Compare observations that use the same recognized search and filters. The comparison labels missing IDs as **Not observed**. A reported status change requires a status in both samples. The saved reports describe their samples and cannot reconstruct complete historical market activity.
-- Previews are opt-in from gallery cards. An expired CDN link shows a fallback. Update a saved report by importing a fresh sample. Original-ad links remain separate from media references.
+- Top Ads loads still thumbnails lazily and creates video players only when you open a creative preview. An expired CDN link shows a fallback. Original-ad links remain separate from media references.
+
+## Top Ads and age filtering
+
+Top Ads puts rank, creative, advertiser, headline and copy, age, launch date, reported status, full destination, and Library ID in one table. Sort by longest since launch, recently launched, advertiser name, or media type. Ranking numbers follow the sort order across 25-, 50-, or 100-ad pages. When sort values tie, the older launch comes first where applicable, followed by Library ID.
+
+**Minimum ad age** and **Maximum ad age** are available directly above Top Ads and under **More filters** in Overview, Creative Gallery, Advertisers, Ad Copies, Headlines, Landing Pages, and Trends. Both boundaries include the entered day. An empty maximum means unlimited. An invalid number or a maximum below the minimum leaves the last valid range applied and displays an inline message. Choose **Clear age** to reset both boundaries while keeping other filters. Existing bookmarks with a minimum still work and default to an unlimited maximum.
+
+Top Ads quick minimums cover All ages, 7+, 14+, 30+, 60+, 90+, and 180+ days. The count on each control comes from the full local set matching the other filters, before the active age selection and pagination. Choosing a quick minimum clears the maximum. The age-window picker counts each window against that same set.
+
+| Age window | Inclusive days |
+| --- | --- |
+| Fresh Launches | 0–6 |
+| Emerging Winners | 7–13 |
+| Early Winners | 14–20 |
+| Sustained Winners | 21–29 |
+| Established Winners | 30–59 |
+| Long-term Winners | 60–89 |
+| Evergreen Winners | 90 and older |
+
+The window names are research labels. Days since launch do not establish continuous delivery, spend, sales, or profitability. Ads with missing, invalid, or future launch dates stay out of the longevity ranking and constrained age filters. Other reports can include those ads when both boundaries are cleared.
+
+Destination links and the copy action use the complete stored, normalized URL. Known tracking and credential parameters are stripped. If only the site root is available, the interface labels it accordingly. No lookup is performed to reconstruct a path.
+
+**Export matching CSV** in Top Ads covers every matching ranked ad in the selected sort order. Saved Research CSVs still export the entire selected sample, and JSON backups retain all saved research.
+
+[Before](screenshots/top-ads-before.png) · [Desktop](screenshots/top-ads-light.png) · [Filtered dark mode](screenshots/top-ads-dark-filtered.png) · [Creative preview](screenshots/top-ads-preview.png) · [Narrow layout](screenshots/top-ads-narrow.png) · [Empty state](screenshots/top-ads-empty.png)
 
 ## Database schema
 
@@ -74,8 +100,19 @@ Each transaction commits up to 50 normalized records and updates the session cou
 
 ## Verification
 
-Run `npm run check`, `npm test`, and `npm run test:browser`. To reproduce the synthetic benchmarks and capture the dashboard, use `npm run test:browser -- --screenshots --compare-idle` from the original v1.8.2 checkout with the current changes applied. Benchmark samples are generated in the browser test and screenshots may display the synthetic fixtures.
+Run `npm run check`, `npm test`, and `npm run test:browser`. The browser suite measures Top Ads with synthetic 100-, 500-, and 1,000-ad samples. Add `-- --top-ads-screenshots` to regenerate the Top Ads fixture screenshots. The optional historical idle comparison needs the original v1.8.2 baseline.
 
+### Top Ads before and after
+
+A back-to-back Chromium fixture run measured navigation, the local data read, and the first frame after the ranking table appeared. The heap column is a renderer JavaScript snapshot at that point.
+
+| Collected ads | Previous ready | Redesigned ready | Previous JS heap | Redesigned JS heap |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 255 ms | 306 ms | 3.35 MB | 3.70 MB |
+| 500 | 671 ms | 478 ms | 4.14 MB | 3.93 MB |
+| 1,000 | 599 ms | 794 ms | 3.96 MB | 2.47 MB |
+
+The redesigned default rendered 25 rows for every sample size. Initial readiness and heap snapshots varied across runs. The benchmark covers local fixture navigation only. It does not measure peak memory, network media playback, or live Meta collection.
 
 ### Measured results
 

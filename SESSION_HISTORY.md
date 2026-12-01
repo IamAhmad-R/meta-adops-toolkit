@@ -6,6 +6,24 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-01 — Top Ads ranking and shared ad-age filters
+
+**Date:** 2026-12-01
+
+**Task:** Make Top Ads a focused longevity workspace and add upper age boundaries across research reports.
+
+**Problem:** A seven-day local ranking minimum and a separate report minimum made recent ads difficult to isolate. Three auxiliary sections divided attention, and destination links often showed only the hostname.
+
+**Root Cause:** Top Ads calculated its own ranking and truncated it before display. The shared filter accepted only a minimum. Gallery-derived table links used the parsed hostname for their visible text.
+
+**Solution:** Share inclusive launch-age calculations, cache the eligible sample before age filtering, and rank before paginating. Show full destinations and instantiate preview players on demand. Preserve existing observation data and export formats.
+
+**Files Modified:** Research reports, dashboard views and controls, Ad Library launcher, research fixtures and tests, and design and user documentation.
+
+**Verification:** Unit tests cover UTC boundaries, invalid dates and ranges, counts, and stable sorting. Chromium covers shared filter state, media and copy actions, exports, narrow layouts, and synthetic 100-, 500-, and 1,000-ad samples.
+
+**Lessons Learned:** Preset counts need a stable non-age-filtered dataset. Elapsed launch age excludes unknown dates and does not establish commercial performance.
+
 ## 2026-12-01 — Meta AdOps Toolkit 2.0
 
 **Date:** 2026-12-01

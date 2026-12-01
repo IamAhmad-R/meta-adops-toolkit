@@ -1,9 +1,9 @@
 import '../src/lib/adsLibrary.js';
 import { LIBRARY_URL } from '../src/core/context.js';
 import { copyText } from '../src/lib/csv.js';
-import { daysSince } from '../src/analytics/normalize.js';
-import { AGE_THRESHOLDS, adGroups, advertisers, overview, rankings, trends } from '../src/analytics/reports.js';
-import { element as el } from './research-panel.js';
+import { destination } from '../src/analytics/normalize.js';
+import { adAge, adGroups, advertisers, overview, sortLongevity, trends } from '../src/analytics/reports.js';
+import { element as el, icon } from './research-panel.js';
 
 const unknown = 'Unknown';
 const fmt = (value) => Number(value).toLocaleString();
@@ -61,10 +61,14 @@ function grid(...panels) {
   return container;
 }
 
-function table(columns, rows) {
+function table(columns, rows, { name = `${columns[0]} table`, kind = '' } = {}) {
   const wrapper = el('div', null, { class: 'table-wrap', tabindex: '0', role: 'region',
-    'aria-label': `${columns[0]} table` });
+    'aria-label': name });
   const node = el('table');
+  if (kind) {
+    wrapper.classList.add(kind);
+    node.setAttribute('role', 'table');
+  }
   const head = node.createTHead().insertRow();
   for (const name of columns) head.append(el('th', name, { scope: 'col' }));
   const body = node.createTBody();
@@ -87,8 +91,23 @@ function original(id) {
 }
 
 function ageLabel(ad) {
-  const age = daysSince(ad.start);
-  return age !== null && age >= 0 ? `${fmt(age)} days since launch` : unknown;
+  const age = adAge(ad.start);
+  return age !== null ? `${fmt(age)} days since launch` : unknown;
+}
+
+function destinationLink(value) {
+  const url = destination(value);
+  if (!url) return muted('Destination unavailable');
+  const output = el('div', null, { class: 'destination' });
+  const link = external('', url);
+  for (const [index, part] of url.split(/(?<=[/?&])/).entries()) {
+    if (index) link.append(el('wbr'));
+    link.append(part);
+  }
+  output.append(link);
+  const { pathname, search, hash } = new URL(url);
+  if (pathname === '/' && !search && !hash) output.append(muted('Only the site root is available.'));
+  return output;
 }
 
 const activeLabel = (ad) => ad.active === true ? 'Active' : ad.active === false ? 'Inactive' : 'Unknown status';
@@ -105,7 +124,7 @@ function galleryTable(rows) {
     const identity = el('div');
     identity.append(el('p', ad.id), previewStrip(ad, true), original(ad.id));
     return [ad.advertiser || ad.pageId, creative, delivery,
-      ad.destination ? external(new URL(ad.destination).hostname, ad.destination) : null, identity];
+      destinationLink(ad.destination), identity];
   }));
 }
 
@@ -143,6 +162,44 @@ function previewStrip(ad, thumbnail = false) {
   return strip;
 }
 
+export function showCreativePreview(dialog, ad) {
+  if (dialog.open) return;
+  const media = dialog.querySelector('#creativePreviewMedia');
+  dialog.querySelector('h2').textContent = ad.headline || ad.advertiser || 'Creative preview';
+  const assets = ad.assets;
+  const stage = el('div');
+  let index = 0;
+  function clearStage() {
+    for (const video of media.querySelectorAll('video')) {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    }
+    stage.replaceChildren();
+  }
+  function showAsset() {
+    clearStage();
+    stage.append(previewStrip({ ...ad, assets: assets.slice(index, index + 1) }));
+    position.textContent = `Creative ${fmt(index + 1)} of ${fmt(assets.length)}`;
+    previous.disabled = index === 0;
+    next.disabled = index + 1 >= assets.length;
+  }
+  const previous = button('Previous creative', () => { index--; showAsset(); });
+  const next = button('Next creative', () => { index++; showAsset(); });
+  const position = el('span', null, { role: 'status' });
+  const navigation = el('div', null, { class: 'toolbar preview-navigation', role: 'group',
+    'aria-label': 'Carousel previews' });
+  navigation.append(position, previous, next);
+  media.replaceChildren(stage);
+  if (assets.length > 1) media.append(navigation);
+  showAsset();
+  dialog.onclose = () => {
+    clearStage();
+    media.replaceChildren();
+  };
+  dialog.showModal();
+}
+
 function galleryCard({ ad }) {
   const card = el('article', null, { class: 'surface creative' });
   const metadata = el('div', null, { class: 'creative-meta' });
@@ -158,7 +215,7 @@ function galleryCard({ ad }) {
     muted(`Reported end: ${ad.end || unknown}`), muted(`Reported repetition: ${ad.repetition ?? unknown}`),
     muted(`CTA: ${ad.cta || unknown}`), muted(`Platforms: ${ad.platforms.join(', ') || unknown}`),
     muted(`Library ID: ${ad.id}`));
-  if (ad.destination) details.append(external('Landing page', ad.destination));
+  if (ad.destination) details.append(destinationLink(ad.destination));
   content.append(details, original(ad.id));
   card.append(previewStrip(ad), content);
   return card;
@@ -197,10 +254,15 @@ function gallery(rows, state, render, clearDrill) {
   controls.append(mode, sort, el('p', `${fmt(rows.length)} ads`, { class: 'muted' }));
   wrapper.append(controls);
   const sorted = [...rows];
-  if (['newest', 'oldest'].includes(state.sort)) sorted.sort(({ ad: a }, { ad: b }) => {
-    if (!a.start || !b.start) return Number(!a.start) - Number(!b.start);
-    return state.sort === 'newest' ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start);
-  });
+  if (['newest', 'oldest'].includes(state.sort)) {
+    const ages = new Map(sorted.map(({ ad }) => [ad.id, adAge(ad.start)]));
+    sorted.sort(({ ad: a }, { ad: b }) => {
+      const x = ages.get(a.id);
+      const y = ages.get(b.id);
+      if (x === null || y === null) return Number(x === null) - Number(y === null);
+      return state.sort === 'newest' ? x - y : y - x;
+    });
+  }
   if (state.sort === 'repeated') sorted.sort(({ ad: a }, { ad: b }) => (b.repetition ?? 0) - (a.repetition ?? 0));
   const size = state.gallery === 'grid' ? 15 : 25;
   const page = visiblePage(sorted, state, size);
@@ -224,7 +286,7 @@ function groupOverview(title, rows, field, drill) {
 function overviewView(rows, callbacks) {
   const stats = overview(rows);
   const summary = el('dl', null, { class: 'metrics' });
-  const labels = [['Collected ads', stats.count], ['Reported active', stats.active], ['Verified advertisers', stats.advertisers],
+  const labels = [['Matching ads', stats.count], ['Reported active', stats.active], ['Verified advertisers', stats.advertisers],
     ['Active, launched 90+ days ago', stats.long], ['Launched in last 7 days', stats.recent], ['Unique ad copies', stats.copies],
     ['Unique headlines', stats.headlines], ['Unique landing pages', stats.destinations]];
   for (const [label, value] of labels) {
@@ -234,7 +296,9 @@ function overviewView(rows, callbacks) {
   }
   const age = trends(rows);
   const { drill, setFilter } = callbacks;
-  const longest = rankings(rows, 7).longest.slice(0, 5);
+  const candidates = rows.filter(({ ad }) => ad.active === true)
+    .map((row) => ({ row, age: adAge(row.ad.start) })).filter(({ age }) => age >= 7);
+  const longest = sortLongevity(candidates).slice(0, 5).map(({ row }) => row);
   const launches = age.daily.slice(0, 8);
   const longestPanel = section('Longest since launch', ...(longest.length ? [galleryTable(longest)] : [muted('No matching active ads with launch dates.')]));
   const media = [...stats.media];
@@ -273,8 +337,8 @@ function textGroups(view, rows, state, callbacks) {
       displayed.get(group).push(row);
     }
     for (const [group, ads] of displayed) {
-      const panel = section(new URL(group.label).hostname,
-        external(group.label, group.label),
+      const panel = section('Landing page',
+        destinationLink(group.label),
         muted(`${fmt(group.count)} ads / ${fmt(group.advertisers)} advertisers / ${fmt(group.active)} active / ${percent(group.count, rows.length)} of this sample`),
         muted(`Oldest launch: ${group.oldest || unknown} / Newest launch: ${group.newest || unknown}`),
         button('Copy link', () => copyReportText(group.label, callbacks.notice)),
@@ -319,39 +383,105 @@ function advertiserView(rows, session, state, callbacks) {
   return panel;
 }
 
-function rankView(rows, state, callbacks) {
-  const rank = rankings(rows, state.minimum);
-  const select = el('select', null, { 'aria-label': 'Minimum days since launch' });
-  options(select, AGE_THRESHOLDS.map((age) => [String(age), `${age}+ days`]));
-  select.value = String(state.minimum);
-  select.onchange = () => { state.minimum = Number(select.value); callbacks.render(); };
-  const longest = section('Duration ranking', muted('Ranks ads by time since their reported launch. Delivery continuity, spend and commercial performance are unverified.'), select);
-  longest.classList.add('wide');
-  function rankedPanel(panel, ads, noData) {
-    if (ads.length) panel.append(galleryTable(ads.slice(0, 8)), button('Show all matching ads', () =>
-      callbacks.drill(ads, panel.querySelector('h2').textContent)));
-    else panel.append(muted(noData));
-    return panel;
+function longevityRow({ row: { ad }, age }, rank, callbacks) {
+  const cover = el('div', null, { class: 'longevity-creative' });
+  const still = ad.assets.find((asset) => asset.type === 'Image' || asset.poster);
+  if (ad.assets.length) {
+    const view = button('', () => callbacks.preview(ad), { class: 'longevity-preview',
+      'aria-label': `Preview creative for ad ${ad.id}` });
+    view.append(still ? mediaPreview(still, true) : icon('previews'), el('span', 'Preview'));
+    cover.append(view);
+  } else cover.append(el('span', 'No preview', { class: 'longevity-placeholder' }));
+  cover.append(muted(ad.mediaType));
+
+  const copy = el('div', null, { class: 'longevity-content' });
+  if (ad.headline) copy.append(el('strong', ad.headline));
+  if (ad.primaryText?.length > 125) {
+    const detail = el('details', null, { class: 'longevity-copy' });
+    detail.append(el('summary', 'Read full copy'), el('p', ad.primaryText, { class: 'full-copy' }));
+    copy.append(el('p', ad.primaryText.slice(0, 125) + '…', { class: 'copy-excerpt' }), detail);
+  } else if (ad.primaryText) copy.append(el('p', ad.primaryText));
+  else if (!ad.headline) copy.append(muted('Ad content unavailable'));
+
+  const launch = el('div', null, { class: 'longevity-launch' });
+  launch.append(el('strong', `${fmt(age)} ${age === 1 ? 'day' : 'days'}`), el('time', ad.start, { datetime: ad.start }), deliveryBadge(ad));
+
+  const actions = el('div', null, { class: 'longevity-actions' });
+  actions.append(el('span', ad.id, { class: 'library-number' }), original(ad.id));
+  const available = [['Copy headline', ad.headline], ['Copy ad copy', ad.primaryText],
+    ['Copy destination URL', destination(ad.destination)], ['Copy Library ID', ad.id]];
+  const menu = el('details');
+  const menuItems = el('div', null, { class: 'copy-fields' });
+  for (const [label, value] of available) {
+    if (value) menuItems.append(button(label, () => copyReportText(value, callbacks.notice)));
   }
-  rankedPanel(longest, rank.longest, 'No eligible active ads with a reported launch date.');
-  const duplicates = section('Exact supplied creative matches', muted('Groups require the same Page ID, ordered media references, ad text, CTA, and destination.'));
-  if (!rank.exact.length) duplicates.append(muted('No reliable exact matches.'));
-  for (const matches of rank.exact.slice(0, 10)) duplicates.append(button(
-    `${fmt(matches.length)} unique ads / ${matches[0].ad.headline || matches[0].ad.id}`,
-    () => callbacks.drill(matches, 'Exact supplied creative match')));
-  const layout = grid(longest, duplicates,
-    rankedPanel(section('Reported repetition'), rank.reported, 'The file provides no reported repetition counts above one.'),
-    rankedPanel(section('Emerging candidates', muted('Launched within 14 days and supported by a supplied repetition signal.')),
-      rank.emerging, 'No recent ad has a repetition signal.'),
-    section('Ranking data coverage', muted('Shortlist creatives using observed launch dates, supplied repetitions and exact matches. Verified impression ordering and sales data are unavailable in these reports.')));
-  layout.classList.add('ranking-grid');
-  return layout;
+  menu.append(el('summary', 'Copy fields'), menuItems);
+  actions.append(menu);
+  return [fmt(rank), cover, ad.advertiser || ad.pageId, copy, launch, destinationLink(ad.destination), actions];
+}
+
+function rankView(state, callbacks) {
+  const sort = options(el('select', null, { 'aria-label': 'Sort ads' }), [['longest', 'Longest since launch'],
+    ['recent', 'Recently launched'], ['advertiser', 'Advertiser name'], ['media', 'Media type']]);
+  const pageSize = options(el('select', null, { 'aria-label': 'Ads per page' }),
+    [25, 50, 100].map((size) => [String(size), String(size)]));
+  sort.value = state.rankSort;
+  pageSize.value = String(state.rankSize);
+  const heading = el('div', null, { class: 'longevity-heading' });
+  const intro = el('div');
+  intro.append(el('h2', 'Ad Longevity Ranking'),
+    muted('Days since Meta’s reported launch. Continuous delivery and commercial performance are unverified.'));
+  if (callbacks.undated) intro.append(muted(`${fmt(callbacks.undated)} ${callbacks.undated === 1 ? 'ad has' : 'ads have'} no valid launch date and cannot be ranked.`));
+  const controls = el('div', null, { class: 'toolbar longevity-controls' });
+  const sortLabel = el('label', 'Sort by');
+  sortLabel.append(sort);
+  const sizeLabel = el('label', 'Ads per page');
+  sizeLabel.append(pageSize);
+  const csv = button('Export matching CSV', () => callbacks.exportRanking(sorted.map(({ row }) => row)));
+  controls.append(sortLabel, sizeLabel, csv);
+  heading.append(intro, controls);
+
+  const results = el('div', null, { class: 'longevity-results' });
+  const pager = el('div', null, { class: 'longevity-pager', role: 'group', 'aria-label': 'Ranking pagination' });
+  const range = el('p', null, { role: 'status', 'aria-atomic': 'true' });
+  const previous = button('Previous', () => { state.page--; renderPage(); });
+  const next = button('Next', () => { state.page++; renderPage(); });
+  pager.append(range, previous, next);
+  let sorted = sortLongevity(callbacks.entries, state.rankSort);
+  function renderPage() {
+    const size = state.rankSize;
+    const page = visiblePage(sorted, state, size);
+    const first = (state.page - 1) * size;
+    const total = sorted.length;
+    const pages = Math.max(1, Math.ceil(total / size));
+    results.replaceChildren(page.length ? table(
+      ['Rank', 'Creative', 'Advertiser', 'Ad content', 'Age and reported status', 'Destination', 'Library ID and actions'],
+      page.map((item, index) => longevityRow(item, first + index + 1, callbacks)),
+      { name: 'Ad Longevity Ranking results', kind: 'longevity-table' }) :
+      empty('No ads with a valid reported launch date match these filters. Try a broader age or status range.'));
+    const records = page.length === 1 ? fmt(first + 1) : `${fmt(first + 1)}–${fmt(first + page.length)}`;
+    range.textContent = `${total ? `${records} of ${fmt(total)}` : '0 matching ads'} · Page ${fmt(state.page)} of ${fmt(pages)}`;
+    previous.disabled = state.page <= 1;
+    next.disabled = state.page >= pages;
+    csv.disabled = !total;
+  }
+  sort.onchange = () => {
+    state.rankSort = sort.value;
+    state.page = 1;
+    sorted = sortLongevity(callbacks.entries, state.rankSort);
+    renderPage();
+  };
+  pageSize.onchange = () => { state.rankSize = Number(pageSize.value); state.page = 1; renderPage(); };
+  const panel = el('section', null, { class: 'surface longevity' });
+  panel.append(heading, results, pager);
+  renderPage();
+  return panel;
 }
 
 export function reportView(view, rows, session, state, callbacks) {
   switch (view) {
     case 'gallery': return gallery(rows, state, callbacks.render, callbacks.clearDrill);
-    case 'top-ads': return rankView(rows, state, callbacks);
+    case 'top-ads': return rankView(state, callbacks);
     case 'advertisers': return advertiserView(rows, session, state, callbacks);
     case 'copies':
     case 'headlines':

@@ -2,6 +2,8 @@
 
 The unpacked Manifest V3 extension uses one repository and one manifest. Chrome loads the JavaScript modules directly. There is no production build. The Ads Manager helper exposes creative tools and account utilities. Ad Library Intelligence opens in its own research dashboard.
 
+The research dashboard uses `filterBaseRows`, `adAge`, and `matchesAge` from `src/analytics/reports.js`. It caches candidates and UTC launch ages by saved sample, other filters, associated-ad selection, and UTC day. Changing age bounds reuses that base for counts and matching rows. Top Ads sorts all matching dated rows, exports the full sorted set, and renders only the chosen page. Existing IndexedDB observations and backup formats supply the data without a rescan.
+
 ```mermaid
 flowchart LR
   Action[Toolbar action] --> Router[Popup context router]

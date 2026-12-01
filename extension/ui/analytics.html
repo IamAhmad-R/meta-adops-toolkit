@@ -29,7 +29,7 @@
           <span id="research-nav">Research</span>
           <a href="?view=overview">Overview</a>
           <a href="?view=gallery">Creative gallery</a>
-          <a href="?view=top-ads">Ad discovery</a>
+          <a href="?view=top-ads">Top Ads</a>
           <a href="?view=advertisers">Advertisers</a>
           <a href="?view=trends">Trends</a>
         </div>
@@ -57,8 +57,9 @@
         <label>Research session<select name="session"></select></label>
         <label>Advertiser<select name="advertiser"></select></label>
         <label>Media type<select name="media"></select></label>
-        <label>Reported status<select name="active"><option value="">Any status</option><option value="true">Active</option><option value="false">Inactive</option><option value="null">Unknown</option></select></label>
+        <label>Reported status<select name="active"><option value="any">Any status</option><option value="true">Reported active</option><option value="false">Inactive</option><option value="null">Unknown</option></select></label>
         <label>Search text<input name="text" type="search" placeholder="Copy, advertiser, or ID"></label>
+        <div id="topAgeFilters" class="top-age-filters" hidden></div>
         <details>
           <summary>More filters</summary>
           <div class="extra-filters">
@@ -66,7 +67,20 @@
             <label>Date range<select name="preset"><option value="">All collected ads</option><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option><option value="60">Last 60 days</option><option value="90">Last 90 days</option><option value="custom">Custom range</option></select></label>
             <label data-custom hidden>From<input name="from" type="date"></label>
             <label data-custom hidden>Through<input name="to" type="date"></label>
-            <label>Minimum launch age<select name="minAge"></select></label>
+            <div id="advancedAgeFilters">
+              <fieldset id="ageFilters" class="age-filters">
+                <legend>Ad age in days</legend>
+                <div id="quickAges" class="quick-ages" role="group" aria-label="Quick minimum ad ages" hidden></div>
+                <div class="age-fields">
+                  <label>Minimum ad age <input name="minAge" inputmode="numeric" list="minimumAgeChoices" placeholder="Any age" aria-describedby="ageError"></label>
+                  <label>Maximum ad age <input name="maxAge" inputmode="numeric" placeholder="Unlimited" aria-describedby="ageError"></label>
+                  <label>Age window <select id="ageWindow"></select></label>
+                  <button type="button" id="resetAge">Clear age</button>
+                </div>
+                <p id="ageError" class="age-error" role="status" hidden></p>
+                <datalist id="minimumAgeChoices"></datalist>
+              </fieldset>
+            </div>
             <label>Platform<select name="platform"></select></label>
             <label>CTA<select name="cta"></select></label>
             <button type="button" id="resetFilters">Clear filters</button>
@@ -74,6 +88,10 @@
         </details>
       </form>
       <div id="report" aria-busy="true"><p class="empty" role="status">Loading saved research<span class="adops-dots" aria-hidden="true"></span></p></div>
+      <dialog id="creativePreview" class="creative-preview" aria-labelledby="creativePreviewTitle">
+        <header><h2 id="creativePreviewTitle">Creative preview</h2><form method="dialog"><button>Close preview</button></form></header>
+        <div id="creativePreviewMedia"></div>
+      </dialog>
       <noscript><p>Enable JavaScript to use local Ad Library reports.</p></noscript>
     </main>
   </div>

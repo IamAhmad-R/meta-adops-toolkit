@@ -3,7 +3,8 @@ import { libraryContext, sameSearch, siteContext } from '../extension/src/core/c
 import { researchCsv } from '../extension/src/analytics/exports.js';
 import { DAY, LIMITS, normalizeAd, parseAdFile, textKey, validLimit } from '../extension/src/analytics/normalize.js';
 import { parsePastedAds } from '../extension/src/analytics/pasted-ads.js';
-import { adGroups, advertisers, compareObservations, filterRows, overview, rankings, trends } from '../extension/src/analytics/reports.js';
+import { AGE_WINDOWS, adAge, adGroups, advertisers, compareObservations, filterBaseRows, filterRows,
+  matchesAge, minimumAgeCounts, overview, readAgeRange, sortLongevity, trends } from '../extension/src/analytics/reports.js';
 
 const now = Date.parse('2026-11-30');
 const url = 'https://www.facebook.com/ads/library/?q=Brand&country=US&active_status=all';
@@ -96,19 +97,56 @@ const tests = [
     assert.equal(filterRows(rows, { preset: 'custom', from: '2026-11-27', to: '2026-11-30' }, now).length, 1);
     assert.equal(filterRows(rows, { platform: 'instagram', minAge: 90 }, now).length, 1);
   }],
-  ['keeps reported repetitions distinct and compares absence as not observed', () => {
-    const rank = rankings(rows, 90, now);
-    assert.equal(rank.longest.length, 1);
-    assert.equal(rank.reported.length, 1);
-    assert.equal(rank.emerging.length, 1);
-    assert.equal(rank.exact.length, 0);
-    const exact = rankings([rows[0], { ...rows[0], ad: { ...rows[0].ad, id: '9' } }], 7, now);
-    assert.equal(exact.exact[0].length, 2);
+  ['keeps reported repetition in exports and compares absence as not observed', () => {
+    assert.equal(rows[2].ad.repetition, 3);
+    assert.match(researchCsv({ session: { context }, rows: [rows[2]] }), /"Reported repetition".*\r\n.*"3"/);
     assert.deepEqual(trends(rows, now).weekly[0], ['2026-11-23', 2]);
     const older = { session: { context }, rows: rows.slice(0, 2) };
     const later = { session: { context }, rows: [{ ...rows[0], ad: { ...rows[0].ad, active: false }, observedAt: now + DAY }, rows[2]] };
     assert.deepEqual(compareObservations(later, older), { newlyObserved: [rows[2].ad.id],
       notObserved: [rows[1].ad.id], reportedStatusChanges: [rows[0].ad.id] });
+  }],
+  ['matches inclusive age windows and retains unknown ages only in unconstrained reports', () => {
+    const valid = [0, 6, 7, 13, 14, 20, 21, 29, 30, 59, 60, 89, 90, 180];
+    const dates = [...valid.map((age) => new Date(now - age * DAY).toISOString().slice(0, 10)),
+      null, 'invalid', '2026-02-30', '2026-12-01'];
+    const fixtures = dates.map((start, index) => ({
+      ad: { ...rows[0].ad, start, id: String(index) }, observedAt: now,
+    }));
+    for (const [index, [, , minAge, maxAge]] of AGE_WINDOWS.entries()) {
+      const filtered = filterRows(fixtures, { minAge, maxAge, dateBasis: 'observed' }, now);
+      assert.deepEqual(filtered.map(({ ad }) => adAge(ad.start, now)), valid.slice(index * 2, index * 2 + 2));
+    }
+    assert.deepEqual(filterRows(fixtures, { minAge: 21, maxAge: 21 }, now).map(({ ad }) => ad.id), ['6']);
+    assert.equal(filterRows(fixtures, { minAge: '90' }, now).length, 2);
+    assert.equal(filterRows(fixtures, { maxAge: '0' }, now).length, 1);
+    assert.equal(filterRows(fixtures, {}, now).length, fixtures.length);
+    assert.equal(matchesAge(null, readAgeRange({}), true), false);
+    for (const start of dates.slice(-4)) assert.equal(adAge(start, now), null);
+  }],
+  ['invalid age input is rejected without rounding or replacing a boundary', () => {
+    for (const invalid of ['-7', '1.2', 'Infinity', '2e2', ' ', '9007199254740992']) {
+      assert.throws(() => readAgeRange({ maxAge: invalid }), /non-negative whole number/);
+    }
+    assert.throws(() => filterRows(rows, { minAge: 14, maxAge: 13 }, now), /Maximum ad age/);
+    assert.deepEqual(readAgeRange({ minAge: '0', maxAge: '' }), { minimum: 0, maximum: null });
+  }],
+  ['quick counts use the full non-age-filtered dataset and sorting is deterministic', () => {
+    const seed = [
+      [8, 'Zeta', 'Image', 6, true], [7, 'Beta', 'Video', 14, false], [6, 'Alpha', 'Carousel', 7, true],
+      [3, 'Alpha', 'Carousel', 7, true], [4, 'Beta', 'Image', 30, true],
+    ].map(([id, advertiser, mediaType, age, active]) => ({
+      ad: { ...rows[0].ad, id: String(id), advertiser, mediaType, active, start: new Date(now - age * DAY).toISOString().slice(0, 10) },
+      observedAt: now,
+    }));
+    const candidates = filterBaseRows(seed, { active: 'true', minAge: 7, maxAge: 13 }, now)
+      .map((row) => ({ row, age: adAge(row.ad.start, now) }));
+    assert.deepEqual(minimumAgeCounts(candidates), [4, 3, 1, 1, 0, 0, 0]);
+    const ids = (sort) => sortLongevity(candidates, sort).map(({ row }) => row.ad.id);
+    assert.deepEqual(ids('longest'), ['4', '3', '6', '8']);
+    assert.deepEqual(ids('recent'), ['8', '3', '6', '4']);
+    assert.deepEqual(ids('advertiser'), ['3', '6', '4', '8']);
+    assert.deepEqual(ids('media'), ['3', '6', '4', '8']);
   }],
   ['escapes CSV formulas and preserves source provenance', () => {
     const ad = normalizeAd(raw('1', { primaryText: ' =HYPERLINK("https://example.com")' }));

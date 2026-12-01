@@ -604,7 +604,13 @@ await run('embedded sidebar loads the real helper on a fixture', async () => {
     assert.equal(await frame.$eval('#selectionTitle', (element) => element.textContent), 'No ads selected');
     assert.equal(await frame.$eval('button[data-feature="duplicate"]', (element) => element.disabled), true);
     assert.equal(await frame.$eval('#accountContext', (element) => element.textContent), 'Account 200');
-    await frame.click('#accountTab');
+    // The injected cross-origin iframe can finish DOM setup before Chrome
+    // updates its compositor hit targets. Keep exercising a real pointer click.
+    const accountTab = await frame.waitForSelector('#accountTab', { visible: true });
+    await frame.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await accountTab.hover();
+    await frame.waitForFunction(() => document.querySelector('#accountTab').matches(':hover'));
+    await accountTab.click();
     await frame.waitForSelector('#accountWorkspace', { visible: true });
     assert.deepEqual(await frame.$$eval('#accountWorkspace .action:not(:disabled) .action-title', (nodes) =>
       nodes.map((node) => node.textContent)), ['Active Budget Calculator', 'Column Preset Manager']);

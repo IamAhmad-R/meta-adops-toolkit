@@ -1,18 +1,54 @@
 import { sameSearch } from '../core/context.js';
-import { DAY, MEDIA, daysSince, textKey } from './normalize.js';
+import { DAY, calendarDate, daysSince, textKey } from './normalize.js';
 
 export const AGE_THRESHOLDS = [7, 14, 30, 60, 90, 180, 365];
+export const AGE_WINDOWS = [
+  ['fresh', 'Fresh Launches', 0, 6],
+  ['emerging', 'Emerging Winners', 7, 13],
+  ['early', 'Early Winners', 14, 20],
+  ['sustained', 'Sustained Winners', 21, 29],
+  ['established', 'Established Winners', 30, 59],
+  ['long-term', 'Long-term Winners', 60, 89],
+  ['evergreen', 'Evergreen Winners', 90, null],
+];
+export const QUICK_MINIMUM_AGES = [null, ...AGE_THRESHOLDS.filter((age) => age <= 180)];
 
-export function filterRows(rows, filters, now = Date.now()) {
+export function adAge(start, now = Date.now()) {
+  const age = daysSince(calendarDate(start), now);
+  return age !== null && age >= 0 ? age : null;
+}
+
+export function readAgeRange({ minAge, maxAge }) {
+  const days = (value, label) => {
+    if (value === undefined || value === null || value === '') return null;
+    const parsed = Number(value);
+    if (!/^\d+$/.test(value) || !Number.isSafeInteger(parsed)) {
+      throw new RangeError(`Enter a non-negative whole number for ${label} ad age.`);
+    }
+    return parsed;
+  };
+  const minimum = days(minAge, 'minimum');
+  const maximum = days(maxAge, 'maximum');
+  if (minimum !== null && maximum !== null && minimum > maximum) {
+    throw new RangeError('Maximum ad age must be at least the minimum ad age.');
+  }
+  return { minimum, maximum };
+}
+
+export function matchesAge(age, { minimum, maximum }, requireLaunch = false) {
+  if (age === null) return !requireLaunch && minimum === null && maximum === null;
+  return (minimum === null || age >= minimum) && (maximum === null || age <= maximum);
+}
+
+export function filterBaseRows(rows, filters, now = Date.now()) {
   const from = filters.preset && filters.preset !== 'custom' ? Math.floor(now / DAY) - Number(filters.preset) + 1 : null;
   const query = textKey(filters.text)?.toLowerCase();
   return rows.filter(({ ad, observedAt }) => {
     if (filters.advertiser && filters.advertiser !== ad.pageId) return false;
     if (filters.media && filters.media !== ad.mediaType) return false;
-    if (filters.active && filters.active !== String(ad.active)) return false;
+    if (filters.active && filters.active !== 'any' && filters.active !== String(ad.active)) return false;
     if (filters.platform && !ad.platforms.includes(filters.platform)) return false;
     if (filters.cta && filters.cta !== ad.cta) return false;
-    if (filters.minAge && (!ad.start || daysSince(ad.start, now) < Number(filters.minAge))) return false;
     const date = filters.dateBasis === 'observed' ? new Date(observedAt).toISOString().slice(0, 10) : ad.start;
     if (from !== null && (!date || Date.parse(date) / DAY < from || Date.parse(date) > now)) return false;
     if (filters.preset === 'custom' && ((filters.from && (!date || date < filters.from)) ||
@@ -21,6 +57,35 @@ export function filterRows(rows, filters, now = Date.now()) {
     return [ad.id, ad.advertiser, ad.destination, ad.cta, ...ad.copies, ...ad.headlines, ...ad.descriptions]
       .some((value) => textKey(value)?.toLowerCase().includes(query));
   });
+}
+
+export function filterRows(rows, filters, now = Date.now()) {
+  const range = readAgeRange(filters);
+  const base = filterBaseRows(rows, filters, now);
+  if (range.minimum === null && range.maximum === null) return base;
+  return base.filter(({ ad }) => matchesAge(adAge(ad.start, now), range));
+}
+
+export function minimumAgeCounts(entries) {
+  return QUICK_MINIMUM_AGES.map((minimum) =>
+    entries.reduce((count, { age }) => count + Number(matchesAge(age, { minimum, maximum: null }, true)), 0));
+}
+
+export function ageWindowCounts(entries) {
+  return AGE_WINDOWS.map(([, , minimum, maximum]) =>
+    entries.reduce((count, { age }) => count + Number(matchesAge(age, { minimum, maximum })), 0));
+}
+
+export function sortLongevity(entries, sort = 'longest') {
+  const name = ({ row: { ad } }) => ad.advertiser || '';
+  const compare = {
+    recent: (a, b) => a.age - b.age,
+    advertiser: (a, b) => name(a).localeCompare(name(b), undefined, { sensitivity: 'base' }),
+    media: (a, b) => a.row.ad.mediaType.localeCompare(b.row.ad.mediaType),
+  };
+  const primary = Object.hasOwn(compare, sort) ? compare[sort] : () => 0;
+  return [...entries].sort((a, b) => (primary(a, b) || b.age - a.age) ||
+    a.row.ad.id.localeCompare(b.row.ad.id));
 }
 
 export function countBy(rows, values) {
@@ -52,10 +117,15 @@ export function groupStats(rows, now = Date.now()) {
   const dates = rows.flatMap(({ ad }) => ad.start ? [ad.start] : []).sort();
   const advertisers = new Set(rows.flatMap(({ ad }) => ad.pageId ? [ad.pageId] : []));
   const active = rows.filter(({ ad }) => ad.active === true);
+  let long = 0;
+  let recent = 0;
+  for (const { ad } of rows) {
+    const age = adAge(ad.start, now);
+    if (age !== null && age < 7) recent++;
+    if (age >= 90 && ad.active === true) long++;
+  }
   return { count: rows.length, advertisers: advertisers.size, active: active.length,
-    oldest: dates[0], newest: dates.at(-1),
-    long: active.filter(({ ad }) => ad.start && daysSince(ad.start, now) >= 90).length,
-    recent: rows.filter(({ ad }) => ad.start && daysSince(ad.start, now) >= 0 && daysSince(ad.start, now) < 7).length };
+    oldest: dates[0], newest: dates.at(-1), long, recent };
 }
 
 export function overview(rows, now = Date.now()) {
@@ -81,46 +151,19 @@ export function advertisers(rows, includeNameOnly = false) {
   }).sort((a, b) => b.count - a.count);
 }
 
-function creativeKey(ad) {
-  if (!ad.pageId || !ad.assets.length || ad.mediaType === MEDIA[4] || ad.copies.length > 1 ||
-    ad.headlines.length > 1 || ad.descriptions.length > 1) return null;
-  return JSON.stringify([ad.pageId, ad.primaryText, ad.headline, ad.description, ad.cta, ad.destination, ad.mediaType,
-    ad.assets.map(({ type, url }) => [type, url])]);
-}
-
-export function rankings(rows, minimum = 7, now = Date.now()) {
-  const longest = rows.filter(({ ad }) => ad.active === true && ad.start && daysSince(ad.start, now) >= minimum)
-    .sort((a, b) => a.ad.start.localeCompare(b.ad.start));
-  const groups = new Map();
-  for (const row of rows) {
-    const key = creativeKey(row.ad);
-    if (!key) continue;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(row);
-  }
-  const exact = [...groups.values()].filter((matches) => matches.length > 1).sort((a, b) => b.length - a.length);
-  const reported = rows.filter(({ ad }) => ad.repetition > 1).sort((a, b) => b.ad.repetition - a.ad.repetition);
-  const repeated = new Set([...reported, ...exact.flat()]);
-  const emerging = [...repeated].filter(({ ad }) => {
-    const age = daysSince(ad.start, now);
-    return age !== null && age >= 0 && age < 14;
-  }).sort((a, b) => b.ad.start.localeCompare(a.ad.start));
-  return { longest, exact, reported, emerging };
-}
-
 export function trends(rows, now = Date.now()) {
-  const dated = rows.filter(({ ad }) => ad.start && daysSince(ad.start, now) >= 0);
+  const ages = new Map(rows.map(({ ad }) => [ad, adAge(ad.start, now)]));
+  const dated = rows.filter(({ ad }) => ages.get(ad) !== null);
   const buckets = (key) => countBy(dated, (ad) => [key(ad.start)]).sort(([a], [b]) => b.localeCompare(a));
   return { daily: buckets((date) => date), weekly: buckets((date) => {
     const time = Date.parse(date);
     return new Date(time - ((new Date(time).getUTCDay() + 6) % 7) * DAY).toISOString().slice(0, 10);
   }), age: countBy(rows, (ad) => {
-    const age = daysSince(ad.start, now);
-    return [age === null || age < 0 ? 'Unknown' : age < 7 ? '0–6 days' : age < 30 ? '7–29 days' :
+    const age = ages.get(ad);
+    return [age === null ? 'Unknown' : age < 7 ? '0–6 days' : age < 30 ? '7–29 days' :
       age < 90 ? '30–89 days' : '90+ days'];
-  }), recentMedia: countBy(dated.filter(({ ad }) => daysSince(ad.start, now) >= 0 &&
-    daysSince(ad.start, now) < 7), (ad) => [ad.mediaType]),
-  olderMedia: countBy(dated.filter(({ ad }) => daysSince(ad.start, now) >= 7), (ad) => [ad.mediaType]) };
+  }), recentMedia: countBy(dated.filter(({ ad }) => ages.get(ad) < 7), (ad) => [ad.mediaType]),
+  olderMedia: countBy(dated.filter(({ ad }) => ages.get(ad) >= 7), (ad) => [ad.mediaType]) };
 }
 
 export function compareObservations(newer, older) {
