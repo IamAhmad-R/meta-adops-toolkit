@@ -1,30 +1,216 @@
-/* Hallmark v2 | shape: app screen | palette: existing dashboard tokens | signature: budget split and verification */
-/* Critique: keep the summaries compact and place verification next to the action it describes. */
-.account-toolbar { align-items: end; }
-.account-tools-nav a { padding: 8px 12px; border-radius: 8px; }
-.account-tools-nav a[aria-current="page"] { background: var(--tint); color: var(--accent); font-weight: 650; text-decoration: none; }
-.account-metrics { margin-block: 16px; }
-.account-toolbar > label { min-width: 160px; }
-.account-tools th, .account-tools td { min-width: 96px; overflow-wrap: anywhere; }
-.account-tools td:first-child { min-width: 160px; }
-.account-tools details > summary { white-space: normal; }
-.metric-order { margin-block: 8px; padding-inline-start: 32px; }
-.metric-order li + li { margin-top: 8px; }
-.metric-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-block: 8px; border-bottom: 1px solid var(--line); }
-.metric-order .toolbar { margin-top: 4px; }
-.transfer-counts { margin-block: 8px; }
-.transfer-counts ul { margin-block: 4px; }
-#tool > section { min-width: 0; }
-.account-progress-dots {
-  display: inline-block;
-  font-family: monospace;
-  animation: account-progress-dots 1.2s steps(1, end) infinite;
+/* Hallmark v2 | redesign: full | scope: app | shape: workbench | palette: graphite and teal | signature: separated budget periods and a shared destination review */
+/* Critique: put account context and the next review action in one scan line, then leave room for the results. */
+.account-frame {
+  box-sizing: border-box;
+  width: min(100%, 78rem);
+  margin-inline: auto;
+  padding-inline: clamp(0.85rem, 3.5vw, 2.5rem);
 }
-@keyframes account-progress-dots {
-  0% { clip-path: inset(0 66.667% 0 0); }
-  33.333% { clip-path: inset(0 33.333% 0 0); }
-  66.667% { clip-path: inset(0); }
+.account-app-header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
 }
-@media (prefers-reduced-motion: reduce) {
-  .account-progress-dots { animation: none; }
+.account-app-bar,
+.account-brand,
+.account-settings {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.account-app-bar { justify-content: space-between; padding-block: 0.65rem; }
+.account-brand { font-weight: 700; }
+.account-brand img { flex: none; }
+.account-settings {
+  color: var(--muted);
+  min-height: 2.25rem;
+  padding-inline: 0.55rem;
+  border-radius: 0.3rem;
+  text-decoration: none;
+}
+.account-settings:hover { color: var(--text); background: var(--raised); }
+.account-settings svg { width: 1rem; height: 1rem; }
+.account-tools-nav { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; }
+.account-tools-nav a {
+  box-sizing: border-box;
+  min-height: 2.5rem;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.35rem 0.15rem;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-weight: 600;
+  text-decoration: none;
+}
+.account-tools-nav a[aria-current="page"] { border-color: var(--accent); color: var(--text); }
+.account-tools-nav a:hover { color: var(--text); }
+.account-main { padding-block: clamp(1rem, 2.4vw, 1.75rem) 2rem; }
+.account-title { margin-bottom: 0.8rem; }
+.account-main h1,
+.account-main h2,
+.account-main h3,
+.account-main p { margin-block: 0; overflow-wrap: break-word; }
+.account-main h1 { font-size: clamp(1.55rem, 3vw, 2rem); line-height: 1.15; letter-spacing: -0.035em; text-wrap: balance; }
+.account-main h2 { font-size: 1rem; line-height: 1.3; font-weight: 700; }
+.account-main h3 { font-size: 0.875rem; font-weight: 700; }
+.account-title p { margin-top: 0.35rem; }
+.account-main a { color: var(--accent); }
+.account-main .muted { color: var(--muted); }
+.account-stack { display: grid; gap: 0.8rem; }
+.account-main .surface {
+  box-sizing: border-box;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.45rem;
+  padding: clamp(0.8rem, 1.5vw, 1.15rem);
+}
+.account-main .surface > * + * { margin-block-start: 0.65rem; }
+.account-feedback { min-height: 1.8rem; }
+.account-feedback .notice {
+  font-weight: 550;
+  padding: 0 0.1rem 0.4rem;
+  color: var(--accent);
+}
+.account-main [data-tone="error"] { color: var(--danger); }
+.account-main [data-tone="warning"] { color: var(--warning); }
+.account-main [data-tone="success"] { color: var(--success); }
+.account-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.55rem;
+}
+.account-toolbar > label {
+  display: grid;
+  gap: 0.3rem;
+  min-width: min(100%, 10rem);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.account-main button,
+.account-main input,
+.account-main select {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 2.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  padding: 0.4rem 0.62rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.account-main input,
+.account-main select { width: 100%; border-color: var(--field); }
+.account-main button { font-weight: 600; cursor: pointer; }
+.account-main button:hover:not(:disabled) { background: var(--raised); }
+.account-main button:disabled,
+.account-main input:disabled,
+.account-main select:disabled { color: var(--muted); background: var(--raised); cursor: not-allowed; opacity: 1; }
+.account-main :focus-visible,
+.account-app-header :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.account-main .account-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.account-main .account-primary:hover:not(:disabled) {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+  color: var(--on-accent);
+}
+.account-summary-meta { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; }
+.budget-summaries,
+.preset-workflow,
+.transfer-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+.budget-summary {
+  min-width: 0;
+  border-top: 2px solid var(--border);
+  background: var(--raised);
+  padding: clamp(0.65rem, 1.25vw, 0.9rem);
+}
+.budget-summary:first-child { border-top-color: var(--accent); }
+.account-main .budget-summary > * + * { margin-top: 0.35rem; }
+.account-metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr));
+  gap: 0.4rem 0.7rem;
+  margin: 0;
+}
+.budget-metric dt { color: var(--muted); font-size: 0.8125rem; }
+.budget-metric dd {
+  margin-inline-start: 0;
+  font-size: clamp(0.92rem, 2vw, 1.2rem);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.budget-metric:first-child dd { font-size: clamp(1.13rem, 2.75vw, 1.75rem); font-weight: 720; letter-spacing: -0.025em; }
+.budget-summary meter { display: block; width: 100%; height: 0.6rem; appearance: none; }
+.budget-summary meter::-webkit-meter-bar {
+  border: 0;
+  background: var(--border);
+  border-radius: 0.12rem;
+}
+.budget-summary meter::-webkit-meter-optimum-value { background: var(--accent); }
+.account-coverage { border-inline-start: 2px solid currentColor; padding-inline-start: 0.55rem; }
+.account-tools.table-wrap {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+.account-tools table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.account-tools th,
+.account-tools td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.55rem 0.65rem;
+  text-align: start;
+  vertical-align: top;
+}
+.account-tools th { background: var(--raised); color: var(--muted); font-size: 0.8125rem; }
+.account-tools td:first-child { min-width: 10rem; overflow-wrap: anywhere; }
+.account-tools th:not(:first-child),
+.account-tools td:not(:first-child) { white-space: nowrap; }
+.account-tools td:last-child { white-space: normal; }
+.account-tools summary,
+.account-main details > summary { cursor: pointer; }
+.account-tools details p { padding-inline-start: 0.9rem; margin-block-start: 0.25rem; }
+.account-segment { gap: 0.2rem; background: var(--raised); border-radius: 0.32rem; width: fit-content; padding: 0.2rem; }
+.account-main .account-segment button { border-color: transparent; background: transparent; }
+.account-main .account-segment button[aria-pressed="true"] {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--accent);
+}
+#preset-capture > * + *,
+#preset-saved > * + * { margin-block-start: 0.6rem; }
+.transfer-lists { gap: 0; border: 1px solid var(--border); border-radius: 0.3rem; }
+.transfer-counts { padding: 0.6rem; box-shadow: inset 0 -1px var(--border); min-width: 0; overflow-wrap: anywhere; }
+.transfer-counts ul { color: var(--text); margin: 0.3rem 0 0; padding-inline-start: 1.1rem; }
+.metric-order {
+  padding-inline-start: 1.65rem;
+  margin-block: 0;
+  font-variant-numeric: tabular-nums;
+}
+.metric-order li {
+  padding-inline-start: 0.15rem;
+  border-top: 1px solid var(--border);
+}
+.metric-order li::marker { color: var(--muted); }
+.metric-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem 0.7rem;
+  padding-block: 0.4rem;
+}
+.metric-row input[readonly] { border-color: transparent; background: transparent; font-weight: 600; padding-inline: 0.15rem; }
+.metric-definition p { overflow-wrap: anywhere; font-size: 0.8125rem; }
+@media (max-width: 52rem) {
+  .budget-summaries,
+  .preset-workflow { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 36rem) {
+  .transfer-lists,
+  .metric-row { grid-template-columns: minmax(0, 1fr); }
+  .account-toolbar { gap: 0.35rem; }
 }

@@ -3,22 +3,48 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Meta Ads Manager Clone Helper</title>
-  <link rel="stylesheet" href="popup.css" />
+  <meta name="description" content="Creative operations, account utilities, and Ad Library research.">
+  <title>Meta AdOps Toolkit</title>
+  <link rel="icon" href="../icons/icon32.png">
+  <script src="appearance-init.js"></script>
+  <link rel="stylesheet" href="design-system.css">
+  <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <img src="../icons/icon48.png" alt="" width="24" height="24" />
+      <img src="../icons/icon32.png" alt="" width="30" height="30">
       <div>
-        <div class="brand-name">Ads Manager Clone Helper</div>
-        <div class="brand-sub">Bulk creative ops for Meta Ads</div>
+        <div class="brand-name">Meta AdOps Toolkit</div>
+        <p class="brand-sub" id="workspaceContext">Workspace</p>
       </div>
     </div>
-    <button id="openOptions" class="icon-btn" title="Settings" aria-label="Settings">⚙</button>
+    <div class="topbar-actions">
+      <button id="openOptions" type="button" class="icon-btn" title="Settings" aria-label="Settings">
+        <svg class="icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#settings"></use></svg>
+      </button>
+      <button id="closeSidebar" type="button" class="icon-btn" title="Close sidebar" aria-label="Close sidebar" hidden>
+        <svg class="icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#close"></use></svg>
+      </button>
+    </div>
   </header>
 
+  <div class="workspace-bar" id="workspaceBar" hidden>
+    <p id="accountContext" class="workspace-account"></p>
+    <nav class="segments" aria-label="Ads Manager tools">
+      <button type="button" id="creativeTab" aria-controls="creativeWorkspace" aria-pressed="true">Creative Tools</button>
+      <button type="button" id="accountTab" aria-controls="accountWorkspace" aria-pressed="false">Account Tools</button>
+    </nav>
+  </div>
+
   <main class="content">
+    <div id="status" class="status" role="status" hidden></div>
+    <div class="busy" id="busy" role="status" hidden>
+      <div><span id="busyText">Working</span><span class="adops-dots" aria-hidden="true"></span></div>
+      <div class="busy-sub" id="busySub"></div>
+    </div>
+
+    <div id="creativeWorkspace" hidden>
     <section class="card" id="selectionCard">
       <div class="card-head">
         <div>
@@ -26,7 +52,7 @@
           <div class="card-sub" id="selectionSub">Select ads in Ads Manager to begin.</div>
         </div>
         <div class="head-actions">
-          <button id="refresh" class="icon-btn" title="Re-read the current tab" aria-label="Refresh">⟳</button>
+          <button id="refresh" type="button" class="icon-btn" title="Refresh ad selection" aria-label="Refresh"><svg class="icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#refresh"></use></svg></button>
           <button id="toggleManual" class="link">Enter IDs manually</button>
         </div>
       </div>
@@ -40,7 +66,7 @@
 
       <div class="manual" id="manualWrap" hidden>
         <textarea id="manualIds" rows="4" spellcheck="false"
-          placeholder="Paste ad IDs separated by commas, spaces or new lines"></textarea>
+          aria-label="Ad IDs" placeholder="Paste ad IDs separated by commas, spaces or new lines"></textarea>
         <div class="manual-actions">
           <button id="applyManual" class="secondary">Use these IDs</button>
           <button id="cancelManual" class="link">Cancel</button>
@@ -48,44 +74,44 @@
       </div>
     </section>
 
-    <section class="actions" id="actions">
-      <button class="action primary" data-feature="enhancements">
-        <span class="action-title">Turn off creative enhancements</span>
-        <span class="action-sub">Rebuild each creative with every enhancement opted out</span>
+    <section class="actions" id="actions" aria-label="Creative actions">
+      <button type="button" class="action" data-feature="enhancements" aria-describedby="selectionSub" disabled>
+        <svg class="icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#enhancements"></use></svg>
+        <span class="action-copy">
+          <span class="action-title">Turn off creative enhancements</span>
+          <span class="action-sub">Opt out of creative enhancements in selected ads</span>
+        </span>
+        <svg class="icon action-arrow" aria-hidden="true"><use href="../icons/popup-symbols.svg#arrow"></use></svg>
       </button>
-      <button class="action" data-feature="previews">
-        <span class="action-title">Get previews, post IDs and export</span>
-        <span class="action-sub">Preview links, post IDs, ad set and campaign names as CSV</span>
+      <button type="button" class="action" data-feature="previews" aria-describedby="selectionSub" disabled>
+        <svg class="icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#previews"></use></svg>
+        <span class="action-copy">
+          <span class="action-title">Get previews, post IDs and export</span>
+          <span class="action-sub">Inspect creative details and export a CSV</span>
+        </span>
+        <svg class="icon action-arrow" aria-hidden="true"><use href="../icons/popup-symbols.svg#arrow"></use></svg>
       </button>
-      <button class="action" data-feature="carousel">
-        <span class="action-title">Convert carousel to placement assets</span>
-        <span class="action-sub">First half feeds the feed, second half feeds Stories / Reels</span>
+      <button type="button" class="action" data-feature="carousel" aria-describedby="selectionSub" disabled>
+        <svg class="icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#carousel"></use></svg>
+        <span class="action-copy">
+          <span class="action-title">Convert carousel to placement assets</span>
+          <span class="action-sub">Adapt the selected carousel to feeds, Stories and Reels</span>
+        </span>
+        <svg class="icon action-arrow" aria-hidden="true"><use href="../icons/popup-symbols.svg#arrow"></use></svg>
       </button>
-      <button class="action" data-feature="duplicate">
-        <span class="action-title">Duplicate ads into ad sets</span>
-        <span class="action-sub">Create real PAUSED ads using the same creative ID</span>
-      </button>
-      <button class="action" data-feature="draft" id="draftAction">
-        <span class="action-title">Duplicate ad set as an unpublished draft — existing posts</span>
-        <span class="action-sub" id="draftSelection">Select one source ad set · Unpublished draft only</span>
-      </button>
-      <button class="action" data-feature="capture" id="captureAction">
-        <span class="action-title">Capture source posts</span>
-        <span class="action-sub" id="captureSub">Read the selected ad set’s ads and post IDs</span>
-      </button>
-      <button class="action" data-feature="attachOne" id="attachOneAction">
-        <span class="action-title">Attach post to current ad</span>
-        <span class="action-sub">Open one copied ad, then attach its original post</span>
-      </button>
-      <button class="action" data-feature="attach" id="attachAction">
-        <span class="action-title">Attach captured posts to selected ads</span>
-        <span class="action-sub">Bulk — requires every copied ad visible in the Ads table</span>
+      <button type="button" class="action" data-feature="duplicate" aria-describedby="selectionSub" disabled>
+        <svg class="icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#duplicate"></use></svg>
+        <span class="action-copy">
+          <span class="action-title">Duplicate ads into ad sets</span>
+          <span class="action-sub">Reuse the source creative when creating paused ads</span>
+        </span>
+        <svg class="icon action-arrow" aria-hidden="true"><use href="../icons/popup-symbols.svg#arrow"></use></svg>
       </button>
     </section>
 
     <section class="table-view" id="tableView" hidden>
       <div class="table-head">
-        <button id="backToMain" class="link">← Back</button>
+        <button id="backToMain" class="link">Back to tools</button>
         <div class="table-actions">
           <button id="copyCsv" class="secondary small">Copy CSV</button>
           <button id="copyPostIds" class="secondary small">Copy post IDs</button>
@@ -93,7 +119,7 @@
           <button id="downloadCsv" class="secondary small">Download CSV</button>
         </div>
       </div>
-      <div class="table-scroll">
+      <div class="table-scroll" role="region" aria-label="Creative previews table" tabindex="0">
         <table id="previewTable">
           <thead></thead>
           <tbody></tbody>
@@ -102,26 +128,14 @@
       <div class="hint" id="tableHint"></div>
     </section>
 
-    <button id="reviewDraft" class="secondary" hidden>Review draft run results</button>
-    <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+    </div>
+    <section id="accountWorkspace" class="account-workspace" aria-label="Ads Manager account utilities" hidden></section>
   </main>
 
   <footer class="footer">
-    <span id="sessionState">Session: unknown</span>
-    <span class="footer-sep">·</span>
-    <span id="versionLabel">v—</span>
-    <span class="footer-sep">·</span>
-    <a href="#" id="footerOptions">Settings</a>
+    <span id="sessionState" hidden>Session: unknown</span>
+    <span id="versionLabel"></span>
   </footer>
-
-  <div class="busy" id="busy" hidden>
-    <div class="busy-card">
-      <div class="spinner" aria-hidden="true"></div>
-      <div id="busyText">Working…</div>
-      <div class="busy-sub" id="busySub"></div>
-      <button id="stopDraft" class="secondary" hidden>Stop after current interaction</button>
-    </div>
-  </div>
 
   <dialog id="placementDialog" class="sheet" aria-labelledby="placementTitle">
     <form method="dialog">
@@ -155,9 +169,7 @@
         <label class="select-all"><input type="checkbox" id="selectAllAdsets" /> Select all loaded</label>
         <span class="hint" id="loadedCount" role="status" aria-live="polite"></span>
       </div>
-      <div class="adset-list" id="adsetList" aria-busy="false" aria-label="Ad sets">
-        <div class="hint">Loading ad sets…</div>
-      </div>
+      <div class="adset-list" id="adsetList" aria-busy="false" aria-label="Ad sets"></div>
       <div class="row gap between">
         <button id="loadMoreAdsets" class="link" type="button" hidden>Load more</button>
         <span class="hint" id="dupSummary" role="status" aria-live="polite">Select at least one ad set to create PAUSED ads.</span>
@@ -176,31 +188,14 @@
       <div class="dialog-actions">
         <button id="reloadAfterRun" class="secondary" type="button" hidden>Hard reload Ads Manager</button>
         <button id="copyResultDetails" class="secondary" type="button" hidden>Copy details</button>
-        <button id="dismissDraft" class="secondary" type="button" hidden>I reviewed this run</button>
         <button value="close" class="primary">Close</button>
       </div>
     </form>
   </dialog>
 
-  <dialog id="attachOneDialog" class="sheet" aria-labelledby="attachOneTitle">
+  <dialog id="confirmEnhanceDialog" class="sheet" aria-labelledby="confirmEnhanceTitle">
     <form method="dialog">
-      <h2 id="attachOneTitle">Attach which source post?</h2>
-      <p class="hint">The copied ad currently open will use this post. Nothing is published.</p>
-      <p class="hint" id="attachOneHint"></p>
-      <label class="hint">Editor tab
-        <select id="attachOneTab"></select>
-      </label>
-      <div id="attachOneList" class="check-list"></div>
-      <div class="dialog-actions">
-        <button value="cancel" class="secondary">Cancel</button>
-        <button id="confirmAttachOne" value="go" class="primary">Attach post</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="confirmEnhanceDialog" class="sheet">
-    <form method="dialog">
-      <h2>Turn off creative enhancements?</h2>
+      <h2 id="confirmEnhanceTitle">Turn off creative enhancements?</h2>
       <p class="hint">
         This will make changes to all of your selected ads and may reset the learning phase
         and social proof. Are you sure?
@@ -213,9 +208,9 @@
     </form>
   </dialog>
 
-  <dialog id="skipDialog" class="sheet">
+  <dialog id="skipDialog" class="sheet" aria-labelledby="skipTitle">
     <form method="dialog">
-      <h2>Skip this ad?</h2>
+      <h2 id="skipTitle">Skip this ad?</h2>
       <p id="skipReason" class="hint"></p>
       <div class="dialog-actions">
         <button value="cancel" class="secondary">Stop the batch</button>

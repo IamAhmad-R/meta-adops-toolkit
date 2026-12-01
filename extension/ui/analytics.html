@@ -5,33 +5,50 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Explore your saved Meta Ad Library samples in a local research dashboard.">
   <meta name="referrer" content="no-referrer">
-  <title>Ad Library Intelligence</title>
+  <title>Ad Library Intelligence | Meta AdOps Toolkit</title>
+  <link rel="icon" href="../icons/icon32.png" type="image/png">
+  <script src="appearance-init.js"></script>
+  <link rel="stylesheet" href="design-system.css">
   <link rel="stylesheet" href="analytics.css">
 </head>
 <body>
   <div class="workspace">
-    <aside class="rail">
-      <a class="brand" href="?view=overview"><img src="../icons/icon48.png" width="32" height="32" alt=""><span>Ad Library<br><strong>Intelligence</strong></span></a>
-      <nav id="navigation" aria-label="Research reports">
-        <a href="?view=overview">Overview</a>
-        <a href="?view=gallery">Creative Gallery</a>
-        <a href="?view=top-ads">Top Ads</a>
-        <a href="?view=advertisers">Top Advertisers</a>
-        <a href="?view=copies">Ad Copies</a>
-        <a href="?view=headlines">Headlines</a>
-        <a href="?view=landing">Landing Pages</a>
-        <a href="?view=trends">Trends</a>
-        <a href="?view=saved">Saved Research</a>
-        <a href="?view=manager">Ads Manager Tools</a>
-        <a href="?view=settings">Settings</a>
-      </nav>
-      <label class="theme">Theme
+    <header class="shell-header">
+      <a id="researchHome" class="brand" href="?view=overview">
+        <img src="../icons/icon32.png" width="28" height="28" alt="">
+        <strong>Meta AdOps Toolkit</strong>
+      </a>
+      <span class="workspace-label">Ad Library Intelligence</span>
+      <label class="theme">Appearance
         <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
       </label>
+    </header>
+    <aside class="rail">
+      <nav id="navigation" aria-label="Research reports">
+        <div class="nav-group" role="group" aria-labelledby="research-nav">
+          <span id="research-nav">Research</span>
+          <a href="?view=overview">Overview</a>
+          <a href="?view=gallery">Creative gallery</a>
+          <a href="?view=top-ads">Ad discovery</a>
+          <a href="?view=advertisers">Advertisers</a>
+          <a href="?view=trends">Trends</a>
+        </div>
+        <div class="nav-group" role="group" aria-labelledby="creative-nav">
+          <span id="creative-nav">Creative signals</span>
+          <a href="?view=copies">Ad copies</a>
+          <a href="?view=headlines">Headlines</a>
+          <a href="?view=landing">Landing pages</a>
+        </div>
+        <div class="nav-group" role="group" aria-labelledby="workspace-nav">
+          <span id="workspace-nav">Workspace</span>
+          <a href="?view=saved">Saved research</a>
+          <a href="?view=settings">Research settings</a>
+        </div>
+      </nav>
     </aside>
-    <main class="main">
+    <main class="main" id="mainContent">
       <header class="top">
-        <div><p id="reportContext" class="context">Research workspace</p><h1 id="title">Overview</h1></div>
+        <div><h1 id="title">Overview</h1><p id="reportContext" class="context" hidden></p></div>
         <a id="newResearch" class="primary" href="?view=import">New research</a>
       </header>
       <p id="notice" class="notice" role="status" hidden></p>
@@ -56,7 +73,7 @@
           </div>
         </details>
       </form>
-      <div id="report" aria-busy="true"><p class="empty">Loading saved research…</p></div>
+      <div id="report" aria-busy="true"><p class="empty" role="status">Loading saved research<span class="adops-dots" aria-hidden="true"></span></p></div>
       <noscript><p>Enable JavaScript to use local Ad Library reports.</p></noscript>
     </main>
   </div>

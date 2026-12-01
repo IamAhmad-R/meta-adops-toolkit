@@ -2,15 +2,15 @@ import { analyticsBrowserTests, compareIdle } from './analytics-browser-test.mjs
 import { accountUtilitiesBrowserTests } from './account-utilities-browser-test.mjs';
 // Real-browser regression tests for the extension. Loads extension/ as an
 // unpacked Chromium extension, drives the actual popup and sidebar, mocks every
-// Meta Graph response in the service worker, and terminates the worker during a
-// native draft run. No live Meta request or mutation is made.
+// Meta Graph response in the service worker. No live Meta request or mutation is made.
 //
 // Run with: npm run test:browser
 // Set CHROME_PATH to a Chromium/Chrome for Testing binary if auto-detection
 // picks the wrong one. A fresh temporary profile is used unless
 // AMH_KEEP_PROFILE=1 is set.
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +21,6 @@ const EXTENSION = join(ROOT, 'extension');
 const MANIFEST = JSON.parse(readFileSync(join(EXTENSION, 'manifest.json'), 'utf8'));
 const WORKER_PATH = MANIFEST.background.service_worker;
 const POPUP_PATH = MANIFEST.action.default_popup;
-const DRAFT_FIXTURE = readFileSync(join(ROOT, 'tools/fixtures/draft-worker.html'), 'utf8');
 const SIMPLE_FIXTURE = `<!doctype html>
 <html lang="en"><meta charset="utf-8"><title>Ads Manager fixture</title>
 <body><h1>Ads Manager synthetic fixture</h1>
@@ -41,7 +40,7 @@ const ADLIB_FIXTURE = `<!doctype html>
     <img src="${ADLIB_SVG_URL}" width="300" height="300" alt="Ad creative">
   </a>
 </body></html>`;
-const ADLIB_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#5b4bc4"/></svg>';
+const ADLIB_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#086d64"/></svg>';
 const ADLIB_PARTIAL_URL = 'https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=ALL&q=partial-fixture';
 const ADLIB_PARTIAL_A = 'https://www.facebook.com/adlib-fixture-a.svg';
 const ADLIB_PARTIAL_B = 'https://www.facebook.com/adlib-fixture-b.svg';
@@ -98,10 +97,10 @@ function findChrome() {
   return candidates.find((candidate) => existsSync(candidate)) || null;
 }
 
-async function withBrowser(task, extension = EXTENSION) {
+async function withBrowser(task, extension = EXTENSION, existingProfile) {
   const chrome = findChrome();
   if (!chrome) throw new Error('No Chrome/Chromium found. Set CHROME_PATH and retry.');
-  const profile = mkdtempSync(join(tmpdir(), 'amh-browser-test-'));
+  const profile = existingProfile || mkdtempSync(join(tmpdir(), 'amh-browser-test-'));
   const browser = await puppeteer.launch({
     executablePath: chrome,
     headless: true,
@@ -120,14 +119,16 @@ async function withBrowser(task, extension = EXTENSION) {
     await task(browser);
   } finally {
     await browser.close().catch(() => {});
-    if (process.env.AMH_KEEP_PROFILE) console.log(`     profile kept: ${profile}`);
-    else rmSync(profile, { recursive: true, force: true });
+    if (!existingProfile) {
+      if (process.env.AMH_KEEP_PROFILE) console.log(`     profile kept: ${profile}`);
+      else rmSync(profile, { recursive: true, force: true });
+    }
   }
 }
 
-async function startExtension(browser) {
+async function startExtension(browser, workerPath = WORKER_PATH) {
   const target = await browser.waitForTarget(
-    (candidate) => candidate.type() === 'service_worker' && candidate.url().endsWith(WORKER_PATH),
+    (candidate) => candidate.type() === 'service_worker' && candidate.url().endsWith(workerPath),
     { timeout: 20000 },
   );
   const worker = await target.worker();
@@ -135,13 +136,17 @@ async function startExtension(browser) {
   return { target, worker, id: new URL(target.url()).host };
 }
 
-async function openOptions(browser, id) {
+async function openOptions(browser, id, section = '') {
   const page = await browser.newPage();
-  await page.goto(`chrome-extension://${id}/ui/options.html`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`chrome-extension://${id}/ui/options.html${section ? '#' + section : ''}`, { waitUntil: 'domcontentloaded' });
   return page;
 }
 
 async function setCheckbox(page, id, enabled) {
+  const section = await page.$eval(`#${id}`, (element) => element.closest('[data-section]')?.dataset.section);
+  if (section && await page.$eval(`#${id}`, (element) => !element.getClientRects().length)) {
+    await page.click(`.settings-nav a[href="#${section}"]`);
+  }
   const checked = await page.$eval(`#${id}`, (element) => element.checked);
   if (checked !== enabled) await page.click(`#${id}`);
   // A default-true checkbox (sidebarMode) may not have a stored value yet;
@@ -195,27 +200,6 @@ function sourceAd(id, name, creativeId, postId) {
   };
 }
 
-function draftAd(id, creativeId, postId) {
-  return {
-    id,
-    name: 'Repeated name',
-    account_id: '200',
-    adset_id: '100',
-    creative: {
-      id: creativeId,
-      object_type: 'SHARE',
-      effective_object_story_id: `600_${postId}`,
-      asset_feed_spec: {
-        ad_formats: ['SINGLE_IMAGE'],
-        images: [{ hash: `img${id}` }],
-        bodies: [{ text: 'Static PDP' }],
-        titles: [{ text: 'Magnesium' }],
-      },
-      object_story_spec: { page_id: '600' },
-    },
-  };
-}
-
 function adset(id, name, status) {
   return {
     id,
@@ -242,7 +226,6 @@ async function installMock(worker) {
       adsetRequests: [],
       adsetResolvers: new Map(),
       adPosts: [],
-      draftReads: 0,
     };
     globalThis.__amhTest = mock;
     globalThis.fetch = async (input, init = {}) => {
@@ -252,14 +235,10 @@ async function installMock(worker) {
       const fields = parsed.searchParams.get('fields') || '';
 
       if (method === 'GET' && parsed.searchParams.get('ids')) {
-        return json(Object.fromEntries(Object.values(data.sourceAds).map((ad) => [ad.id, { id: ad.id, name: ad.name }])));
-      }
-      if (method === 'GET' && parsed.pathname.endsWith(`/${data.draftAdset.id}`) && fields.includes('is_dynamic_creative')) {
-        return json(data.draftAdset);
-      }
-      if (method === 'GET' && parsed.pathname.endsWith(`/${data.draftAdset.id}/ads`)) {
-        mock.draftReads += 1;
-        return json({ data: data.draftAds, paging: { cursors: {} } });
+        return json(Object.fromEntries(Object.values(data.sourceAds).map((ad) => [ad.id, {
+          ...ad, preview_shareable_link: `https://example.invalid/preview/${ad.id}`,
+          adset: { name: 'Prospecting' }, campaign: { name: 'Campaign One' },
+        }])));
       }
       if (method === 'GET' && /\/\d+$/.test(parsed.pathname) && fields.includes('account_id')) {
         const id = parsed.pathname.split('/').pop();
@@ -287,10 +266,6 @@ async function installMock(worker) {
       102: sourceAd('102', 'Source 102', 'creative-102', '702'),
       103: sourceAd('103', 'Source 103', 'creative-103', '703'),
     },
-    draftAdset: {
-      id: '100', name: 'Source ad set', account_id: '200', campaign_id: '300', is_dynamic_creative: false,
-    },
-    draftAds: [draftAd('401', '501', '701'), draftAd('402', '502', '702')],
   });
 }
 
@@ -470,29 +445,6 @@ async function waitForSelection(page, text) {
   );
 }
 
-async function getFixtureStats(page) {
-  return page.evaluate(() => window.__fixtureStats);
-}
-
-async function waitForDraftContentScript(worker) {
-  const tabs = await worker.evaluate(() => chrome.tabs.query({ url: 'https://adsmanager.facebook.com/*' }));
-  const tab = tabs.find((candidate) => candidate.url.includes('adsmanager')) || tabs[0];
-  assert.ok(tab?.id, 'Ads Manager fixture tab not found');
-  await until(async () => {
-    try {
-      const probe = await worker.evaluate(async (tabId) => chrome.tabs.sendMessage(
-        tabId,
-        { action: 'attachProbe' },
-        { frameId: 0 },
-      ), tab.id);
-      return probe?.build;
-    } catch {
-      return false;
-    }
-  }, 'native draft content script');
-  return tab.id;
-}
-
 async function run(name, task) {
   try {
     await task();
@@ -520,6 +472,20 @@ await run('real popup: Paused wins over a stale All response and creates only PA
 
     const popup = await openPopup(browser, worker);
     await waitForSelection(popup, '3 ads selected');
+    if (process.argv.includes('--popup-screenshots')) {
+      const capture = async (name) =>
+        (await popup.$('body')).screenshot({ path: join(ROOT, 'docs', 'screenshots', name) });
+      await popup.waitForFunction(() => !document.getElementById('adNames').hidden);
+      await capture('main.png');
+      await popup.click('button[data-feature="enhancements"]');
+      await popup.waitForSelector('#confirmEnhanceDialog[open]');
+      await capture('confirm.png');
+      await popup.click('#confirmEnhanceDialog button[value="cancel"]');
+      await popup.click('button[data-feature="previews"]');
+      await popup.waitForSelector('#previewTable tbody tr');
+      await capture('previews.png');
+      await popup.click('#backToMain');
+    }
     await popup.click('button[data-feature="duplicate"]');
     await popup.waitForFunction(() => document.getElementById('duplicateDialog')?.open, { timeout: 5000 });
 
@@ -634,14 +600,16 @@ await run('embedded sidebar loads the real helper on a fixture', async () => {
       { timeout: 10000 },
       MANIFEST.version,
     );
-    assert.equal(await frame.$eval('#selectionTitle', (element) => element.textContent), '1 ad set selected');
-    assert.equal(await frame.$eval('button[data-feature="draft"]', (element) => element.disabled), false);
+    await frame.waitForSelector('#creativeWorkspace', { visible: true });
+    assert.equal(await frame.$eval('#selectionTitle', (element) => element.textContent), 'No ads selected');
     assert.equal(await frame.$eval('button[data-feature="duplicate"]', (element) => element.disabled), true);
+    assert.equal(await frame.$eval('#accountContext', (element) => element.textContent), 'Account 200');
+    await frame.click('#accountTab');
+    await frame.waitForSelector('#accountWorkspace', { visible: true });
+    assert.deepEqual(await frame.$$eval('#accountWorkspace .action:not(:disabled) .action-title', (nodes) =>
+      nodes.map((node) => node.textContent)), ['Active Budget Calculator', 'Column Preset Manager']);
 
-    await fixture.evaluate(() => {
-      const sidebar = document.getElementById('amh-open-sidebar-host');
-      sidebar.shadowRoot.querySelector('.close').click();
-    });
+    await frame.click('#closeSidebar');
     await fixture.waitForFunction(
       () => document.getElementById('amh-open-sidebar-host')?.style.display === 'none',
       { timeout: 5000 },
@@ -657,102 +625,7 @@ await run('embedded sidebar loads the real helper on a fixture', async () => {
       return { width: rect.width, height: rect.height, title: frameElement.title };
     });
     assert.ok(iframeBox.width > 0 && iframeBox.height > 0, 'sidebar iframe has no size');
-    assert.equal(iframeBox.title, 'Ads Manager Helper');
-  });
-});
-
-await run('native draft: worker restart restores needs-inspection without a second Duplicate', async () => {
-  await withBrowser(async (browser) => {
-    const { worker, id } = await startExtension(browser);
-    await installMock(worker);
-    const options = await openOptions(browser, id);
-    await setCheckbox(options, 'sidebarMode', false);
-    await setCheckbox(options, 'autoRefresh', false);
-    await options.close();
-
-    const fixture = await browser.newPage();
-    await serveFixture(fixture, DRAFT_FIXTURE, ADSET_URL);
-    await fixture.bringToFront();
-    await waitForDraftContentScript(worker);
-
-    let popup = await openPopup(browser, worker);
-    await waitForSelection(popup, '1 ad set selected');
-    assert.equal(await popup.$eval('button[data-feature="draft"]', (element) => element.disabled), false);
-    await popup.click('button[data-feature="draft"]');
-
-    await until(async () => (await getFixtureStats(fixture))?.duplicateClicks === 1, 'the one accepted Duplicate click');
-    const beforeRestart = await getFixtureStats(fixture);
-    assert.equal(beforeRestart.duplicateClicks, 1);
-    assert.equal(beforeRestart.publishClicks, 0);
-    assert.ok(beforeRestart.postSubmissions <= 1, 'interruption should not submit more than the first post');
-
-    const oldTarget = browser.targets().find(
-      (candidate) => candidate.type() === 'service_worker' && candidate.url().endsWith(WORKER_PATH),
-    );
-    assert.ok(oldTarget, 'service worker target missing before restart');
-    await worker.close();
-
-    await until(async () => {
-      try {
-        const response = await popup.evaluate(() => chrome.runtime.sendMessage({ action: 'ping' }));
-        return response?.ok === true;
-      } catch {
-        return false;
-      }
-    }, 'service worker wake-up through normal messaging', 10000);
-
-    const newTarget = await browser.waitForTarget(
-      (candidate) => candidate.type() === 'service_worker' && candidate.url().endsWith(WORKER_PATH) && candidate !== oldTarget,
-      { timeout: 10000 },
-    );
-    const newWorker = await newTarget.worker();
-    assert.ok(newWorker, 'restarted service worker missing');
-
-    const run = await until(async () => {
-      const status = await popup.evaluate(() => chrome.runtime.sendMessage({ action: 'draftStatus' }));
-      const value = status?.result;
-      return value && value.result?.status !== 'running' ? value : null;
-    }, 'draft status after restart', 15000);
-
-    assert.ok(['needs-inspection', 'completed'].includes(run.result.status),
-      `unexpected status ${run.result.status}`);
-    assert.equal(run.result.duplicationAttempted, true);
-    assert.equal(run.result.rows.length, 2);
-
-    const stored = await newWorker.evaluate(() => chrome.storage.session.get('nativeDraftRun'));
-    assert.ok(stored.nativeDraftRun, 'nativeDraftRun missing from chrome.storage.session');
-    assert.equal(stored.nativeDraftRun.result.duplicationAttempted, true);
-    assert.ok(['needs-inspection', 'completed'].includes(stored.nativeDraftRun.result.status));
-    assert.equal((await getFixtureStats(fixture)).duplicateClicks, 1,
-      'a restarted worker must not click Duplicate again');
-
-    // Reopen the helper by reloading the still-open popup document. This reruns
-    // its init/refreshDraft path against the restarted worker.
-    await popup.reload({ waitUntil: 'domcontentloaded' });
-    await popup.waitForFunction(
-      (version) => document.getElementById('versionLabel')?.textContent === `v${version}`,
-      { timeout: 10000 },
-      MANIFEST.version,
-    );
-    await popup.waitForFunction(() => document.getElementById('reviewDraft')?.hidden === false, { timeout: 10000 });
-    assert.equal(await getFixtureStats(fixture).then((stats) => stats.duplicateClicks), 1);
-    await popup.click('#reviewDraft');
-    await popup.waitForFunction(
-      () => document.getElementById('resultTitle')?.textContent === 'Needs inspection',
-      { timeout: 5000 },
-    );
-    const resultText = await popup.$eval('#resultBody', (element) => element.innerText);
-    const unverified = run.result.rows.filter((row) => !row.attached || !row.saved);
-    if (unverified.length) {
-      assert.ok(resultText.includes('Needs attention'), 'partial rows are not grouped for attention');
-      for (const row of unverified) {
-        assert.ok(resultText.includes(row.name || 'Ad'), 'failed row is missing from the report');
-      }
-    } else {
-      assert.ok(resultText.includes('Verified unpublished drafts'), 'verified rows are not identified');
-    }
-    assert.ok(resultText.includes('Draft ad set: 101') || resultText.includes('Duplication was attempted'),
-      'the restored run does not identify the created draft or uncertain duplicate');
+    assert.equal(iframeBox.title, 'Meta AdOps Toolkit');
   });
 });
 
@@ -761,7 +634,7 @@ await run('Ads Library downloader: card control, settings and mocked download', 
     const { worker, id } = await startExtension(browser);
     await mockDownloads(worker);
 
-    const options = await openOptions(browser, id);
+    const options = await openOptions(browser, id, 'adlibrary-downloads');
     await options.waitForFunction(
       () => document.getElementById('adlibVideoQuality')?.value === 'hd',
       { timeout: 10000 },
@@ -865,7 +738,7 @@ await run('Ads Library downloader: partial carousel shows a warning, not a failu
     const { worker, id } = await startExtension(browser);
     await mockDownloadsPartial(worker);
 
-    const options = await openOptions(browser, id);
+    const options = await openOptions(browser, id, 'adlibrary-downloads');
     await options.waitForFunction(
       () => document.getElementById('adlibCarouselOutput')?.value === 'stitched',
       { timeout: 10000 },
@@ -917,17 +790,18 @@ await run('Ads Library downloader: partial carousel shows a warning, not a failu
 await run('settings updater: checks the latest GitHub release and offers the update', async () => {
   await withBrowser(async (browser) => {
     const { id } = await startExtension(browser);
-    const api = 'https://api.github.com/repos/IamAhmad-R/meta-ads-manager-clone-helper/releases/latest';
+    const api = 'https://api.github.com/repos/IamAhmad-R/meta-adops-toolkit/releases/latest';
     const release = {
       tag_name: 'v9.9.9',
       name: 'v9.9.9',
-      html_url: 'https://github.com/IamAhmad-R/meta-ads-manager-clone-helper/releases/tag/v9.9.9',
+      html_url: 'https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v9.9.9',
       body: 'Test release notes for the updater.',
       published_at: '2026-11-30T00:00:00Z',
       assets: [{
-        name: 'meta-ads-manager-clone-helper-9.9.9.zip',
-        browser_download_url: 'https://github.com/IamAhmad-R/meta-ads-manager-clone-helper/releases/download/v9.9.9/meta-ads-manager-clone-helper-9.9.9.zip',
+        name: 'meta-adops-toolkit-9.9.9.zip',
+        browser_download_url: 'https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v9.9.9/meta-adops-toolkit-9.9.9.zip',
         size: 1234,
+        digest: 'sha256:' + 'a'.repeat(64),
       }],
     };
 
@@ -944,7 +818,7 @@ await run('settings updater: checks the latest GitHub release and offers the upd
       }
       request.continue().catch(() => {});
     });
-    await options.goto(`chrome-extension://${id}/ui/options.html`, { waitUntil: 'domcontentloaded' });
+    await options.goto(`chrome-extension://${id}/ui/options.html#updates`, { waitUntil: 'domcontentloaded' });
     await options.waitForFunction(
       (version) => document.getElementById('updateCurrent')?.textContent === `v${version}`,
       { timeout: 10000 },
@@ -969,14 +843,14 @@ await run('settings updater: checks the latest GitHub release and offers the upd
 await run('settings updater: writes the release ZIP into the selected folder', async () => {
   await withBrowser(async (browser) => {
     const { id } = await startExtension(browser);
-    const api = 'https://api.github.com/repos/IamAhmad-R/meta-ads-manager-clone-helper/releases/latest';
-    const assetUrl = 'https://github.com/IamAhmad-R/meta-ads-manager-clone-helper/releases/download/v9.9.9/meta-ads-manager-clone-helper-9.9.9.zip';
+    const api = 'https://api.github.com/repos/IamAhmad-R/meta-adops-toolkit/releases/latest';
+    const assetUrl = 'https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v9.9.9/meta-adops-toolkit-9.9.9.zip';
     const zip = makeTestZip([
       {
         name: 'manifest.json',
         data: JSON.stringify({
           manifest_version: 3,
-          name: 'Meta Ads Manager Clone Helper',
+          name: 'Meta AdOps Toolkit',
           version: '9.9.9',
         }),
       },
@@ -986,13 +860,14 @@ await run('settings updater: writes the release ZIP into the selected folder', a
     const release = {
       tag_name: 'v9.9.9',
       name: 'v9.9.9',
-      html_url: 'https://github.com/IamAhmad-R/meta-ads-manager-clone-helper/releases/tag/v9.9.9',
+      html_url: 'https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v9.9.9',
       body: 'Release notes for the direct updater test.',
       published_at: '2026-11-30T00:00:00Z',
       assets: [{
-        name: 'meta-ads-manager-clone-helper-9.9.9.zip',
+        name: 'meta-adops-toolkit-9.9.9.zip',
         browser_download_url: assetUrl,
         size: zip.length,
+        digest: 'sha256:' + createHash('sha256').update(zip).digest('hex'),
       }],
     };
 
@@ -1009,7 +884,7 @@ await run('settings updater: writes the release ZIP into the selected folder', a
       }
       request.continue().catch(() => {});
     });
-    await options.goto(`chrome-extension://${id}/ui/options.html`, { waitUntil: 'domcontentloaded' });
+    await options.goto(`chrome-extension://${id}/ui/options.html#updates`, { waitUntil: 'domcontentloaded' });
     await options.waitForFunction(() => document.getElementById('updateCurrent')?.textContent?.startsWith('v'));
 
     const pickerType = await options.evaluate(() => typeof window.showDirectoryPicker);
@@ -1076,6 +951,78 @@ await run('settings updater: writes the release ZIP into the selected folder', a
     assert.equal(written.version, '9.9.9');
     assert.equal(written.scheduled, true);
   });
+});
+
+await run('in-place rebrand preserves Chrome identity, local research, presets, and preferences', async () => {
+  const testRoot = resolve(tmpdir());
+  const staging = mkdtempSync(join(testRoot, 'adops-rebrand-'));
+  const installation = join(staging, 'extension');
+  const profile = join(staging, 'profile');
+  const legacyWorker = 'src/migration-fixture-worker.js';
+  let originalId;
+  try {
+    cpSync(EXTENSION, installation, { recursive: true });
+    writeFileSync(join(installation, 'manifest.json'), JSON.stringify({
+      ...MANIFEST, name: 'Meta Ads Manager Clone Helper', version: '1.10.1',
+      background: { ...MANIFEST.background, service_worker: legacyWorker },
+    }));
+    writeFileSync(join(installation, legacyWorker), 'chrome.runtime.onInstalled.addListener(() => {});');
+    await withBrowser(async (browser) => {
+      const { id, worker } = await startExtension(browser, legacyWorker);
+      originalId = id;
+      await worker.evaluate(async () => {
+        await chrome.storage.local.set({
+          adLibraryTheme: 'dark',
+          accountColumnPresetsV1: [{ id: 'fixture', name: 'Weekly layout', level: 'ads', metrics: [{ name: 'Spend' }] }],
+          'adlib.settings.v1': { defaults: { videoQuality: 'sd' } },
+        });
+        await chrome.storage.sync.set({ nativeDraftAutomation: true, sidebarMode: false });
+      });
+      const legacy = await openOptions(browser, id);
+      assert.equal(await legacy.evaluate(() => chrome.runtime.getManifest().name), 'Meta Ads Manager Clone Helper');
+      await legacy.evaluate(async () => {
+        const { createSession } = await import(chrome.runtime.getURL('src/analytics/database.js'));
+        await createSession({ id: 'migration-test', name: 'Saved search fixture', count: 0, status: 'completed', updatedAt: 1 });
+      });
+    }, installation, profile);
+    cpSync(EXTENSION, installation, { recursive: true, force: true });
+    await withBrowser(async (browser) => {
+      const { id } = await startExtension(browser);
+      assert.equal(id, originalId);
+      const upgraded = await browser.newPage();
+      await upgraded.goto(`chrome-extension://${id}/ui/options.html#appearance`);
+      assert.equal(await upgraded.evaluate(() => chrome.runtime.getManifest().name), MANIFEST.name);
+      await upgraded.waitForFunction(() => {
+        const picker = document.getElementById('appTheme');
+        return picker?.value === 'dark' && document.documentElement.dataset.theme === 'dark';
+      });
+      await upgraded.waitForFunction(async () => !Object.hasOwn(await chrome.storage.sync.get('nativeDraftAutomation'), 'nativeDraftAutomation'));
+      const data = await upgraded.evaluate(async () => {
+        const { listPresets } = await import(chrome.runtime.getURL('src/features/column-presets.js'));
+        const { openDatabase } = await import(chrome.runtime.getURL('src/analytics/database.js'));
+        const db = await openDatabase();
+        const name = await new Promise((resolve, reject) => {
+          const request = db.transaction('sessions').objectStore('sessions').get('migration-test');
+          request.onsuccess = () => resolve(request.result?.name);
+          request.onerror = () => reject(request.error);
+        });
+        const settings = await chrome.storage.local.get('adlib.settings.v1');
+        return { id: chrome.runtime.id, name, preset: (await listPresets())[0].name,
+          sidebar: (await chrome.storage.sync.get('sidebarMode')).sidebarMode,
+          quality: settings['adlib.settings.v1'].defaults.videoQuality };
+      });
+      assert.deepEqual(data, { id, name: 'Saved search fixture', preset: 'Weekly layout', sidebar: false, quality: 'sd' });
+      if (process.argv.includes('--screenshots')) {
+        await upgraded.click('.settings-nav a[href="#ads-manager"]');
+        await upgraded.waitForSelector('#ads-manager', { visible: true });
+        await upgraded.screenshot({ path: join(ROOT, 'docs/screenshots/settings.png') });
+      }
+    }, installation, profile);
+  } finally {
+    assert.equal(dirname(staging), testRoot);
+    assert.ok(staging.startsWith(join(testRoot, 'adops-rebrand-')));
+    rmSync(staging, { recursive: true, force: true });
+  }
 });
 
 await analyticsBrowserTests({ run, withBrowser, startExtension, serveFixture, until, delay, root: ROOT });

@@ -16,6 +16,8 @@ Vendored with only these changes:
    its existing popup/sidebar action.
 4. The content script checks the `adLibraryDownloader` sync setting before
    mounting. It defaults to on; reload the Ads Library tab after changing it.
+5. The inline download and settings controls use the toolkit’s graphite and teal
+   palette and a reduced-motion-aware loading indicator.
 
 The downloader keeps its own `adlib.*` local-storage keys and does not share
 state with the Ads Manager workflows. All Graph API code remains in this

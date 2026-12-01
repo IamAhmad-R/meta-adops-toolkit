@@ -1,6 +1,5 @@
 export const FEATURE_DEFAULTS = Object.freeze({
   creativeOperations: true,
-  nativeDraftAutomation: true,
   activeBudgetCalculator: true,
   columnPresetManager: true,
   adsLibraryBrandTab: true,
@@ -9,7 +8,6 @@ export const FEATURE_DEFAULTS = Object.freeze({
 
 export const FEATURES = Object.freeze([
   { key: 'creativeOperations', label: 'Creative Operations' },
-  { key: 'nativeDraftAutomation', label: 'Native Draft Automation' },
   { key: 'activeBudgetCalculator', label: 'Active Budget Calculator' },
   { key: 'columnPresetManager', label: 'Column Preset Manager' },
   { key: 'adsLibraryBrandTab', label: 'Ad Library Brand Navigation' },

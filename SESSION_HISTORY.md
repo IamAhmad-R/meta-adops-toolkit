@@ -6,6 +6,26 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-01 — Meta AdOps Toolkit 2.0
+
+**Date:** 2026-12-01
+
+**Task:** Redesign and rebrand the extension, remove experimental native drafts, and migrate the GitHub updater.
+
+**Problem:** Account tools sat below a long action stack, themes varied across pages, and the native draft workflow had no demonstrated live path to preserving unpublished state and post identity together.
+
+**Root Cause:** The popup grew as a list of feature cards, each page owned its theme, and the previous updater was bound to the original repository and exact manifest name. Public copy endpoints offered status options for API-created entities, while the native draft workflow depended on synthetic accessibility fixtures.
+
+**Solution:** Introduce shared graphite-and-teal tokens, compact context navigation, account and research workspaces, sectional settings, and an original icon. Retire draft-only functionality and state while retaining the creative API mutation lock. Move the updater to the renamed repository and validate the asset path, size, SHA-256 digest, and manifest. Preserve the extension directory and storage namespaces for in-place migration.
+
+**Files Modified:** Extension manifest, icons, account/research/settings/popup surfaces, worker and updater, downloader presentation, package metadata, tests, screenshots, and project documentation.
+
+**Verification:** Node and real Chromium fixtures cover the design workflows, updater validation, and Chrome profile migration. [Scope and evidence for the draft retirement](docs/decisions/ad-set-drafts.md).
+
+**Lessons Learned:** The installed updater validates its existing identity by design. A name and repository change needs a documented manual bridge. Keeping an unpacked installation at the same absolute path preserves the Chrome origin used by its data.
+
+**Future Notes:** Verify remaining live Ads Manager column-capture gaps with the sanitized export when an authenticated tab is available. Complete trademark and Chrome Web Store publication review before distribution through a store.
+
 ## 2026-12-01 — Account utility progress and column capture reliability (v1.10.1)
 
 **Date:** 2026-12-01

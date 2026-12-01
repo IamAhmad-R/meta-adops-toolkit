@@ -18,6 +18,20 @@ const KEYS = [
 ];
 
 const status = document.getElementById('status');
+const navLinks = [...document.querySelectorAll('.settings-nav a')];
+const panels = [...document.querySelectorAll('[data-section]')];
+function showSection() {
+  const section = navLinks.some((link) => link.hash === location.hash) ? location.hash.slice(1) : 'general';
+  for (const link of navLinks) {
+    if (link.hash === '#' + section) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  for (const panel of panels) panel.hidden = panel.dataset.section !== section;
+}
+window.addEventListener('hashchange', showSection);
+showSection();
+globalThis.AdOpsAppearance.bind(document.getElementById('appTheme'), (error) => setStatus(error.message));
+document.getElementById('aboutVersion').textContent = `v${chrome.runtime.getManifest().version}`;
 
 function setStatus(text) {
   status.textContent = text;

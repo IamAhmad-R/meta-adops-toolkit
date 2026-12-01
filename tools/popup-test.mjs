@@ -70,7 +70,7 @@ function page(data, after = null) {
   return { data, paging: after ? { cursors: { after } } : { cursors: {} } };
 }
 
-async function createPopup({ draftStatus = null } = {}) {
+async function createPopup() {
   const dom = new JSDOM(POPUP_HTML, {
     url: 'https://extension.invalid/ui/popup.html',
     pretendToBeVisual: true,
@@ -121,8 +121,6 @@ async function createPopup({ draftStatus = null } = {}) {
         if (message.action === 'ping') return Promise.resolve({ ok: true, result: { hasToken: true } });
         if (message.action === 'adNames') return Promise.resolve({ ok: true, result: {} });
         if (message.action === 'accountId') return Promise.resolve({ ok: true, result: '900001' });
-        if (message.action === 'draftStatus') return Promise.resolve({ ok: true, result: draftStatus });
-        if (message.action === 'snapshotInfo') return Promise.resolve({ ok: true, result: null });
         return Promise.resolve({ ok: true, result: null });
       },
       onMessage: { addListener() {} },
@@ -265,7 +263,7 @@ await run('a stale All-statuses response cannot repopulate a Paused list', async
       `unexpected summary: ${popup.$('dupSummary').textContent}`);
     assert(!popup.$('confirmDuplicate').disabled, 'Duplicate must enable for a current row');
     popup.$('confirmDuplicate').click();
-    await until(() => popup.duplicateCalls.length === 1, 'duplicate message');
+    await until(() => popup.$('resultDialog').open, 'duplicate completed');
     equal(popup.duplicateCalls[0].sourceAdIds, ['101', '102', '103'], 'source ad ids');
     equal(popup.duplicateCalls[0].adsetIds, ['p1'], 'target ad set ids');
   } finally {
@@ -306,7 +304,7 @@ await run('an old selection cannot submit while the new filter page is loading',
 
     selectRow(popup, 'Paused Two');
     popup.$('confirmDuplicate').click();
-    await until(() => popup.duplicateCalls.length === 1, 'duplicate message');
+    await until(() => popup.$('resultDialog').open, 'duplicate completed');
     equal(popup.duplicateCalls[0].adsetIds, ['p2'], 'target ad set ids');
   } finally {
     popup.cleanup();
@@ -358,7 +356,7 @@ await run('rapid Active/Paused switches keep only the latest generation', async 
 
     selectRow(popup, 'Active Latest');
     popup.$('confirmDuplicate').click();
-    await until(() => popup.duplicateCalls.length === 1, 'duplicate message');
+    await until(() => popup.$('resultDialog').open, 'duplicate completed');
     equal(popup.duplicateCalls[0].adsetIds, ['a3'], 'target ad set ids');
   } finally {
     popup.cleanup();
@@ -400,7 +398,7 @@ await run('a filter change during Load more discards the stale page', async () =
 
     selectRow(popup, 'Paused One');
     popup.$('confirmDuplicate').click();
-    await until(() => popup.duplicateCalls.length === 1, 'duplicate message');
+    await until(() => popup.$('resultDialog').open, 'duplicate completed');
     equal(popup.duplicateCalls[0].adsetIds, ['p1'], 'target ad set ids');
   } finally {
     popup.cleanup();
@@ -438,41 +436,8 @@ await run('normal Load more, search and pagination still work', async () => {
     assert(popup.$('dupSummary').textContent === 'Create 6 PAUSED ads in 2 ad sets.',
       `unexpected 3x2 summary: ${popup.$('dupSummary').textContent}`);
     popup.$('confirmDuplicate').click();
-    await until(() => popup.duplicateCalls.length === 1, 'duplicate message');
+    await until(() => popup.$('resultDialog').open, 'duplicate completed');
     equal(popup.duplicateCalls[0].adsetIds, ['a1', 'a2'], 'target ad set ids');
-  } finally {
-    popup.cleanup();
-  }
-});
-
-await run('partial draft rows are split into verified and needs-attention groups', async () => {
-  const popup = await createPopup({
-    draftStatus: {
-      runId: 'run-partial',
-      stopRequested: false,
-      result: {
-        mode: 'draft',
-        status: 'needs-inspection',
-        phase: 'Needs inspection',
-        duplicationAttempted: true,
-        draftAdsetId: '101',
-        error: 'The saved draft structure could not be verified.',
-        rows: [
-          { name: 'Ad A', sourceAdId: '401', postId: '701', pageId: '600', draftAdId: '411', attached: true, saved: true },
-          { name: 'Ad B', sourceAdId: '402', postId: '702', pageId: '600', draftAdId: '412', attached: false, saved: false, error: 'save not verified' },
-        ],
-      },
-    },
-  });
-  try {
-    await until(() => popup.$('resultTitle').textContent === 'Needs inspection', 'draft result dialog');
-    const text = popup.$('resultBody').textContent;
-    assert(text.includes('Verified unpublished drafts'), 'verified group missing');
-    assert(text.includes('Needs attention'), 'needs-attention group missing');
-    assert(text.includes('Ad A') && text.includes('Ad B'), 'row names missing');
-    assert(text.includes('save not verified'), 'failed row reason missing');
-    assert(popup.$('reviewDraft').hidden === false, 'review action must be visible');
-    assert(popup.$('dismissDraft').hidden === false, 'dismiss action must be visible');
   } finally {
     popup.cleanup();
   }

@@ -17,45 +17,24 @@ function createHost() {
   style.textContent = `
     :host { all: initial; }
     .panel {
-      position: relative;
-      width: min(500px, 100vw);
+      width: min(480px, 100vi);
       height: 100vh;
-      background: #f0f2ff;
-      box-shadow: -6px 0 24px rgba(0, 0, 0, 0.25);
-      overflow: hidden;
+      color-scheme: light dark;
+      border-inline-start: 1px solid GrayText;
+      background: Canvas;
+      overflow: clip;
     }
     iframe { width: 100%; height: 100%; border: 0; display: block; }
-    .close {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      z-index: 2;
-      width: 28px;
-      height: 28px;
-      border: 0;
-      border-radius: 50%;
-      background: #dd4254;
-      color: #fff;
-      font: 20px/1 system-ui, sans-serif;
-      cursor: pointer;
-    }
   `;
 
   const panel = document.createElement('div');
   panel.className = 'panel';
 
-  const close = document.createElement('button');
-  close.className = 'close';
-  close.type = 'button';
-  close.setAttribute('aria-label', 'Close helper');
-  close.textContent = '×';
-  close.addEventListener('click', () => hideSidebar());
-
   const frame = document.createElement('iframe');
   frame.src = chrome.runtime.getURL('ui/popup.html?mode=sidebar');
-  frame.title = 'Ads Manager Helper';
+  frame.title = 'Meta AdOps Toolkit';
 
-  panel.append(frame, close);
+  panel.append(frame);
   shadow.append(style, panel);
   return host;
 }

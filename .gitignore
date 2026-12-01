@@ -5,6 +5,7 @@ tools/*.part
 
 # Local analysis of the store build (third-party artefact, not published)
 analysis/
+.hallmark/
 
 # OS / editor noise
 .DS_Store

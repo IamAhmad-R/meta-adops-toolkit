@@ -1,4 +1,4 @@
-import { siteContext } from '../src/core/context.js';
+import { managerAccount, siteContext } from '../src/core/context.js';
 import { owningTab } from './research-panel.js';
 import { featureSettings } from '../src/core/features.js';
 import { toCsv, PREVIEW_COLUMNS, downloadCsv, copyText } from '../src/lib/csv.js';
@@ -15,9 +15,7 @@ const state = {
   accountId: null,
   previewRows: [],
   lastKey: '',
-  draftSelection: null,
-  draftRun: null,
-  draftShown: null,
+  creativeEnabled: true,
 };
 
 const els = {
@@ -57,10 +55,6 @@ async function send(action, payload = {}) {
 const activeTab = owningTab;
 
 async function hardReload() {
-  if (lastResults?.mode === 'draft' || await send('draftStatus')) {
-    showStatus('Native draft review is open. This helper will not reload Ads Manager.', 'error');
-    return;
-  }
   const tab = await activeTab();
   if (!tab?.id) return;
   try {
@@ -87,55 +81,32 @@ function applySelection(adIds, { isHash = false } = {}) {
   state.previewRows = [];
   renderSelection();
   loadNames();
-  setSessionHint();
 }
 
 function renderSelection() {
   const count = state.adIds.length;
-  let title = `${count} ads selected`;
-  if (count === 1) title = '1 ad selected';
-  else if (count === 0 && state.draftSelection) title = '1 ad set selected';
+  const title = state.creativeEnabled ? count === 0 ? 'No ads selected' : `${count} ad${count === 1 ? '' : 's'} selected` :
+    'Creative Tools are off';
   if (els.selectionTitle.textContent !== title) els.selectionTitle.textContent = title;
-  if (count === 0) {
-    els.selectionSub.textContent = state.draftSelection ? 'Ready for native draft duplication.' : state.isHash
-      ? 'Selection is hash-only — enter ad IDs manually.'
-      : 'Select ads in Ads Manager, or enter IDs manually.';
-  } else {
-    const account = state.accountId ? ` · account ${state.accountId}` : '';
-    els.selectionSub.textContent = `Ready to run${account}`;
-  }
-  els.hashNotice.hidden = !state.isHash;
-  const runRunning = state.draftRun?.result?.status === 'running';
-  const runLocked = state.draftRun?.result?.kind === 'attach'
-    ? state.draftRun?.result?.rows?.some((row) => row.attached || row.saved)
-    : state.draftRun?.result?.duplicationAttempted === true;
-  $('actions').querySelectorAll('button[data-feature]').forEach((button) => {
-    const feature = button.dataset.feature;
-    if (feature === 'draft' || feature === 'capture') {
-      button.disabled = runRunning || runLocked || !state.draftSelection;
-    } else if (feature === 'attach') {
-      button.disabled = runRunning || runLocked || count === 0;
-    } else if (feature === 'attachOne') {
-      button.disabled = runRunning || runLocked || count !== 1;
-    } else {
-      // Other mutations stay blocked while any draft run is open, because the
-      // background also refuses them until the run is reviewed.
-      button.disabled = Boolean(state.draftRun) || count === 0;
-    }
+  els.selectionSub.textContent = !state.creativeEnabled ? 'Enable Creative Operations in Feature Management.' :
+    count ? 'Creative actions use this selection.' :
+      state.isHash ? 'Enter ad IDs manually to use Creative Tools.' :
+        'Select ads in Ads Manager or enter their IDs manually.';
+  els.hashNotice.hidden = !state.creativeEnabled || !state.isHash;
+  els.toggleManual.hidden = els.refresh.hidden = !state.creativeEnabled;
+  els.manualWrap.hidden = !state.creativeEnabled || !state.manual;
+  els.actions.querySelectorAll('button[data-feature]').forEach((button) => {
+    button.disabled = !state.creativeEnabled || count === 0 || !els.busy.hidden;
   });
-  $('draftSelection').textContent = state.draftSelection
-    ? `Ad set ${state.draftSelection} · One copy · Unpublished draft · Experimental English UI profile`
-    : 'Select one source ad set · Unpublished draft only';
 }
 
 async function refreshSelection() {
   const tab = await activeTab();
-  state.draftSelection = null;
   if (!tab || !isAdsManager(tab.url)) {
     state.adIds = [];
     state.isHash = false;
     els.selectionTitle.textContent = 'Open Meta Ads Manager';
-    els.selectionSub.textContent = 'This helper only runs on adsmanager.facebook.com.';
+    els.selectionSub.textContent = 'Open an Ads Manager tab to select ads.';
     els.hashNotice.hidden = true;
     els.adNames.hidden = true;
     $('actions').querySelectorAll('button').forEach((button) => {
@@ -144,10 +115,12 @@ async function refreshSelection() {
     return;
   }
   const parsed = parseAdIdsFromUrl(tab.url);
-  const params = new URL(tab.url).searchParams;
-  const adsetId = params.get('selected_adset_ids');
-  if (/^\d+$/.test(adsetId || '') && /^\d+$/.test(params.get('act') || '') && !params.get('selected_ad_ids')) {
-    state.draftSelection = adsetId;
+  const account = managerAccount(tab.url)?.accountId;
+  if (account !== state.selectionAccount) {
+    state.selectionAccount = account;
+    state.accountId = null;
+    state.lastKey = '';
+    state.manual = false;
   }
   renderSelection();
   if (state.manual && !parsed.adIds.length) return;
@@ -156,18 +129,22 @@ async function refreshSelection() {
 
 async function loadNames() {
   const ids = state.adIds.slice(0, 50);
-  if (!ids.length) {
+  const key = state.lastKey;
+  if (!state.creativeEnabled || !ids.length) {
     els.adNames.hidden = true;
     return;
   }
   try {
     const names = await send('adNames', { adIds: ids });
+    if (key !== state.lastKey || !state.creativeEnabled) return;
     state.names = names;
     const entries = Object.entries(names).filter(([id]) => /^\d+$/.test(id));
     els.adNames.replaceChildren();
     for (const [id, name] of entries.slice(0, 12)) {
       const row = document.createElement('div');
-      row.textContent = `${name || '(no name)'} · ${id}`;
+      const identifier = document.createElement('span');
+      identifier.textContent = id;
+      row.append(name || 'Unnamed ad', identifier);
       els.adNames.appendChild(row);
     }
     if (state.adIds.length > 12) {
@@ -177,7 +154,7 @@ async function loadNames() {
     }
     els.adNames.hidden = entries.length === 0;
   } catch (error) {
-    els.adNames.hidden = true;
+    if (key === state.lastKey) els.adNames.hidden = true;
     void error;
   }
 }
@@ -197,16 +174,24 @@ function secondsSince(start) {
 }
 
 function setBusy(message, sub = '') {
-  els.busyText.textContent = message;
+  els.busyText.textContent = message.replace(/(?:…|\.{1,3})$/, '');
   els.busySub.textContent = sub;
-  els.busy.hidden = false;
+  if (els.busy.hidden) {
+    els.busy.hidden = false;
+    els.refresh.disabled = els.toggleManual.disabled = $('applyManual').disabled = true;
+    renderSelection();
+  }
 }
 
 function clearBusy() {
   els.busy.hidden = true;
+  els.refresh.disabled = els.toggleManual.disabled = $('applyManual').disabled = false;
+  renderSelection();
 }
 
 async function setSessionHint() {
+  els.sessionState.hidden = !state.creativeEnabled;
+  if (!state.creativeEnabled) return;
   try {
     const { hasToken } = await send('ping');
     els.sessionState.textContent = hasToken ? 'Session: connected' : 'Session: open Ads Manager';
@@ -229,11 +214,10 @@ function showResults(title, groups, details = null) {
   body.replaceChildren();
   lastResults = details;
   $('copyResultDetails').hidden = !details;
-  $('dismissDraft').hidden = details?.mode !== 'draft';
   const canReload = Array.isArray(details)
     ? details.some((row) => row.success)
     : Boolean(details?.adsetId || details?.campaignId);
-  $('reloadAfterRun').hidden = details?.mode === 'draft' || !canReload;
+  $('reloadAfterRun').hidden = !canReload;
 
   for (const group of groups) {
     if (!group.items.length) continue;
@@ -479,7 +463,7 @@ async function runPreviews() {
     state.previewRows = rows;
     clearBusy();
     renderPreviewTable(rows);
-    $('tableHint').textContent = `${rows.length} of ${state.adIds.length} ads returned data · ${secondsSince(started)}. Copy or download as CSV.`;
+    $('tableHint').textContent = `${rows.length} of ${state.adIds.length} ads returned data in ${secondsSince(started)}. Scroll the table for more columns.`;
     els.tableView.hidden = false;
     $('actions').hidden = true;
     $('selectionCard').hidden = true;
@@ -554,6 +538,7 @@ const adsetState = {
   after: null,
   selected: new Set(),
   loading: false,
+  error: '',
   statuses: [],
   search: '',
 };
@@ -580,18 +565,20 @@ function renderAdsets() {
   list.replaceChildren();
   list.setAttribute('aria-busy', String(adsetState.loading));
 
-  const loadedText = `${adsetState.items.length} loaded`;
-  if ($('loadedCount').textContent !== loadedText) $('loadedCount').textContent = loadedText;
+  const loaded = $('loadedCount');
+  const loadedText = adsetState.loading ? 'Loading ad sets' : `${adsetState.items.length} loaded`;
+  if (loaded.textContent !== loadedText) loaded.textContent = loadedText;
+  loaded.classList.toggle('adops-dots', adsetState.loading);
   const selectAll = $('selectAllAdsets');
   selectAll.checked = visible.length > 0 && visible.every((adset) => adsetState.selected.has(adset.id));
   selectAll.indeterminate =
     !selectAll.checked && visible.some((adset) => adsetState.selected.has(adset.id));
 
-  if (!visible.length) {
+  if (adsetState.error || (!visible.length && !adsetState.loading)) {
     const hint = document.createElement('div');
     hint.className = 'hint';
-    hint.setAttribute('role', 'status');
-    hint.textContent = adsetState.loading ? 'Loading ad sets…' : 'No ad sets match.';
+    hint.setAttribute('role', adsetState.error ? 'alert' : 'status');
+    hint.textContent = adsetState.error || 'No ad sets match.';
     list.appendChild(hint);
     updateDuplicateSummary();
     return;
@@ -678,6 +665,7 @@ async function loadAdsets({ reset = false } = {}) {
   const after = reset ? null : adsetState.after;
   const statuses = [...adsetState.statuses];
   adsetState.loading = true;
+  adsetState.error = '';
   renderAdsets();
   try {
     if (!state.accountId) {
@@ -696,11 +684,7 @@ async function loadAdsets({ reset = false } = {}) {
     $('loadMoreAdsets').hidden = !adsetState.after;
   } catch (error) {
     if (request !== adsetRequest) return;
-    const hint = document.createElement('div');
-    hint.className = 'hint';
-    hint.setAttribute('role', 'alert');
-    hint.textContent = error.message;
-    $('adsetList').replaceChildren(hint);
+    adsetState.error = error.message;
     showStatus(error.message, 'error');
   } finally {
     if (request === adsetRequest) {
@@ -739,246 +723,6 @@ async function runDuplication() {
   }
 }
 
-// Native drafts run in the content script, so closing the popup does not lose
-// the operation. Session checkpoints restore progress/results when reopened.
-let checkingDraft = false;
-async function refreshDraft() {
-  if (checkingDraft) return;
-  checkingDraft = true;
-  try {
-    const run = await send('draftStatus');
-    state.draftRun = run;
-    $('reviewDraft').hidden = !run || run.result.status === 'running';
-    renderSelection();
-    if (!run) return;
-    const result = run.result;
-    $('stopDraft').hidden = result.status !== 'running';
-    $('stopDraft').disabled = run.stopRequested;
-    if (result.status === 'running') {
-      setBusy(result.phase, run.stopRequested
-        ? 'Stopping between interactions…'
-        : 'Keep this Ads Manager tab open. Do not change its selection.');
-      return;
-    }
-    clearBusy();
-    if (state.draftShown === run.runId) return;
-    state.draftShown = run.runId;
-    const rows = result.rows || [];
-    const attach = result.kind === 'attach';
-    const rowText = (row) => `${row.name || 'Ad'} [${row.sourceAdId}] → post ${row.postId} (Page ${row.pageId})` +
-      ` → ${attach ? 'copied ad' : 'draft'} ${row.draftAdId || 'unidentified'}` +
-      ` · attached: ${row.attached ? 'verified' : 'not verified'}` +
-      ` · saved: ${row.saved ? 'verified' : 'not verified'}` +
-      `${row.note ? ` · ${row.note}` : ''}`;
-    const verified = rows.filter((row) => row.attached && row.saved);
-    const needsAttention = rows.filter((row) => !(row.attached && row.saved));
-    const completedTitle = attach ? 'Attached original posts' : 'Saved unpublished drafts';
-    const groups = [{
-      title: result.status === 'completed' ? completedTitle : 'Run details',
-      kind: result.status === 'completed' ? 'ok' : 'fail',
-      items: [
-        result.error || result.phase,
-        result.draftAdsetId ? `${attach ? 'Copied' : 'Draft'} ad set: ${result.draftAdsetId}` :
-          result.duplicationAttempted ? 'Duplication was attempted; its outcome needs inspection.' :
-            attach ? 'No posts were attached.' : 'No duplication was attempted.',
-        `No automatic reload. Inspect the ${attach ? 'ads' : 'drafts'} in Ads Manager before starting another run.`,
-      ],
-    }];
-    if (verified.length) {
-      groups.push({
-        title: attach ? 'Verified attached posts' : 'Verified unpublished drafts',
-        kind: 'ok',
-        items: verified.map(rowText),
-      });
-    }
-    if (needsAttention.length) {
-      groups.push({
-        title: 'Needs attention',
-        kind: 'fail',
-        items: needsAttention.map((row) => `${rowText(row)}${row.error ? ` · ${row.error}` : ''}`),
-      });
-    }
-    if (resultDialog.open) resultDialog.close();
-    showResults(result.phase, groups, result);
-    showStatus(result.phase, result.status === 'completed' ? 'ok' : 'error');
-  } finally { checkingDraft = false; }
-}
-
-async function runDraft() {
-  showStatus('');
-  state.draftShown = null;
-  setBusy('Reading source ads', 'Creates an unpublished draft; stops if a step cannot be verified.');
-  try {
-    const tab = await activeTab();
-    await send('draftStart', { tabId: tab.id });
-    await refreshDraft();
-  } catch (error) {
-    clearBusy();
-    showStatus(error.message, 'error');
-  }
-}
-
-async function refreshSnapshot() {
-  try {
-    const info = await send('snapshotInfo');
-    $('captureSub').textContent = info
-      ? `Captured ${info.count} post${info.count === 1 ? '' : 's'} from “${info.name}”`
-      : 'Read the selected ad set’s ads and post IDs';
-  } catch {
-    $('captureSub').textContent = 'Read the selected ad set’s ads and post IDs';
-  }
-}
-
-async function runCapture() {
-  showStatus('');
-  setBusy('Reading source ads…', 'The source ad set stays unchanged.');
-  try {
-    const tab = await activeTab();
-    const result = await send('captureSource', { tabId: tab.id });
-    clearBusy();
-    await refreshSnapshot();
-    showStatus(
-      `Captured ${result.count} post${result.count === 1 ? '' : 's'} from “${result.name}”. ` +
-      'Duplicate the ad set in Ads Manager, select the copied ads, then click Attach captured posts.',
-      'ok',
-    );
-  } catch (error) {
-    clearBusy();
-    showStatus(error.message, 'error');
-  }
-}
-
-async function runAttach() {
-  showStatus('');
-  state.draftShown = null;
-  setBusy('Matching selected ads', 'Select every copied ad in the Ads table first.');
-  try {
-    const tab = await activeTab();
-    await send('attachStart', { tabId: tab.id });
-    await refreshDraft();
-  } catch (error) {
-    clearBusy();
-    showStatus(error.message, 'error');
-  }
-}
-
-function showStartError(error) {
-  clearBusy();
-  const details = { mode: 'error', kind: 'attach', status: 'stopped', phase: 'Could not start',
-    rows: [], duplicationAttempted: false, error: error.message };
-  showResults('Could not start', [{ kind: 'fail', title: 'Stopped', items: [error.message] }], details);
-  showStatus(error.message, 'error');
-}
-
-async function openAttachOne() {
-  showStatus('');
-  try {
-    const info = await send('snapshotInfo');
-    if (!info?.rows?.length) {
-      showStatus('Capture source posts first: select the source ad set and click Capture source posts.', 'error');
-      return;
-    }
-    const list = $('attachOneList');
-    list.replaceChildren();
-    const confirm = $('confirmAttachOne');
-    confirm.disabled = true;
-    const tabs = await chrome.tabs.query({ url: 'https://*.facebook.com/*' });
-    const candidates = tabs.filter((tab) => isAdsManager(tab.url));
-    if (!candidates.length) {
-      showStatus('Open Ads Manager in a tab first.', 'error');
-      return;
-    }
-    const active = await activeTab();
-    const tabSelect = $('attachOneTab');
-    tabSelect.replaceChildren();
-    for (const tab of candidates) {
-      let path = '';
-      let ids = [];
-      try {
-        const url = new URL(tab.url);
-        path = url.pathname;
-        ids = (url.searchParams.get('selected_ad_ids') || '').split(',').filter(Boolean);
-      } catch { /* keep empty */ }
-      const option = document.createElement('option');
-      option.value = String(tab.id);
-      option.textContent = `${(tab.title || 'Ads Manager').slice(0, 60)} — ${path}` +
-        (ids.length === 1 ? ` · ad ${ids[0]}` : '');
-      tabSelect.appendChild(option);
-    }
-    const preferred = candidates.find((tab) => tab.id === active?.id) || candidates[0];
-    if (preferred) tabSelect.value = String(preferred.id);
-    $('attachOneHint').textContent = state.adIds.length === 1
-      ? `Open ad: ${state.adIds[0]}. Pick the captured source ad with the same name — it is not auto-selected.`
-      : 'Open exactly one copied ad first.';
-    info.rows.forEach((row) => {
-      const label = document.createElement('label');
-      const radio = document.createElement('input');
-      radio.type = 'radio';
-      radio.name = 'attachOne';
-      radio.value = row.sourceAdId;
-      radio.checked = false;
-      radio.addEventListener('change', () => { confirm.disabled = false; });
-      const text = document.createElement('span');
-      text.textContent = `${row.name} · post ${row.postId}`;
-      label.append(radio, text);
-      list.appendChild(label);
-    });
-    $('attachOneDialog').showModal();
-  } catch (error) {
-    showStatus(error.message, 'error');
-  }
-}
-
-$('attachOneDialog').addEventListener('close', async () => {
-  const dialog = $('attachOneDialog');
-  if (dialog.returnValue !== 'go') return;
-  const chosen = $('attachOneList').querySelector('input:checked');
-  if (!chosen) {
-    showStatus('Pick a source post first.', 'error');
-    return;
-  }
-  state.draftShown = null;
-  showStatus('');
-  setBusy('Attaching post to the open ad…', 'Do not change the Ads Manager tab.');
-  try {
-    const tabId = Number($('attachOneTab').value);
-    if (!Number.isInteger(tabId) || tabId <= 0) {
-      clearBusy();
-      showStatus('Pick the Ads Manager tab that shows the copied ad’s editor.', 'error');
-      return;
-    }
-    await send('attachStart', { tabId, sourceAdId: chosen.value });
-    await refreshDraft();
-  } catch (error) {
-    showStartError(error);
-  }
-});
-
-$('stopDraft').addEventListener('click', async () => {
-  if (!state.draftRun) return;
-  try {
-    await send('draftStop', { runId: state.draftRun.runId });
-    await refreshDraft();
-  } catch { showStatus('Stop could not reach the tab. Inspect Ads Manager before continuing.', 'error'); }
-});
-
-$('dismissDraft').addEventListener('click', async () => {
-  if (!state.draftRun) return;
-  try {
-    await send('draftDismiss', { runId: state.draftRun.runId });
-    state.draftRun = null;
-    $('reviewDraft').hidden = true;
-    resultDialog.close();
-    renderSelection();
-    showStatus('Run dismissed. Existing edits remain in Ads Manager.');
-  } catch (error) { showStatus(error.message, 'error'); }
-});
-
-$('reviewDraft').addEventListener('click', async () => {
-  state.draftShown = null;
-  await refreshDraft();
-});
-
 // ---------------------------------------------------------------------------
 // Skip prompt (carousel batches)
 // ---------------------------------------------------------------------------
@@ -1004,6 +748,7 @@ function askToSkip(adId, reason) {
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (els.busy.hidden) return false;
   if (message?.action === 'progress') {
     setBusy(message.message, `${message.current} of ${message.total}`);
     return false;
@@ -1047,16 +792,12 @@ $('cancelManual').addEventListener('click', () => {
 
 $('actions').addEventListener('click', (event) => {
   const button = event.target.closest('button[data-feature]');
-  if (!button || button.disabled) return;
+  if (!button || button.disabled || !els.busy.hidden) return;
   const feature = button.dataset.feature;
   if (feature === 'enhancements') runEnhancements();
   if (feature === 'previews') runPreviews();
   if (feature === 'carousel') runCarousel();
   if (feature === 'duplicate') openDuplicateDialog();
-  if (feature === 'draft') runDraft();
-  if (feature === 'capture') runCapture();
-  if (feature === 'attach') runAttach();
-  if (feature === 'attachOne') openAttachOne();
 });
 
 $('backToMain').addEventListener('click', () => {
@@ -1092,7 +833,7 @@ $('copyPostIds').addEventListener('click', async () => {
 
 $('downloadCsv').addEventListener('click', () => {
   const stamp = new Date().toISOString().slice(0, 10);
-  downloadCsv(`ad-previews-${stamp}.csv`, toCsv(state.previewRows, PREVIEW_COLUMNS));
+  downloadCsv(`adops-previews-${stamp}.csv`, toCsv(state.previewRows, PREVIEW_COLUMNS));
 });
 
 $('openSheet').addEventListener('click', async () => {
@@ -1140,7 +881,6 @@ $('reloadAfterRun').addEventListener('click', async () => {
 });
 
 resultDialog.addEventListener('close', async () => {
-  if (lastResults?.mode === 'draft' || state.draftRun) return;
   const hasChanges = Array.isArray(lastResults)
     ? lastResults.some((row) => row.success)
     : Boolean(lastResults?.adsetId || lastResults?.campaignId);
@@ -1148,12 +888,6 @@ resultDialog.addEventListener('close', async () => {
   const { autoRefresh } = await chrome.storage.sync.get({ autoRefresh: true });
   if (!autoRefresh) return;
   await hardReload();
-});
-
-$('openOptions').addEventListener('click', () => chrome.runtime.openOptionsPage());
-$('footerOptions').addEventListener('click', (event) => {
-  event.preventDefault();
-  chrome.runtime.openOptionsPage();
 });
 
 $('confirmPlacements').addEventListener('click', (event) => {
@@ -1170,17 +904,19 @@ $('confirmPlacements').addEventListener('click', (event) => {
   }
 });
 
-function applyFeatureVisibility(settings) {
-  const draftActions = new Set(['draft', 'capture', 'attach', 'attachOne']);
-  for (const control of document.querySelectorAll('#actions button[data-feature]')) {
-    control.hidden = draftActions.has(control.dataset.feature) ? !settings.nativeDraftAutomation : !settings.creativeOperations;
+function applyFeatureVisibility(settings, refreshSession = true) {
+  state.creativeEnabled = settings.creativeOperations;
+  renderSelection();
+  if (refreshSession) {
+    loadNames();
+    setSessionHint();
   }
 }
 
 (async function init() {
 
   const settings = await featureSettings();
-  applyFeatureVisibility(settings);
+  applyFeatureVisibility(settings, false);
   const tab = await activeTab();
   if (!tab || !isAdsManager(tab.url)) {
     els.selectionTitle.textContent = 'Open Meta Ads Manager';
@@ -1193,29 +929,20 @@ function applyFeatureVisibility(settings) {
   }
   $('versionLabel').textContent = `v${chrome.runtime.getManifest().version}`;
   setSessionHint();
-  await refreshDraft();
-  if (settings.nativeDraftAutomation) await refreshSnapshot();
   const onUpdated = (tabId, change) => {
     if (tabId !== tab?.id || (!change.url && change.status !== 'complete')) return;
-    refreshDraft().catch(() => {});
-    if (!state.manual && !state.draftRun) refreshSelection().catch(() => {});
-  };
-  const onRemoved = (tabId) => {
-    if (tabId === state.draftRun?.tabId) refreshDraft().catch(() => {});
+    if (!state.manual && els.busy.hidden) refreshSelection().catch(() => {});
   };
   const onStorageChanged = (changes, area) => {
-    if (area === 'session' && changes.nativeDraftRun) refreshDraft().catch(() => {});
     if (area === 'session' && changes.fbAccessToken) setSessionHint();
-    if (area === 'sync' && (changes.creativeOperations || changes.nativeDraftAutomation)) {
+    if (area === 'sync' && changes.creativeOperations) {
       featureSettings().then(applyFeatureVisibility).catch(() => {});
     }
   };
   chrome.tabs.onUpdated?.addListener(onUpdated);
-  chrome.tabs.onRemoved?.addListener(onRemoved);
   chrome.storage.onChanged.addListener(onStorageChanged);
   window.addEventListener('pagehide', () => {
     chrome.tabs.onUpdated?.removeListener(onUpdated);
-    chrome.tabs.onRemoved?.removeListener(onRemoved);
-    chrome.storage.onChanged.removeListener?.(onStorageChanged);
+      chrome.storage.onChanged.removeListener?.(onStorageChanged);
   }, { once: true });
 })();

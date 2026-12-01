@@ -1,12 +1,12 @@
 # MASTER_CLAUDE.md
 
-**Project:** Meta Ads Manager Clone Helper  
-**Repository:** `IamAhmad-R/meta-ads-manager-clone-helper`  
-**Current source version:** `v1.10.1`
-**Last updated:** 2026-11-30
+- **Project** Meta AdOps Toolkit
+- **Repository** `IamAhmad-R/meta-adops-toolkit`
+- **Current source version** `v2.0.0`
+- **Last updated** 2026-12-01
 
 This file records the current architecture, permanent rules, permissions and release
-workflow. For dated engineering history use `SESSION_HISTORY.md`. Do not put session
+workflow. For dated engineering history use `SESSION_HISTORY.md`. For the UI system use `DESIGN.md`. Do not put session
 summaries or debugging logs here.
 
 ---
@@ -33,7 +33,7 @@ Current workflows:
 - Export previews, post IDs, post links, ad set and campaign names.
 - Convert carousels to placement-specific assets.
 - Duplicate ads into ad sets as real **PAUSED** API ads, reusing the source creative ID.
-- Native draft automation and capture/attach flows for unpublished drafts.
+- Account-level budget summaries and reporting column presets.
 - Download Ads Library media per card (video/image/carousel).
 - Analyze and save bounded samples of Ad Library results and optional user-supplied imports. The collector scrolls the selected source tab to let Meta load successive cards.
 - Check GitHub releases and update the unpacked extension from Settings.
@@ -41,11 +41,8 @@ Current workflows:
 Core safety invariants remain:
 
 - API duplicates are always created `PAUSED`, regardless of source status.
-- Native draft automation leaves drafts unpublished and never falls back to API
-  creation or publishing.
 - Creative edits modify existing ads without changing status.
-- Native draft runs and other API mutations are mutually exclusive through the
-  background session lease.
+- Creative API mutations share a service-worker lease.
 
 ---
 
@@ -56,8 +53,7 @@ Core safety invariants remain:
 `extension/src/background.js` is the MV3 service worker. It:
 
 - observes the existing Graph token only in Ads Manager context and keeps it in session storage when an Ads Manager feature is enabled;
-- routes extension messages for previews, enhancements, carousels, duplicates, draft
-  operations and Ads Library brand links;
+- routes extension messages for previews, enhancements, carousels, duplicates, account utilities and Ads Library brand links;
 - owns the context menu for brand Ads Library links;
 - refreshes open Ads Library tabs when `ADS_LIBRARY_BUILD` changes;
 - imports the vendored downloader background:
@@ -78,7 +74,6 @@ The helper’s own listener handles `action` messages. Both check
 | Ads Library, isolated | `vendor/adlibrary/content.js` | Per-card download controls, page parser, settings summary, job polling. |
 | Ads Manager and Ad Library | `src/sidebar.js` | In-page sidebar host and iframe with tab-local visibility. |
 | Ads Manager, top frame | `src/content/columns-ui.js` | Account-pinned capture, preview, and verified application of visible reporting columns. |
-| Ads Manager paths and inherited about:blank frames | `src/content/draft-core.js`, `src/content/ads-manager-ui.js`, `src/content/draft-controller.js` | Native draft/attach runner and UI adapter. |
 
 The vendor content script is gated by the sync setting
 `adLibraryDownloader` (default `true`). A disabled gate sets the content-script
@@ -159,19 +154,18 @@ Files:
 Behavior:
 
 - **Check for updates** fetches the latest release from
-  `api.github.com/repos/IamAhmad-R/meta-ads-manager-clone-helper/releases/latest`.
-- Only releases from that repository with a `.zip` asset are accepted.
+  `api.github.com/repos/IamAhmad-R/meta-adops-toolkit/releases/latest`.
+- Only the exact release URL and versioned `meta-adops-toolkit-X.Y.Z.zip` asset are accepted. Verify its size and SHA-256 against GitHub metadata.
 - `Update now` downloads the ZIP, asks the user to select the extension folder via
   the File System Access API, verifies the folder manifest and ZIP manifest, writes
   files with `manifest.json` last, then calls `chrome.runtime.reload()`.
 - If the folder picker is unavailable, **Download ZIP** saves the asset and the UI
   instructs the user to replace the folder and click **Reload extension**.
 - `Compress-Archive` ZIPs use backslashes in entry names; `readZip` normalizes them.
-- The updater trusts GitHub TLS; it does not verify a separate signature.
+- The updater verifies GitHub’s asset digest over TLS. Separate artifact signatures are not configured.
 - Chrome cannot silently replace unpacked extension files. Never claim a fully
   automatic update without the folder picker.
-- Users on versions before **1.8.1** do not have the updater and need one manual
-  install.
+- Versions 1.x require a [one-time in-place migration](docs/update-migration.md) because both the repository and manifest name changed.
 
 ---
 
@@ -179,7 +173,7 @@ Behavior:
 
 Manifest permissions:
 
-`storage`, `tabs`, `webRequest`, `webNavigation`, `contextMenus`, `clipboardWrite`,
+`storage`, `tabs`, `webRequest`, `contextMenus`, `clipboardWrite`,
 `downloads`, `offscreen`.
 
 Host permissions:
@@ -201,7 +195,7 @@ Token handling:
 
 - Graph token is read from Ads Manager’s own request URL via `webRequest`.
 - Token lives in `chrome.storage.session`; it is never logged or exported.
-- Draft source reads use GET only and rebuild pagination URLs; never follow
+- Budget reads use GET only and rebuild pagination URLs. Never follow
   token-bearing `paging.next`.
 
 Downloader security:
@@ -229,7 +223,7 @@ npm run check
 npm run test:browser
 ```
 
-`npm test` covers domain rules, API payloads, concurrency, draft safety,
+`npm test` covers domain rules, API payloads, mutation concurrency,
 Ads Library routing, popup ad-set loading, updater/ZIP parsing and the background
 module graph. The browser suite uses real Chromium with a fresh temporary profile
 and mocked Graph/download/update responses.
@@ -239,7 +233,6 @@ Browser tests currently cover:
 1. Paused filter wins over a stale All-statuses response.
 2. An old selection cannot submit while the new filter loads.
 3. Embedded sidebar on a fixture.
-4. Native draft worker restart without a second Duplicate.
 5. Ads Library card control, settings, mocked download and offscreen ping.
 6. Partial carousel: one card saved, one failed, button shows amber **Partial**.
 7. GitHub release check with mocked latest release.
@@ -264,17 +257,16 @@ For a new release:
    - `package.json`
    - `package-lock.json` (root and `packages[""].version`)
 2. If Ads Library content changes, bump `ADS_LIBRARY_BUILD` in
-   `extension/src/background.js`. If native draft content changes, bump the draft
-   build markers in `draft-controller.js` and `draft-session.js` together.
+   `extension/src/background.js`.
 3. Run `npm test`, `npm run check`, `npm run test:browser`.
-4. Build the release ZIP from the extension contents (manifest at ZIP root):
+4. Commit the tested changes and build the ZIP from the committed extension contents (manifest at ZIP root):
 
    ```powershell
-   Compress-Archive -Path extension\* -DestinationPath <tag>.zip -Force
+   git -c core.autocrlf=false -c core.eol=lf archive --format=zip --output=meta-adops-toolkit-X.Y.Z.zip HEAD:extension
    ```
 
 5. Verify the ZIP manifest version matches the tag and that it contains all files.
-6. Commit and push `main`.
+6. Push the tested commit to `main`.
 7. Create the GitHub release with the ZIP asset:
 
    ```powershell
@@ -306,14 +298,13 @@ installable from Settings.
   required.
 - Keep ZIP parsing tolerant of both `/` and `\` entry separators.
 - Keep `docs/` and README claims aligned with actual permissions and behavior.
-- When changing shared Draft/Ads Library code, run the full Node and browser suites.
+- When changing shared Ads Manager or Ad Library code, run the full Node and browser suites.
 
 ---
 
 ## 7. Known limits and follow-ups
 
-- **Native draft live validation:** selectors and save semantics are still validated
-  against synthetic fixtures, not a live Ads Manager account.
+- **Live column capture:** selectors remain dependent on Meta’s rendered UI. Use the sanitized diagnostic export.
 - **Live Paused filter:** verify against a large account with real pagination; the
   automated test uses mocked responses.
 - Stitched carousels: offscreen loading is tested, and a live multi-image carousel
@@ -322,7 +313,7 @@ installable from Settings.
   settings live in options and state is on the card.
 - **Updater native picker:** the write logic is tested with OPFS and a mocked picker;
   the native folder picker and real extension-folder write need a manual run.
-- **Updater signing:** no separate signature verification; GitHub TLS is trusted.
+- **Updater signing:** GitHub release checksum verification is enabled. Independent signing is unavailable.
 - **Stale files:** the updater overwrites files but does not delete stale vendor
   assets from older releases.
 - **Chrome worker restarts:** download jobs recover through `adlib.jobs.v1`; if a
@@ -344,15 +335,10 @@ extension/
     content/
       ads-library-main.js         page-data capture
       ads-library.js              brand routing + control guard
-      draft-core.js               draft runner
-      ads-manager-ui.js           draft DOM adapter
-      draft-controller.js         draft message bridge
     features/
       enhancements.js             enhancement list
       carousel.js                 carousel conversion
       duplicate.js                PAUSED duplication
-      draft-session.js            leases/checkpoints
-      draft-source.js             read-only source loader
     lib/
       api.js                      Graph client
       adsLibrary.js               brand URL helpers
@@ -370,6 +356,5 @@ tools/
   check.mjs                       manifest/syntax/vendor checks
   fixtures/                       synthetic UI contracts
 docs/
-  native-drafts.md
   screenshots/
 ```

@@ -3,22 +3,36 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Meta Ads Manager Clone Helper — Settings</title>
+  <meta name="description" content="Configure appearance, account tools, research, downloads, and updates for Meta AdOps Toolkit." />
+  <title>Settings | Meta AdOps Toolkit</title>
+  <link rel="icon" href="../icons/icon32.png" />
+  <script src="appearance-init.js"></script>
+  <link rel="stylesheet" href="design-system.css" />
   <link rel="stylesheet" href="options.css" />
 </head>
 <body>
   <main class="page">
-    <header>
-      <h1>Meta Ads Manager Clone Helper</h1>
-      <p class="sub">Settings apply instantly. Most sync through your Chrome profile; Ads Library download quality is stored locally.</p>
+    <header class="settings-header">
+      <img src="../icons/icon32.png" width="32" height="32" alt="" />
+      <span>Meta AdOps Toolkit</span>
+      <a href="analytics.html?view=import">Research workspace</a>
     </header>
+    <div class="settings-layout">
+    <nav class="settings-nav" aria-label="Settings sections">
+      <a href="#general">General</a><a href="#appearance">Appearance</a>
+      <a href="#feature-management">Feature management</a><a href="#ads-manager">Ads Manager</a>
+      <a href="#adlibrary-downloads">Ad Library</a><a href="#updates">Updates</a>
+      <a href="#privacy">Privacy and security</a><a href="#about">About</a>
+    </nav>
+    <div class="settings-content">
+    <div class="settings-title"><h1>Settings</h1><span id="status" class="status" role="status"></span></div>
 
-    <section class="panel">
+    <section class="panel" id="ads-manager" data-section="ads-manager">
       <h2>Personalised destinations</h2>
       <p class="sub">
         Choose which “Personalised destinations” features are turned off when you remove
         creative enhancements. Meta sends people to the experience most likely to convert
-        after they click your ad. All three are on by default — turn a switch off to leave
+        after they click your ad. All three are on by default. Turn a switch off to leave
         that feature untouched.
       </p>
 
@@ -47,8 +61,8 @@
       </label>
     </section>
 
-    <section class="panel">
-      <h2>Interface</h2>
+    <section class="panel" id="general" data-section="general">
+      <h2>General</h2>
       <label class="switch-row">
         <input type="checkbox" id="sidebarMode" />
         <span>
@@ -58,14 +72,21 @@
       </label>
     </section>
 
-    <section class="panel">
+    <section class="panel" id="appearance" data-section="appearance">
+      <h2>Appearance</h2>
+      <label class="switch-row">
+        <span><strong>Theme</strong><small>Applies to the popup, sidebar, and workspaces.</small></span>
+        <select id="appTheme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+      </label>
+    </section>
+
+    <section class="panel" data-section="feature-management">
       <h2 id="feature-management">Feature Management</h2>
       <div id="featureSwitches"></div>
-      <p class="sub">
-        Search results show ads from many brands. A brand name normally links to the
-        brand’s Facebook Page; this switch sends new-tab opens to that brand’s Ads
-        Library instead.
-      </p>
+    </section>
+
+    <section class="panel" id="adlibrary-downloads" data-section="adlibrary-downloads">
+      <h2>Ad Library</h2>
       <label class="switch-row">
         <input type="checkbox" id="adsLibraryBrandTab" />
         <span>
@@ -73,10 +94,7 @@
           <small>Clicking a brand name opens its Ads Library in a background tab, so the search results stay in front. Middle-click and Ctrl/Cmd-click do the same. Right-click → Open brand Ads Library in new tab is also available.</small>
         </span>
       </label>
-    </section>
-
-    <section class="panel" id="adlibrary-downloads">
-      <h2>Meta Ads Library downloads</h2>
+      <h3>Media downloads</h3>
       <p class="sub">
         Adds a small Download control to every image, video and carousel card in Meta
         Ads Library. Files are saved under <code>Downloads/AdLibrary/ad-&lt;LibraryID&gt;/</code>.
@@ -122,7 +140,7 @@
       </label>
     </section>
 
-    <section class="panel">
+    <section class="panel" data-section="ads-manager">
       <h2>Speed and refresh</h2>
       <p class="sub">
         Each ad costs 3 Graph calls (read creative, create creative, update ad), plus one
@@ -133,13 +151,13 @@
       <label class="switch-row">
         <span>
           <strong>Parallel requests</strong>
-          <small>2 is the safe default. Drop to 1 if Meta returns rate-limit errors; 3–4 only for small batches.</small>
+          <small>Use 2 by default and 1 if Meta returns rate-limit errors. Reserve 3 or 4 for small batches.</small>
         </span>
         <select id="concurrency">
-          <option value="1">1 — serial</option>
-          <option value="2">2 — balanced</option>
-          <option value="3">3 — fast</option>
-          <option value="4">4 — aggressive</option>
+          <option value="1">1 (serial)</option>
+          <option value="2">2 (balanced)</option>
+          <option value="3">3 (fast)</option>
+          <option value="4">4 (aggressive)</option>
         </select>
       </label>
 
@@ -168,7 +186,7 @@
       </label>
     </section>
 
-    <section class="panel">
+    <section class="panel" data-section="ads-manager">
       <h2>Creative enhancements</h2>
       <p class="sub">
         <span id="enhancementCount">0</span> enhancement keys are managed on each processed ad.
@@ -180,7 +198,7 @@
       </details>
     </section>
 
-    <section class="panel">
+    <section class="panel" data-section="ads-manager">
       <h2>Recent enhancement runs</h2>
       <p class="sub">
         Each run records the creative and post it replaced, so a post that lost its link can be
@@ -189,7 +207,7 @@
       <div id="enhancementLog" class="log-list"></div>
     </section>
 
-    <section class="panel" id="updates">
+    <section class="panel" id="updates" data-section="updates">
       <h2>Updates</h2>
       <p class="sub">
         Checks the latest GitHub release for this repository. Chrome does not let an
@@ -198,7 +216,7 @@
         folder picker is unavailable, download the ZIP and replace the folder yourself.
       </p>
       <div class="update-grid">
-        <div><strong>Current</strong><span id="updateCurrent">v—</span></div>
+        <div><strong>Current</strong><span id="updateCurrent">Checking version</span></div>
         <div><strong>Latest</strong><span id="updateLatest">Not checked</span></div>
       </div>
       <div id="updateStatus" class="status" role="status" aria-live="polite"></div>
@@ -212,21 +230,27 @@
       <pre id="updateNotes" class="update-notes" hidden></pre>
     </section>
 
-    <section class="panel">
-      <h2>Session</h2>
+    <section class="panel" id="privacy" data-section="privacy">
+      <h2>Privacy and security</h2>
       <p class="sub">
         The Ads Manager access token is read from your own browser requests and kept in memory /
         session storage only. It is never sent anywhere except graph.facebook.com.
       </p>
       <div class="row">
         <button id="clearToken" class="secondary">Forget current session</button>
-        <span id="status" class="status"></span>
       </div>
     </section>
 
-    <footer class="foot">
-      <span>Clean-room reimplementation. Not affiliated with Meta or Kitchn.io.</span>
-    </footer>
+    <section class="panel" id="about" data-section="about">
+      <h2>About</h2>
+      <p><strong>Meta AdOps Toolkit</strong> <span id="aboutVersion"></span></p>
+      <p class="sub">Creative Operations, Account Utilities &amp; Ad Intelligence</p>
+      <p class="sub">Independent developer</p>
+      <p class="sub">Meta AdOps Toolkit is an independent productivity extension for Meta advertising workflows. It is not affiliated with, endorsed by, or sponsored by Meta Platforms, Inc.</p>
+      <p><a href="https://github.com/IamAhmad-R/meta-adops-toolkit" target="_blank" rel="noopener noreferrer">GitHub repository</a></p>
+    </section>
+    </div>
+    </div>
   </main>
   <script type="module" src="options.js"></script>
 </body>

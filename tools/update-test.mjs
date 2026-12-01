@@ -1,7 +1,8 @@
 // Version comparison and release-ZIP parsing for the settings updater.
 import { deflateRawSync } from 'node:zlib';
 import { readZip } from '../extension/src/lib/zip.js';
-import { compareVersions, isNewer, validateRelease } from '../extension/src/lib/updates.js';
+import { createHash } from 'node:crypto';
+import { compareVersions, isNewer, validateRelease, verifyReleaseBytes, validatePackageManifest } from '../extension/src/lib/updates.js';
 
 let passed = 0;
 async function test(name, fn) {
@@ -102,14 +103,14 @@ await test('compares semver versions and ignores a leading v', () => {
 
 await test('reads stored and deflated ZIP entries', async () => {
   const zip = makeZip([
-    { name: 'manifest.json', data: Buffer.from('{"name":"Meta Ads Manager Clone Helper","version":"1.9.0"}'), method: 8 },
+    { name: 'manifest.json', data: Buffer.from('{"name":"Meta AdOps Toolkit","version":"2.0.0"}'), method: 8 },
     { name: 'src/a.js', data: Buffer.from('export const a = 1;\n'), method: 8 },
     { name: 'src\\b.js', data: Buffer.from('export const b = 2;\n'), method: 8 },
     { name: 'assets/icon.bin', data: Buffer.from([0, 1, 2, 3, 4]), method: 0 },
   ]);
   const entries = await readZip(zip);
   equal(entries.size, 4, 'entry count');
-  equal(new TextDecoder().decode(entries.get('manifest.json')), '{"name":"Meta Ads Manager Clone Helper","version":"1.9.0"}', 'manifest');
+  equal(new TextDecoder().decode(entries.get('manifest.json')), '{"name":"Meta AdOps Toolkit","version":"2.0.0"}', 'manifest');
   equal(new TextDecoder().decode(entries.get('src/a.js')), 'export const a = 1;\n', 'source');
   equal(new TextDecoder().decode(entries.get('src/b.js')), 'export const b = 2;\n', 'backslash source');
   assert(entries.get('assets/icon.bin') instanceof Uint8Array, 'binary entry');
@@ -129,23 +130,65 @@ await test('rejects unsafe ZIP paths', async () => {
   }
 });
 
-await test('normalizes a release from this repository', () => {
-  const release = validateRelease({
-    tag_name: 'v1.9.0',
-    name: 'v1.9.0',
-    html_url: 'https://github.com/IamAhmad-R/meta-ads-manager-clone-helper/releases/tag/v1.9.0',
+function fixtureRelease(bytes = Buffer.from('release contents')) {
+  return {
+    tag_name: 'v2.0.0',
+    name: 'v2.0.0',
+    html_url: 'https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.0.0',
     body: 'Release notes',
     published_at: '2026-11-30T00:00:00Z',
     assets: [{
-      name: 'meta-ads-manager-clone-helper-1.9.0.zip',
-      browser_download_url: 'https://github.com/IamAhmad-R/meta-ads-manager-clone-helper/releases/download/v1.9.0/meta-ads-manager-clone-helper-1.9.0.zip',
-      size: 1234,
+      name: 'meta-adops-toolkit-2.0.0.zip',
+      browser_download_url: 'https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.0.0/meta-adops-toolkit-2.0.0.zip',
+      size: bytes.length,
+      digest: 'sha256:' + createHash('sha256').update(bytes).digest('hex'),
     }],
-  });
-  equal(release.version, '1.9.0', 'version');
-  equal(release.asset.name, 'meta-ads-manager-clone-helper-1.9.0.zip', 'asset');
+  };
+}
+
+await test('normalizes a release from the renamed repository', () => {
+  const release = validateRelease(fixtureRelease());
+  equal(release.version, '2.0.0', 'version');
+  equal(release.asset.name, 'meta-adops-toolkit-2.0.0.zip', 'asset');
   equal(release.body, 'Release notes', 'notes');
   assert(release.htmlUrl.startsWith('https://github.com/IamAhmad-R/'), 'release URL');
+});
+
+await test('verifies release bytes and rejects same-size changed content', async () => {
+  const bytes = Buffer.from('release contents');
+  const { asset } = validateRelease(fixtureRelease(bytes));
+  await verifyReleaseBytes(bytes, asset);
+  const changed = Buffer.from(bytes);
+  changed[0] ^= 1;
+  const error = await verifyReleaseBytes(changed, asset).then(() => null, (error) => error);
+  assert(/checksum/.test(error?.message), 'different bytes were accepted');
+});
+
+await test('requires the exact repository, version, asset path and checksum', () => {
+  const bad = [
+    (data) => { data.html_url = data.html_url.replace('meta-adops-toolkit', 'meta-ads-manager-clone-helper'); },
+    (data) => { data.assets[0].browser_download_url += '?other=1'; },
+    (data) => { data.assets[0].browser_download_url = data.assets[0].browser_download_url.replace('/v2.0.0/', '/v2.0.1/'); },
+    (data) => { delete data.assets[0].digest; },
+    (data) => { data.assets.push(data.assets[0]); },
+  ];
+  for (const alter of bad) {
+    const data = fixtureRelease();
+    alter(data);
+    assert(rejects(() => validateRelease(data)), 'malformed release was accepted');
+  }
+});
+
+function rejects(run) {
+  try { run(); } catch { return true; }
+  return false;
+}
+await test('manifest validation enforces the one product name and preserves key identity', () => {
+  const manifest = { name: 'Meta AdOps Toolkit', manifest_version: 3, version: '2.0.0' };
+  validatePackageManifest(manifest, '2.0.0', undefined);
+  assert(rejects(() => validatePackageManifest({ ...manifest, name: 'Meta Ads Manager Clone Helper' }, '2.0.0', undefined)));
+  assert(rejects(() => validatePackageManifest({ ...manifest, key: 'different' }, '2.0.0', undefined)));
+  assert(rejects(() => validatePackageManifest(manifest, '2.0.1', undefined)));
 });
 
 await test('rejects release URLs from another repository', () => {

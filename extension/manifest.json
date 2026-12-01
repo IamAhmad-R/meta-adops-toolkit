@@ -1,14 +1,14 @@
 {
   "manifest_version": 3,
-  "name": "Meta Ads Manager Clone Helper",
-  "version": "1.10.1",
-  "description": "Meta Ads Manager creative tools, budget summaries, column presets, and local Ad Library research.",
+  "name": "Meta AdOps Toolkit",
+  "short_name": "AdOps Toolkit",
+  "version": "2.0.0",
+  "description": "Creative Operations, Account Utilities & Ad Intelligence. Independent tools for Meta advertising workflows.",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
     "tabs",
     "webRequest",
-    "webNavigation",
     "contextMenus",
     "clipboardWrite",
     "downloads",
@@ -26,9 +26,11 @@
     "https://*.githubusercontent.com/*"
   ],
   "action": {
+    "default_title": "Meta AdOps Toolkit",
     "default_popup": "ui/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     }
@@ -126,24 +128,6 @@
         "src/content/columns-ui.js"
       ],
       "run_at": "document_idle"
-    },
-    {
-      "matches": [
-        "https://adsmanager.facebook.com/adsmanager/*",
-        "https://www.facebook.com/adsmanager/*",
-        "https://business.facebook.com/adsmanager/*",
-        "https://web.facebook.com/adsmanager/*",
-        "https://m.facebook.com/adsmanager/*",
-        "https://facebook.com/adsmanager/*"
-      ],
-      "js": [
-        "src/content/draft-core.js",
-        "src/content/ads-manager-ui.js",
-        "src/content/draft-controller.js"
-      ],
-      "run_at": "document_idle",
-      "all_frames": true,
-      "match_about_blank": true
     }
   ],
   "web_accessible_resources": [
@@ -165,6 +149,7 @@
   "options_page": "ui/options.html",
   "icons": {
     "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   }

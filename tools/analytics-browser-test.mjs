@@ -62,7 +62,7 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       const frame = await until(() => tab.frames().find((frame) => frame.url().includes('mode=sidebar')), 'research iframe');
       await frame.waitForSelector('#researchLimit');
       await frame.select('#researchLimit', '500');
-      assert.match(await frame.$eval('.research-panel h2', (node) => node.textContent), /outdoor lighting/);
+      assert.match(await frame.$eval('#libraryResearch h1', (node) => node.textContent), /outdoor lighting/);
       assert.equal(await frame.$('#actions'), null);
       assert.equal(await other.$('#amh-open-sidebar-host'), null);
       assert.equal(await worker.evaluate(async (id) => {
@@ -88,6 +88,8 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       });
       await dashboard.waitForFunction(() => document.getElementById('title')?.textContent === 'Overview' &&
         Boolean(document.querySelector('.metrics')), { timeout: 60000 });
+      assert.match(await dashboard.title(), /Meta AdOps Toolkit/);
+      assert.equal(await dashboard.$eval('#navigation [aria-current=page]', (node) => node.textContent), 'Overview');
       const sample = await dashboard.$eval('#sample', (node) => node.textContent);
       const rendered = await tab.evaluate(() => ({ y: scrollY, height: document.documentElement.scrollHeight,
         viewport: innerHeight, cards: document.querySelectorAll('article').length }));
@@ -109,6 +111,13 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       await dashboard.waitForSelector('.ad-thumbnail img');
       await dashboard.click('#report button');
       await dashboard.waitForSelector('.preview-carousel img');
+      await dashboard.click('a[href*="view=top-ads"]');
+      assert.match(await dashboard.$eval('#report', (node) => node.textContent), /commercial performance are unverified/);
+      await dashboard.setViewport({ width: 430, height: 850 });
+      await assertFitsViewport(dashboard);
+      await dashboard.click('a[href*="view=overview"]');
+      assert.equal(await dashboard.$eval('#navigation [aria-current=page]', (node) => node.textContent), 'Overview');
+      await dashboard.setViewport({ width: 1280, height: 900 });
       await dashboard.click('#newResearch');
       await dashboard.waitForSelector('#researchFile');
       await dashboard.waitForFunction((source) => document.querySelector('#sourceTab').value === String(source), {}, sourceTabId);
@@ -182,10 +191,13 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
         document.querySelector('#report button.primary').click();
       });
       await dashboard.waitForFunction(() => typeof window.releaseResearchFile === 'function');
+      assert.equal(await dashboard.$eval('#report button.primary', (node) => node.disabled), true);
+      assert.equal(await dashboard.$eval('.research-status .adops-dots', (node) => node.hidden), false);
       await tab.evaluate(() => history.pushState({}, '', '?q=different-search&country=US'));
       await dashboard.evaluate(() => window.releaseResearchFile(JSON.stringify([{ id: '123456' }])));
       await dashboard.waitForFunction(() => document.querySelector('#report [role=status]')?.textContent.includes('interrupted'));
       assert.match(await dashboard.$eval('#report [role=status]', (node) => node.textContent), /0 of 100 ads/);
+      assert.equal(await dashboard.$eval('.research-status .adops-dots', (node) => node.hidden), true);
     });
   });
 
@@ -349,6 +361,15 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       console.log('     synthetic research benchmark ' + JSON.stringify({ measurements: measurements.measurements,
         dashboardHeapBytes: idle.JSHeapUsedSize,
         idleMainThreadMs: (idle.TaskDuration - active.TaskDuration) * 1000 }));
+      // Appearance uses its legacy setting and is available before page content
+      // on the next dashboard navigation.
+      await page.select('#theme', 'dark');
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+      await page.reload();
+      await page.waitForSelector('.metrics');
+      assert.equal(await page.$eval('html', (node) => getComputedStyle(node).colorScheme), 'dark');
+      await page.select('#theme', 'light');
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
       if (process.argv.includes('--screenshots')) {
         await page.evaluate(async () => {
           const theme = document.querySelector('#theme');
@@ -356,22 +377,33 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
           theme.dispatchEvent(new Event('change'));
           await new Promise(requestAnimationFrame);
         });
-        await page.screenshot({ path: join(root, 'docs/screenshots/research-light.png'), fullPage: true });
+        await page.screenshot({ path: join(root, 'docs/screenshots/research-light.png') });
         await page.evaluate(async () => {
           const theme = document.querySelector('#theme');
           theme.value = 'dark';
           theme.dispatchEvent(new Event('change'));
           await new Promise(requestAnimationFrame);
         });
-        assert.equal(await page.$eval('html', (node) => getComputedStyle(node).colorScheme), 'dark');
-        await page.screenshot({ path: join(root, 'docs/screenshots/research-dark.png'), fullPage: true });
+        await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+        await page.screenshot({ path: join(root, 'docs/screenshots/research-dark.png') });
         await page.setViewport({ width: 560, height: 840 });
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        await assertFitsViewport(page);
       }
     });
   });
 }
 
+async function assertFitsViewport(page) {
+  const dimensions = await page.evaluate(async () => {
+    await new Promise(requestAnimationFrame);
+    const width = document.documentElement.clientWidth;
+    const scrollWidth = document.documentElement.scrollWidth;
+    return { width, scrollWidth, overflow: scrollWidth > width ? Array.from(document.body.querySelectorAll('*')).filter((node) =>
+      node.getBoundingClientRect().right > width && !node.closest('.table-wrap, nav')).slice(0, 12).map((node) =>
+      `${node.localName}${node.id ? '#' + node.id : ''}${typeof node.className === 'string' && node.className ? '.' + node.className.replaceAll(' ', '.') : ''}`) : [] };
+  });
+  assert.ok(dimensions.scrollWidth <= dimensions.width, JSON.stringify(dimensions));
+}
 
 export async function compareIdle({ withBrowser, startExtension, serveFixture, delay, root }) {
   const baseline = mkdtempSync(join(tmpdir(), 'amh-research-baseline-'));

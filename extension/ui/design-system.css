@@ -1,0 +1,94 @@
+/* Hallmark v2 | redesign: full | scope: app | palette: graphite and teal | signature: modular operations switchboard */
+/* Critique: Use ink and rules to organize dense work. Reserve teal for focus, current views and primary actions. */
+:root {
+  color-scheme: light;
+  --bg: #f5f7f8;
+  --surface: #fff;
+  --raised: #edf1f3;
+  --text: #18232c;
+  --muted: #4d606f;
+  --border: #d8e0e5;
+  --field: #71838f;
+  --accent: #086d64;
+  --accent-hover: #085951;
+  --accent-soft: #e1f3ee;
+  --on-accent: #fff;
+  --success: #14623d;
+  --warning: #80520b;
+  --danger: #ab2e32;
+  --focus: #08776e;
+  --overlay: #111b26a8;
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --radius: 6px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #101416;
+  --surface: #181e21;
+  --raised: #222a2f;
+  --text: #edf2f4;
+  --muted: #a5b5be;
+  --border: #343f45;
+  --field: #70828d;
+  --accent: #64d8c2;
+  --accent-hover: #86e5d3;
+  --accent-soft: #1c3936;
+  --on-accent: #102522;
+  --success: #83d9a2;
+  --warning: #f4c370;
+  --danger: #ff9595;
+  --focus: #64d8c2;
+  --overlay: #000b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #101416;
+    --surface: #181e21;
+    --raised: #222a2f;
+    --text: #edf2f4;
+    --muted: #a5b5be;
+    --border: #343f45;
+    --field: #70828d;
+    --accent: #64d8c2;
+    --accent-hover: #86e5d3;
+    --accent-soft: #1c3936;
+    --on-accent: #102522;
+    --success: #83d9a2;
+    --warning: #f4c370;
+    --danger: #ff9595;
+    --focus: #64d8c2;
+    --overlay: #000b;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; overflow-x: clip; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 var(--font-ui); }
+[data-theme-pending] body { visibility: hidden; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+a { color: var(--accent); text-underline-offset: .2em; }
+button, select, input, textarea { font: inherit; accent-color: var(--accent); }
+button, select, summary { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+button:active:not(:disabled), select:active:not(:disabled) { outline: 1px solid var(--focus); outline-offset: -1px; }
+code, pre { font-family: var(--font-mono); }
+
+.adops-dots::after {
+  content: "...";
+  display: inline-block;
+  font-family: var(--font-mono);
+  animation: adops-dots 1.2s steps(1, end) infinite;
+}
+@keyframes adops-dots {
+  0% { clip-path: inset(0 66.67% 0 0); }
+  33.333% { clip-path: inset(0 33.33% 0 0); }
+  66.667% { clip-path: inset(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .adops-dots::after { animation: none; }
+}

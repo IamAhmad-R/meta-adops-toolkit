@@ -4,25 +4,43 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Configured budgets and reporting columns for Meta Ads Manager.">
-  <title>Ads Manager Account Utilities</title>
-  <link rel="stylesheet" href="analytics.css">
+  <title>Account Tools | Meta AdOps Toolkit</title>
+  <link rel="icon" type="image/png" href="../icons/icon32.png">
+  <script src="appearance-init.js"></script>
+  <link rel="stylesheet" href="design-system.css">
   <link rel="stylesheet" href="account-tools.css">
 </head>
 <body>
-  <main class="main">
-    <nav class="toolbar account-tools-nav" aria-label="Account utilities">
-      <a href="?view=budget" id="budgetLink">Active Budget Calculator</a>
-      <a href="?view=presets" id="presetsLink">Column Preset Manager</a>
-    </nav>
-    <header class="top">
-      <div>
-        <p class="context">Ads Manager account utilities</p>
-        <h1 id="title">Account utilities</h1>
+  <header class="account-app-header">
+    <div class="account-frame">
+      <div class="account-app-bar">
+        <div class="account-brand">
+          <img src="../icons/icon32.png" alt="" width="28" height="28">
+          <span>Meta AdOps Toolkit</span>
+        </div>
+        <a class="account-settings" href="options.html">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M4 7h16M4 17h16M9 4v6M15 14v6"/>
+          </svg>
+          Settings
+        </a>
       </div>
+      <nav class="account-tools-nav" aria-label="Account utilities">
+        <a href="?view=budget" id="budgetLink">Active Budget Calculator</a>
+        <a href="?view=presets" id="presetsLink">Column Preset Manager</a>
+      </nav>
+    </div>
+  </header>
+  <main class="account-frame account-main">
+    <header class="account-title">
+      <h1 id="title">Account tools</h1>
+      <p id="view-description" class="muted"></p>
     </header>
-    <p id="notice" class="notice" role="status">Loading…</p>
-    <p id="progress" class="notice" role="status" hidden><span id="progress-label"></span><span class="account-progress-dots" aria-hidden="true">...</span></p>
-    <div id="tool" class="stack"></div>
+    <div class="account-feedback">
+      <p id="notice" class="notice" role="status">Loading…</p>
+      <p id="progress" class="notice" role="status" hidden><span id="progress-label"></span><span class="account-progress-dots adops-dots" aria-hidden="true"></span></p>
+    </div>
+    <div id="tool" class="account-stack"></div>
   </main>
   <script type="module" src="account-tools.js"></script>
 </body>

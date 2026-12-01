@@ -5,12 +5,11 @@
 // extension folder with the File System Access API, verifies the folder and
 // ZIP manifest, overwrites the files, and reloads the extension. If the picker
 // is unavailable, the same ZIP can be downloaded for a manual replacement.
-import { isNewer, validateRelease, UPDATE_API } from '../src/lib/updates.js';
+import { isNewer, validateRelease, validatePackageManifest, verifyReleaseBytes, UPDATE_API } from '../src/lib/updates.js';
 import { readZip } from '../src/lib/zip.js';
 
 const CURRENT = chrome.runtime.getManifest();
 const CURRENT_VERSION = CURRENT.version;
-const MAX_ZIP_BYTES = 20 * 1024 * 1024;
 
 let release = null;
 let busy = false;
@@ -21,8 +20,10 @@ const $ = (id) => document.getElementById(id);
 function setStatus(text, kind = '') {
   const node = $('updateStatus');
   if (!node) return;
-  node.textContent = text;
+  const running = /…$/.test(text);
+  node.textContent = running ? text.slice(0, -1) : text;
   node.className = `status ${kind}`.trim();
+  node.classList.toggle('adops-dots', running);
 }
 
 function setBusy(value) {
@@ -69,6 +70,7 @@ async function checkForUpdates() {
     const response = await fetchWithTimeout(UPDATE_API, {
       headers: { Accept: 'application/vnd.github+json' },
       cache: 'no-store',
+      redirect: 'error',
     });
     if (response.status === 404) {
       release = null;
@@ -124,9 +126,44 @@ async function verifySelectedFolder(directory) {
   } catch {
     throw new Error('That folder has no manifest.json. Select the extension folder itself.');
   }
-  if (manifest?.name !== CURRENT.name) {
+  try {
+    validatePackageManifest(manifest, CURRENT_VERSION, CURRENT.key);
+  } catch {
     throw new Error('That folder belongs to a different extension. Select this extension’s folder.');
   }
+}
+
+async function downloadVerifiedPackage() {
+  setStatus(`Downloading v${release.version}…`);
+  const response = await fetch(release.asset.url, { signal: AbortSignal.timeout(60000) });
+  if (!response.ok || !response.body) throw new Error(`GitHub returned HTTP ${response.status} for the ZIP.`);
+  const buffer = new Uint8Array(release.asset.size);
+  const reader = response.body.getReader();
+  let received = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (received + value.byteLength > buffer.byteLength) throw new Error('The update ZIP exceeds its declared size.');
+      buffer.set(value, received);
+      received += value.byteLength;
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+  await verifyReleaseBytes(buffer.subarray(0, received), release.asset);
+  const entries = normalizeEntries(await readZip(buffer));
+  const manifestBytes = entries.get('manifest.json');
+  if (!manifestBytes) throw new Error('The update ZIP has no manifest.json.');
+  let manifest;
+  try {
+    manifest = JSON.parse(new TextDecoder().decode(manifestBytes));
+  } catch {
+    throw new Error('The update ZIP manifest is not valid JSON.');
+  }
+  validatePackageManifest(manifest, release.version, CURRENT.key);
+  return { buffer, entries };
 }
 
 async function writeEntries(directory, entries) {
@@ -155,11 +192,14 @@ async function writeEntries(directory, entries) {
 }
 
 async function downloadZip() {
-  if (!release?.asset) return;
+  if (busy || !release?.asset || !isNewer(release.version, CURRENT_VERSION)) return;
   setBusy(true);
+  let url;
   try {
+    const { buffer } = await downloadVerifiedPackage();
+    url = URL.createObjectURL(new Blob([buffer], { type: 'application/zip' }));
     await chrome.downloads.download({
-      url: release.asset.url,
+      url,
       filename: release.asset.name,
       saveAs: true,
     });
@@ -170,12 +210,13 @@ async function downloadZip() {
   } catch (error) {
     setStatus(String(error?.message || error), 'error');
   } finally {
+    if (url) setTimeout(() => URL.revokeObjectURL(url), 30000);
     setBusy(false);
   }
 }
 
 async function updateNow() {
-  if (busy || !release?.asset) return;
+  if (busy || !release?.asset || !isNewer(release.version, CURRENT_VERSION)) return;
   if (typeof window.showDirectoryPicker !== 'function') {
     await downloadZip();
     return;
@@ -198,26 +239,7 @@ async function updateNow() {
 
   try {
     await verifySelectedFolder(directory);
-    setStatus(`Downloading v${release.version}…`);
-    const response = await fetchWithTimeout(release.asset.url, {}, 60000);
-    if (!response.ok) throw new Error(`GitHub returned HTTP ${response.status} for the ZIP.`);
-    const buffer = await response.arrayBuffer();
-    if (buffer.byteLength > MAX_ZIP_BYTES) throw new Error('The update ZIP is larger than 20 MB.');
-    const entries = normalizeEntries(await readZip(buffer));
-    const manifestBytes = entries.get('manifest.json');
-    if (!manifestBytes) throw new Error('The update ZIP has no manifest.json.');
-    let manifest;
-    try {
-      manifest = JSON.parse(new TextDecoder().decode(manifestBytes));
-    } catch {
-      throw new Error('The update ZIP manifest is not valid JSON.');
-    }
-    if (manifest?.name !== CURRENT.name) {
-      throw new Error('The update ZIP belongs to a different extension.');
-    }
-    if (String(manifest.version || '').replace(/^v/i, '') !== release.version) {
-      throw new Error('The update ZIP version does not match the release tag.');
-    }
+    const { entries } = await downloadVerifiedPackage();
     if (!window.confirm(
       `Replace this extension’s files with v${release.version}?\n\n` +
       'The extension will reload automatically. Existing open tabs may need a refresh.',

@@ -92,9 +92,12 @@
   }
 
   function clickControl(node, pattern, guard) {
-    if (globalThis.AMHDraftUI) return globalThis.AMHDraftUI.guardedClick(node, pattern, guard);
     guard();
-    if (!node || !enabled(node) || !pattern.test(name(node))) throw new Error('The expected column control is unavailable.');
+    if (!node || !enabled(node)) throw new Error('The expected column control is unavailable.');
+    const label = name(node);
+    if (/\b(publish|activate|delete|discard|turn on)\b/i.test(label) || !pattern.test(label)) {
+      throw new Error('The expected column control could not be verified.');
+    }
     node.click();
   }
 

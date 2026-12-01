@@ -1,8 +1,9 @@
 import { deflateSync } from "node:zlib";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const OUT = "D:/opencode/meta-ads-clone/extension/icons";
+const OUT = fileURLToPath(new URL('../extension/icons', import.meta.url));
 mkdirSync(OUT, { recursive: true });
 
 const crcTable = (() => {
@@ -56,38 +57,37 @@ function encodePng(size, pixel) {
   ]);
 }
 
-const INDIGO = [66, 62, 189];
-const WHITE = [255, 255, 255];
+// The source mark uses rounded, opaque rectangles on a 32-unit canvas.
+const vector = readFileSync(join(OUT, 'product-mark.svg'), 'utf8');
+const shapes = [...vector.matchAll(/<rect\b([^>]+)\/>/g)].reverse().map(([, attributes]) => {
+  const values = Object.fromEntries([...attributes.matchAll(/(\w+)="([^"]+)"/g)].map(([, name, value]) => [name, value]));
+  const [x, y, width, height, radius] = ['x', 'y', 'width', 'height', 'rx'].map((name) => Number(values[name]));
+  const rgb = values.fill.match(/[a-f\d]{2}/gi).map((value) => Number.parseInt(value, 16));
+  return { x, y, width, height, radius, rgb };
+});
 
 function paint(x, y, size) {
-  const u = (x + 0.5) / size;
-  const v = (y + 0.5) / size;
-  const radius = 0.22;
-
-  // rounded square mask
-  const cx = Math.min(Math.max(u, radius), 1 - radius);
-  const cy = Math.min(Math.max(v, radius), 1 - radius);
-  const dx = u - cx;
-  const dy = v - cy;
-  const inside = Math.hypot(dx, dy) <= radius;
-  if (!inside) return [0, 0, 0, 0];
-
-  // three "row" bars, like an ad table
-  const bars = [
-    { top: 0.3, left: 0.22, right: 0.78 },
-    { top: 0.47, left: 0.22, right: 0.62 },
-    { top: 0.64, left: 0.22, right: 0.7 },
-  ];
-  const height = 0.075;
-  for (const bar of bars) {
-    if (v >= bar.top && v <= bar.top + height && u >= bar.left && u <= bar.right) {
-      return [...WHITE, 255];
+  const sampling = 4;
+  const colors = [0, 0, 0];
+  let covered = 0;
+  for (let row = 0; row < sampling; row++) {
+    for (let col = 0; col < sampling; col++) {
+      const u = (x + (col + .5) / sampling) * 32 / size;
+      const v = (y + (row + .5) / sampling) * 32 / size;
+      const hit = shapes.find(({ x, y, width, height, radius }) => {
+        const cx = Math.min(Math.max(u, x + radius), x + width - radius);
+        const cy = Math.min(Math.max(v, y + radius), y + height - radius);
+        return Math.hypot(u - cx, v - cy) <= radius;
+      });
+      if (!hit) continue;
+      covered++;
+      hit.rgb.forEach((channel, index) => { colors[index] += channel; });
     }
   }
-  return [...INDIGO, 255];
+  return covered ? [...colors.map((sum) => Math.round(sum / covered)), Math.round(255 * covered / sampling ** 2)] : [0, 0, 0, 0];
 }
 
-for (const size of [16, 48, 128]) {
+for (const size of [16, 32, 48, 128]) {
   const png = encodePng(size, paint);
   writeFileSync(join(OUT, `icon${size}.png`), png);
   console.log(`icon${size}.png ${png.length} bytes`);

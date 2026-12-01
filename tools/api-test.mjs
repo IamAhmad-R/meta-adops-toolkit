@@ -43,7 +43,6 @@ globalThis.fetch = async (input, init) => {
 
 const { setToken, clearToken, call, fetchPreviews, createCreative, fetchCreativeState, createDuplicateAd } = await import('../extension/src/lib/api.js');
 const { filterTrackingSpecs } = await import('../extension/src/features/duplicate.js');
-const { readDraftSource } = await import('../extension/src/features/draft-source.js');
 
 let passed = 0;
 function test(name, fn) {
@@ -220,25 +219,6 @@ await test('ACTIVE source creates a PAUSED duplicate without modifying source or
   assert(body.tracking_specs.length === 2 && body.tracking_specs[0]['action.type'].join() === 'offsite_conversion' &&
     body.tracking_specs[1]['action.type'].join() === 'offline_conversion', 'conversion filtering must remain intact');
   assert(JSON.stringify(source) === original, 'source object must not change');
-});
-
-await test('draft source reader paginates using GET and never follows token-bearing next URLs', async () => {
-  requests = [];
-  const ad = (id, post) => ({ id, name: 'Same name', account_id: '777', adset_id: '666',
-    creative: { id: `2${id}`, object_type: 'SHARE', effective_object_story_id: `888_${post}` } });
-  respond = (url) => {
-    const path = new URL(url);
-    if (!path.pathname.endsWith('/ads')) return { status: 200,
-      body: { id: '666', account_id: '777', campaign_id: '999', is_dynamic_creative: false } };
-    if (path.searchParams.get('after')) return { status: 200, body: { data: [ad('112', '902')] } };
-    return { status: 200, body: { data: [ad('111', '901')],
-      paging: { next: 'https://example.invalid/?access_token=do-not-follow', cursors: { after: 'cursor/2' } } } };
-  };
-  const source = await readDraftSource({ adsetId: '666', accountId: '777' });
-  assert(source.rows.length === 2 && source.rows[1].postId === '902', 'all pages should be captured');
-  assert(requests.every((request) => request.method === 'GET' && !request.body &&
-    new URL(request.url).hostname === 'graph.facebook.com' && !request.url.includes('access_token')),
-  'draft reader is read-only and keeps credentials out of pagination URLs');
 });
 
 globalThis.setTimeout = realSetTimeout;

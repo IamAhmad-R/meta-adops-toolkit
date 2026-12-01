@@ -6,7 +6,6 @@ import { setToken, tokenFromUrl, hasToken, fetchPreviews, fetchAdNames, fetchAd,
 import { turnOffEnhancements as removeEnhancements } from './features/enhancements.js';
 import { convertCarousels as convertCarouselBatch, duplicateAds as duplicateAdBatch } from './features/duplicate.js';
 import { getSyncSettings } from './config.js';
-import { draftHandlers, withApiMutation, setMutationFeature } from './features/draft-session.js';
 import './lib/adsLibrary.js';
 import '../vendor/adlibrary/background.js';
 
@@ -23,7 +22,7 @@ chrome.webRequest.onBeforeRequest.addListener(
   async (details) => {
     if (!details.url.includes('access_token=')) return;
     const settings = await getSyncSettings();
-    if (!settings.creativeOperations && !settings.nativeDraftAutomation && !settings.activeBudgetCalculator) return;
+    if (!settings.creativeOperations && !settings.activeBudgetCalculator) return;
     if (details.tabId >= 0) {
       const tab = await chrome.tabs.get(details.tabId).catch(() => null);
       if (siteContext(tab?.url) !== 'manager') return;
@@ -46,6 +45,19 @@ async function applyActionMode() {
 chrome.runtime.onInstalled.addListener(applyActionMode);
 chrome.runtime.onStartup.addListener(applyActionMode);
 applyActionMode();
+const DRAFT_RETIREMENT = 'amh:migration:retireNativeDrafts:v1';
+async function retireDraftState() {
+  if ((await chrome.storage.local.get(DRAFT_RETIREMENT))[DRAFT_RETIREMENT]) return;
+  // Retire only extension-owned workflow state. Ads Manager itself is untouched.
+  await Promise.all([
+    chrome.storage.sync.remove('nativeDraftAutomation'),
+    chrome.storage.session.remove(['nativeDraftRun', 'draftSourceSnapshot']),
+  ]);
+  await chrome.storage.local.set({ [DRAFT_RETIREMENT]: true });
+}
+const retireDraftStateSafely = () => retireDraftState().catch(() => {});
+chrome.runtime.onInstalled.addListener(retireDraftStateSafely);
+retireDraftStateSafely();
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'sync' && changes.sidebarMode) applyActionMode();
 });
@@ -83,7 +95,7 @@ chrome.runtime.onStartup.addListener(setupBrandMenu);
 // extension update. Reload those tabs once per build so the current selectors
 // run; the build marker lives in session storage to avoid reloading on every
 // service-worker wake.
-const ADS_LIBRARY_BUILD = '1.9.2';
+const ADS_LIBRARY_BUILD = '2.0.0';
 
 async function ensureAdsLibraryTabsFresh() {
   try {
@@ -154,6 +166,22 @@ async function askSkip(adId, reason) {
   }
 }
 
+// Mutating batches and disabling Creative Operations share the same lock.
+let mutationBusy = false;
+async function withMutationLock(task) {
+  if (mutationBusy) throw new Error('Another operation is running.');
+  mutationBusy = true;
+  try { return await task(); }
+  finally { mutationBusy = false; }
+}
+
+function withApiMutation(task) {
+  return withMutationLock(async () => {
+    if (!(await getSyncSettings()).creativeOperations) throw new Error('Creative Operations is disabled.');
+    return task();
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Message router
 // ---------------------------------------------------------------------------
@@ -173,7 +201,6 @@ const handlers = {
       }
     } });
   },
-  ...draftHandlers,
   async uiTab(_message, sender) {
     return { id: sender.tab.id, url: sender.tab.url };
   },
@@ -184,7 +211,10 @@ const handlers = {
   },
   async setFeature({ key, enabled }) {
     if (!Object.hasOwn(FEATURE_DEFAULTS, key) || typeof enabled !== 'boolean') throw new Error('Invalid feature setting.');
-    if (key === 'creativeOperations' || key === 'nativeDraftAutomation') return setMutationFeature(key, enabled);
+    if (key === 'creativeOperations' && !enabled) {
+      await withMutationLock(() => chrome.storage.sync.set({ [key]: false }));
+      return true;
+    }
     await chrome.storage.sync.set({ [key]: enabled });
     return true;
   },
@@ -263,9 +293,7 @@ const handlers = {
 };
 
 const creativeActions = new Set(['previews', 'accountId', 'adsets', 'turnOffEnhancements', 'convertCarousels', 'duplicateAds']);
-const draftRecovery = new Set(['draftStatus', 'draftStop', 'draftDismiss', 'draftRead', 'draftCheckpoint']);
 const libraryActions = new Set(['openBrandLibrary', 'brandContext']);
-const contentDraft = new Set(['draftRead', 'draftCheckpoint']);
 
 function isExtensionPage(sender, page) {
   return typeof sender.url === 'string' &&
@@ -278,7 +306,6 @@ function authorize(action, sender) {
   if (action === 'sidebarState') return sender.frameId === 0 && Boolean(sender.tab?.id) && siteContext(sender.url) !== 'other';
   if (action === 'uiTab') return Boolean(sender.tab && isExtensionPage(sender, 'popup'));
   if (action === 'setFeature') return isExtensionPage(sender, 'options');
-  if (contentDraft.has(action)) return siteContext(sender.tab?.url) === 'manager';
   return isExtensionPage(sender, 'popup');
 }
 
@@ -306,10 +333,6 @@ function validate(message) {
         message.statuses.some((item) => !['ACTIVE', 'PAUSED'].includes(item)))))) {
     throw new Error('Invalid ad set filters.');
   }
-  if (['draftStart', 'attachStart', 'captureSource'].includes(action) &&
-      (!Number.isInteger(message.tabId) || message.tabId < 1)) throw new Error('Invalid Ads Manager tab.');
-  if (['draftRead', 'draftCheckpoint', 'draftStop', 'draftDismiss'].includes(action) &&
-      (typeof message.runId !== 'string' || !/^[a-f\d-]{36}$/i.test(message.runId))) throw new Error('Invalid draft run ID.');
   if (action === 'sidebarState' && message.visible !== undefined && typeof message.visible !== 'boolean') {
     throw new Error('Invalid sidebar state.');
   }
@@ -322,20 +345,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   Promise.resolve().then(async () => {
     validate(message);
-    if (creativeActions.has(action) || Object.hasOwn(draftHandlers, action) || action === 'adNames' || action === 'ping') {
+    if (creativeActions.has(action) || action === 'adNames' || action === 'ping') {
       const settings = await getSyncSettings();
-      if (creativeActions.has(action) && !settings.creativeOperations) throw new Error('Creative Operations is disabled.');
-      if (Object.hasOwn(draftHandlers, action) && !draftRecovery.has(action) && !settings.nativeDraftAutomation) {
-        throw new Error('Native Draft Automation is disabled.');
-      }
-      if (['adNames', 'ping'].includes(action) && !settings.creativeOperations && !settings.nativeDraftAutomation) {
-        throw new Error('Ads Manager tools are disabled.');
-      }
+      if (!settings.creativeOperations) throw new Error('Creative Operations is disabled.');
     }
     return handlers[action](message, sender);
   })
     .then((result) => sendResponse({ ok: true, result }))
-    .catch((error) => sendResponse({ ok: false, error: error.message,
-      ...(action === 'draftRead' && error.sourceRows ? { sourceRows: error.sourceRows } : {}) }));
+    .catch((error) => sendResponse({ ok: false, error: error.message }));
   return true;
 });

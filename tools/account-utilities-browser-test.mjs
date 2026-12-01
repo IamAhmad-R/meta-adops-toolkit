@@ -53,15 +53,17 @@ export async function accountUtilitiesBrowserTests({ run, withBrowser, startExte
       await source.bringToFront();
       await until(() => worker.evaluate((id) => chrome.tabs.sendMessage(id, { action: 'toggleSidebar' }), sourceId), 'sidebar injection');
       const frame = await until(() => source.frames().find((candidate) => candidate.url().includes('mode=sidebar')), 'sidebar controls');
-      await frame.waitForSelector('[aria-label="Ads Manager account utilities"]');
-      await clickText(frame, 'Calculate Active Budgets');
+      await frame.waitForSelector('#accountTab', { visible: true });
+      await frame.click('#accountTab');
+      await frame.waitForSelector('#accountWorkspace[aria-label="Ads Manager account utilities"]', { visible: true });
+      await clickText(frame, 'Active Budget Calculator');
       const page = await until(async () => {
         const target = browser.targets().find((candidate) => candidate.type() === 'page' && candidate.url().includes('/ui/account-tools.html'));
         return target?.page();
       }, 'account utilities tab');
       await expectProgress(page, 'Reading ad sets', 'Refresh calculation');
-      assert.equal(await page.$eval('.account-progress-dots', (dots) => getComputedStyle(dots).animationName),
-        'account-progress-dots');
+      assert.equal(await page.$eval('.account-progress-dots', (dots) => getComputedStyle(dots, '::after').animationName),
+        'adops-dots');
       const activity = await page.$eval('#progress', async (line) => {
         let mutations = 0;
         const observer = new MutationObserver((records) => { mutations += records.length; });
@@ -72,7 +74,7 @@ export async function accountUtilitiesBrowserTests({ run, withBrowser, startExte
       });
       assert.equal(activity, 0);
       await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-      assert.equal(await page.$eval('.account-progress-dots', (dots) => getComputedStyle(dots).animationName), 'none');
+      assert.equal(await page.$eval('.account-progress-dots', (dots) => getComputedStyle(dots, '::after').animationName), 'none');
       await worker.evaluate(() => globalThis.releaseAdsets());
       await page.waitForFunction(() => document.getElementById('tool').textContent.includes('Northstar Demo Account'));
       await expectIdle(page);
@@ -80,6 +82,23 @@ export async function accountUtilitiesBrowserTests({ run, withBrowser, startExte
       assert.match(budget, /Combined daily\s*USD\s*260\.00/);
       assert.match(budget, /Combined lifetime\s*USD\s*480\.00/);
       assert.match(budget, /ABO 38\.46% \/ CBO 61\.54%/);
+      assert.match(await page.$eval('.campaign-results thead', (head) => head.textContent), /Daily budgetLifetime budget/);
+      await page.type('input[type="search"]', '102');
+      assert.equal(await page.$$eval('.campaign-results tbody tr', (rows) => rows.length), 1);
+      assert.match(await page.$eval('.campaign-results tbody', (body) => body.textContent), /Brand search/);
+      await page.$eval('input[type="search"]', (input) => {
+        input.value = '';
+        input.dispatchEvent(new Event('input'));
+        input.blur();
+      });
+      await page.setViewport({ width: 390, height: 800 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      await worker.evaluate(() => chrome.storage.local.set({ adLibraryTheme: 'dark' }));
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+      assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), 'dark');
+      await worker.evaluate(() => chrome.storage.local.set({ adLibraryTheme: 'light' }));
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+      await page.setViewport({ width: 1280, height: 900 });
       assert.ok((await worker.evaluate(() => globalThis.budgetRequests)).some((entry) => entry.after === 'page2'));
       assert.ok((await worker.evaluate(() => globalThis.budgetRequests)).every((entry) => entry.method === 'GET'));
       assert.equal(await source.evaluate(() => window.fixtureColumns().applies), 0);
@@ -107,6 +126,16 @@ export async function accountUtilitiesBrowserTests({ run, withBrowser, startExte
       });
       await clickText(page, 'Save Local Preset');
       await page.waitForFunction(() => document.getElementById('notice').textContent.includes('Saved locally'));
+      await page.reload();
+      await page.waitForSelector('#preset-capture', { visible: true });
+      await clickText(page, 'Use Saved Preset');
+      await page.waitForSelector('#preset-saved', { visible: true });
+      assert.equal(await page.$eval('#preset-capture', (node) => node.hidden), true);
+      await page.$eval('#preset-saved select', (select) => {
+        select.value = [...select.options].find((option) => option.textContent === 'Weekly review').value;
+        select.dispatchEvent(new Event('change'));
+      });
+      assert.equal(await page.$$eval('.metric-order li', (rows) => rows.length), 6);
       await page.evaluate((id) => {
         const label = [...document.querySelectorAll('label')].find((item) => item.textContent.startsWith('Destination tab'));
         const select = label.querySelector('select');
