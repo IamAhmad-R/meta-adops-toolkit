@@ -2,7 +2,7 @@
 
 **Project:** Meta Ads Manager Clone Helper  
 **Repository:** `IamAhmad-R/meta-ads-manager-clone-helper`  
-**Current source version:** `v1.10.0`
+**Current source version:** `v1.10.1`
 **Last updated:** 2026-11-30
 
 This file records the current architecture, permanent rules, permissions and release
@@ -143,6 +143,8 @@ Research uses an extension-page dashboard and a scoped isolated content script. 
 The Ads Manager sidebar and popup launch `ui/account-tools.html` with a verified source tab. **Active Budget Calculator** pins the account ID, reads account metadata and paginates the campaign and ad set edges with Graph GETs, and totals verified configured budgets in Meta currency units. ABO and CBO, daily and lifetime, and partial or unclassified results remain distinct.
 
 **Column Preset Manager** persists configuration metadata in local storage. Its top-frame script reads the native ordered selected columns and binds previews to the destination account, reporting level, and native state. It applies only verified reporting columns and reads them back before reporting success. A separate confirmation can create a native named preset after checking Meta's visible preset list for collisions and verifying the resulting name. Custom metrics with unverifiable definitions or dependencies stay in the Meta interface. See [account utilities](docs/account-utilities.md).
+
+Column capture uses semantic dialog and selected-panel evidence, bounded DOM observers, and complete ordered row coverage. Indexed virtual lists require an exposed total and every row position. The optional diagnostic JSON contains allowlisted structure and selector match flags. Account utility progress uses a shared CSS animated ellipsis and stage messages from the existing operations.
 
 ### 2.7 Settings updater
 

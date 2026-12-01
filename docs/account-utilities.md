@@ -12,6 +12,8 @@ The calculator requires an active effective status and eligible schedule. It con
 
 Use the campaign filter and sort to inspect the breakdown, expand a campaign to see its ad sets, or copy/export the calculated totals or campaign rows. **Partial results** means a requested API page could not be read. Missing, inconsistent, and excluded records appear in the exclusions panel. The totals describe configured budgets. Actual delivery and spend can differ.
 
+The initial and refreshed calculations show the current phase while they read account details, campaigns, and ad sets and calculate the totals. The refresh control is unavailable while the calculation runs.
+
 ## Transfer Column Presets
 
 1. Open the source Ads Manager table and select any native preset you want to capture.
@@ -22,13 +24,19 @@ Use the campaign filter and sort to inspect the breakdown, expand a campaign to 
 
 Meta documents the native Columns and Customize Columns workflow. The extension uses it directly. The profile recognizes English controls and stable metric IDs where exposed. Exact, unique display names are a fallback. It treats ambiguous names and unavailable metrics as missing, and preserves mandatory destination columns. If it cannot establish a safe order, the dialog remains staged for review. [Meta Ads Manager guide](https://en-gb.facebook.com/business/m/ads-manager-guide/getting-around) · [Meta's column customization walkthrough](https://eventsmanager.facebook.com/business/resources/advertising-strategies)
 
+Capture recognizes selected lists through dialog titles, accessible labels, section headings, and metric-row controls. It waits briefly for delayed rendering. A normal scrollable list can be read from its rendered rows. If Meta exposes a virtualized list with a verified total and row positions, capture reads successive windows and restores the original scroll position. Incomplete or ambiguous selections leave the editor unchanged. Capturing a preset never applies or saves Meta reporting preferences.
+
 Custom formulas, formats, and dependency references are captured only when the selected native rows expose them. A custom metric can be retained if an equivalent selected definition is verified in the destination and its cross-account dependencies are visible. Missing or unverifiable custom metrics require manual mapping in Meta. Account-specific events and conversions are never created by the extension.
 
 Preset data is stored in Chrome local extension storage. It includes the source account identifier, reporting level, ordered metric identifiers and names, and any exposed configuration metadata. It excludes report values and authentication credentials. Presets can be renamed, duplicated, edited, reordered, deleted, imported and exported. Account changes and cancelled operations stop further native actions. Inspect the open Customize Columns dialog after a stopped operation.
 
+### Export capture diagnostics
+
+If capture fails while the selected metrics are visible, leave **Customize Columns** open on the source tab. In Column Preset Manager, select that tab and choose **Export capture diagnostics**. Share `column-capture-diagnostics.json` to report the issue. The export contains a bounded dialog structure, known accessibility roles, selector match flags, and the verification failure code. It omits raw labels, metric names and IDs, field values, page URLs, cookies, and credentials.
+
 ## Verification
 
-The budget API uses mocked responses in tests. Column fixtures exercise capture, account verification, partial compatibility, mandatory columns, cancellation, read-back and unsupported order. The exact native selectors and custom metric metadata remain dependent on the live account's Meta UI.
+The budget API uses mocked responses in tests. Column fixtures exercise closed and open dialogs, delayed rendering, nested and virtualized lists, long mixed presets, ambiguous or incomplete selections, account changes, cancellation, timeouts, and transfer read-back. The exact native selectors and custom metric metadata remain dependent on the live account's Meta UI.
 
 - [Budget screenshot](screenshots/active-budgets.png)
 - [Column transfer screenshot](screenshots/column-presets.png)

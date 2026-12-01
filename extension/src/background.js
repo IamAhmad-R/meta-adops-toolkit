@@ -159,13 +159,19 @@ async function askSkip(adId, reason) {
 // ---------------------------------------------------------------------------
 
 const handlers = {
-  async calculateActiveBudgets({ tabId, accountId }) {
+  async calculateActiveBudgets({ tabId, accountId, requestId }) {
+    const deadline = Date.now() + 120000;
     const check = async () => {
+      if (Date.now() >= deadline) throw new Error('Budget calculation timed out. Refresh the calculation to retry.');
       if (!(await getSyncSettings()).activeBudgetCalculator) throw new Error('Active Budget Calculator is disabled.');
       const tab = await chrome.tabs.get(tabId).catch(() => null);
       if (managerAccount(tab?.url)?.accountId !== accountId) throw new Error('The source Ads Manager account changed or closed.');
     };
-    return fetchBudgetSummary(accountId, { check });
+    return fetchBudgetSummary(accountId, { check, progress(stage) {
+      if (typeof requestId === 'string' && /^[a-f0-9-]{36}$/i.test(requestId)) {
+        chrome.runtime.sendMessage({ action: 'accountToolProgress', requestId, stage }).catch(() => {});
+      }
+    } });
   },
   ...draftHandlers,
   async uiTab(_message, sender) {

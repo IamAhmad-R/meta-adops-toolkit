@@ -193,7 +193,7 @@ async function readEdge(accountId, edge, required, optional, request, check) {
   return { records, warnings, partial: false };
 }
 
-export async function fetchBudgetSummary(accountId, { request = call, check = () => {} } = {}) {
+export async function fetchBudgetSummary(accountId, { request = call, check = () => {}, progress = () => {} } = {}) {
   if (!ID.test(accountId || '')) throw new Error('Invalid Ads Manager account.');
   await check();
   const result = await request(`act_${accountId}?fields=account_id,name,currency,timezone_name`);
@@ -201,11 +201,15 @@ export async function fetchBudgetSummary(accountId, { request = call, check = ()
     throw new Error('Meta returned an unexpected account or currency.');
   }
   const account = { id: accountId, name: result.name || accountId, currency: result.currency, timezone_name: result.timezone_name };
+  progress('read-edges');
   const [campaigns, adsets] = await Promise.all([
-    readEdge(accountId, 'campaigns', CAMPAIGN, 'is_adset_budget_sharing_enabled', request, check),
-    readEdge(accountId, 'adsets', ADSET, LIMITS, request, check),
+    readEdge(accountId, 'campaigns', CAMPAIGN, 'is_adset_budget_sharing_enabled', request, check)
+      .then((result) => { progress('campaigns-ready'); return result; }),
+    readEdge(accountId, 'adsets', ADSET, LIMITS, request, check)
+      .then((result) => { progress('adsets-ready'); return result; }),
   ]);
   await check();
+  progress('calculate-budgets');
   return { ...calculateBudgets(account, campaigns.records, adsets.records, { warnings: [...campaigns.warnings, ...adsets.warnings] }),
     partial: campaigns.partial || adsets.partial };
 }

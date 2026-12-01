@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Meta Ads Manager Clone Helper",
-  "version": "1.10.0",
+  "version": "1.10.1",
   "description": "Meta Ads Manager creative tools, budget summaries, column presets, and local Ad Library research.",
   "minimum_chrome_version": "116",
   "permissions": [

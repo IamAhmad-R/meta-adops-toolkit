@@ -10,6 +10,8 @@ import { button, options, section } from './analytics-views.js';
 const params = new URLSearchParams(location.search);
 const scope = document.getElementById('tool');
 const notice = document.getElementById('notice');
+const progressLine = document.getElementById('progress');
+const progressLabel = document.getElementById('progress-label');
 const view = params.get('view') === 'presets' ? 'presets' : 'budget';
 const srcTab = Number(params.get('tab'));
 const srcAccount = params.get('act') || '';
@@ -23,6 +25,55 @@ const toolbar = (...items) => { const node = el('div', null, { class: 'toolbar a
 const action = (name, run, attrs = {}) => button(name, () => Promise.resolve().then(run).catch(error), attrs);
 const number = (value) => value.toLocaleString();
 const feature = view === 'budget' ? 'activeBudgetCalculator' : 'columnPresetManager';
+const stages = {
+  'read-edges': 'Reading campaigns and ad sets',
+  'campaigns-ready': 'Reading ad sets',
+  'adsets-ready': 'Reading campaigns',
+  'calculate-budgets': 'Calculating budgets',
+  'verify-columns': 'Verifying columns',
+  'verify-native': 'Verifying the native preset',
+};
+let running;
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (!running || running.controller.signal.aborted || sender.id !== chrome.runtime.id || message?.action !== 'accountToolProgress' ||
+      message.requestId !== running.id || (view === 'budget' ? sender.tab : sender.tab?.id !== running.record.tab.id) ||
+      !Object.hasOwn(stages, message.stage)) return;
+  if (message.stage === 'calculate-budgets') running.budgetReady = true;
+  if (message.stage === 'campaigns-ready' || message.stage === 'adsets-ready') running.edgesReady.add(message.stage);
+  if (view === 'budget' && ((!running.budgetReady && running.edgesReady.size === 2) ||
+      (running.budgetReady && message.stage !== 'calculate-budgets'))) return;
+  progressLabel.textContent = stages[message.stage];
+});
+
+async function processing(record, message, run, { cancel, timeout = 120000 } = {}) {
+  if (running) return;
+  const job = { id: crypto.randomUUID(), record, controller: new AbortController(), edgesReady: new Set(), cancel };
+  running = job;
+  const available = [...scope.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled])')]
+    .filter((node) => !node.hasAttribute('data-cancel-operation'));
+  for (const control of available) control.disabled = true;
+  status();
+  progressLabel.textContent = message;
+  progressLine.hidden = false;
+  let timer;
+  try {
+    const deadline = new Promise((_resolve, reject) => {
+      timer = setTimeout(() => {
+        const timeoutError = new Error(view === 'budget' ? 'Budget calculation timed out. Refresh the calculation to retry.' :
+          'Column operation timed out. Inspect the native Customize Columns dialog before retrying.');
+        job.controller.abort(timeoutError);
+        void job.cancel?.(job.id).catch(() => {});
+        reject(timeoutError);
+      }, timeout);
+    });
+    return await Promise.race([run(job), deadline]);
+  } finally {
+    clearTimeout(timer);
+    progressLine.hidden = true;
+    for (const control of available) control.disabled = false;
+    running = null;
+  }
+}
 document.getElementById('title').textContent = titles[view];
 document.title = titles[view];
 for (const key of Object.keys(titles)) {
@@ -86,7 +137,6 @@ function budgetUI(tabs) {
   const sort = options(el('select'), [['daily', 'Highest daily budget'], ['lifetime', 'Highest lifetime budget'], ['name', 'Campaign name']]);
   const results = el('div', null, { class: 'stack' });
   let summary;
-  let busy = false;
   tabMenu(account, tabs, String(srcTab));
   if (srcAccount && !tabs.some((entry) => entry.tab.id === srcTab && entry.accountId === srcAccount)) account.value = '';
   const refreshTabs = action('Refresh tabs', async () => {
@@ -102,20 +152,19 @@ function budgetUI(tabs) {
     toolbar(label('Ads Manager tab', account), refresh, refreshTabs)), results);
 
   async function calculate() {
-    if (busy) return;
+    if (running) return;
     const pinned = tabs.find(({ tab }) => String(tab.id) === account.value);
     if (!pinned) throw new Error('Open an Ads Manager account and choose its tab.');
-    busy = true;
-    refresh.disabled = account.disabled = refreshTabs.disabled = true;
-    status('Reading campaign and ad set budgets…');
-    try {
+    await processing(pinned, 'Reading account details', async (job) => {
       await verifyTab(pinned);
-      const response = await chrome.runtime.sendMessage({ action: 'calculateActiveBudgets', tabId: pinned.tab.id, accountId: pinned.accountId });
+      job.controller.signal.throwIfAborted();
+      const response = await chrome.runtime.sendMessage({ action: 'calculateActiveBudgets',
+        tabId: pinned.tab.id, accountId: pinned.accountId, requestId: job.id });
+      job.controller.signal.throwIfAborted();
       if (!response?.ok) throw new Error(response?.error || 'The budget request failed.');
       summary = response.result;
-      status('');
       draw();
-    } finally { busy = false; refresh.disabled = account.disabled = refreshTabs.disabled = false; }
+    });
   }
 
   function draw() {
@@ -193,9 +242,7 @@ async function presetsUI(tabs) {
   let library = await listPresets();
   let draft = { metrics: [], level: 'campaigns' };
   let active;
-  let inFlight = false;
   let latest;
-  let runningTab;
   tabMenu(source, tabs, String(srcTab));
   if (srcAccount && !tabs.some((entry) => entry.tab.id === srcTab && entry.accountId === srcAccount)) source.value = '';
   const refreshTabs = action('Refresh tabs', async () => {
@@ -245,30 +292,44 @@ async function presetsUI(tabs) {
     render();
   };
 
-  async function send(record, kind, data = {}) {
+  async function send(record, kind, data = {}, job) {
     await verifyTab(record);
+    job?.controller.signal.throwIfAborted();
     if (!record.level) throw new Error('Open the Campaigns, Ad Sets, or Ads table in the selected account.');
     const response = await chrome.tabs.sendMessage(record.tab.id,
-      { action: 'columns:' + kind, accountId: record.accountId, level: record.level, ...data }, { frameId: 0 })
+      { action: 'columns:' + kind, accountId: record.accountId, level: record.level, requestId: job?.id, ...data }, { frameId: 0 })
       .catch(() => null);
+    job?.controller.signal.throwIfAborted();
     if (!response?.ok) throw new Error(response?.error || 'Reload the Ads Manager tab, open Customize Columns, then retry.');
     return response.result;
   }
 
   const selected = (control) => tabs.find(({ tab }) => String(tab.id) === control.value);
+  const columnOperation = (record, kind, message, run, timeout) =>
+    processing(record, message, (job) => run((data) => send(record, kind, data, job)), {
+      cancel: (requestId) => chrome.tabs.sendMessage(record.tab.id, { action: 'columns:cancel', requestId }, { frameId: 0 }), timeout,
+    });
   const capture = action('Capture Current Columns', async () => {
+    if (running) return;
     const sourceTab = selected(source);
     if (!sourceTab) throw new Error('Choose the source Ads Manager tab.');
-    if (inFlight) return;
-    inFlight = true;
-    status('Reading the selected columns in Meta…');
-    try {
-      const result = await send(sourceTab, 'inspect');
+    await columnOperation(sourceTab, 'inspect', 'Capturing columns', async (read) => {
+      const result = await read();
       active = null;
       draft = { name: draft.name || result.presetName, metrics: result.selected, level: sourceTab.level, source: sourceTab.accountId };
       render();
       status(`Captured ${result.selected.length} columns in their selected order.`);
-    } finally { inFlight = false; }
+    }, 15000);
+  });
+  const diagnostic = action('Export capture diagnostics', async () => {
+    if (running) return;
+    const sourceTab = selected(source);
+    if (!sourceTab) throw new Error('Choose the source Ads Manager tab.');
+    await columnOperation(sourceTab, 'diagnostics', 'Reading capture diagnostics', async (read) => {
+      const report = await read();
+      saveFile('column-capture-diagnostics.json', JSON.stringify(report, null, 2), 'application/json');
+      status('Capture diagnostics exported.');
+    }, 5000);
   });
 
   const save = action('Save Local Preset', async () => {
@@ -311,14 +372,14 @@ async function presetsUI(tabs) {
     action('Add metric by display name', () => { draft.metrics.push({ name: '' }); render(); list.lastElementChild?.querySelector('input').focus(); }));
 
   const preview = action('Preview Transfer', async () => {
+    if (running) return;
     const target = selected(destination);
     const preset = cleanPreset(draft);
     if (!target) throw new Error('Choose the destination Ads Manager tab.');
     if (target.level !== preset.level) throw new Error('Open the matching reporting level in the destination account.');
-    if (inFlight) return;
-    inFlight = true;
-    try {
-      const plan = await send(target, 'preview', { metrics: preset.metrics, source: preset.source });
+    invalidate();
+    await columnOperation(target, 'preview', 'Checking metric compatibility', async (read) => {
+      const plan = await read({ metrics: preset.metrics, source: preset.source });
       latest = { target, plan, name: preset.name };
       const panel = section(`Review transfer to account ${target.accountId}`, muted(`Proposed preset name: ${preset.name}`),
         muted(`${preset.metrics.length} source metrics / ${plan.compatible.length} compatible`),
@@ -328,48 +389,44 @@ async function presetsUI(tabs) {
         action('Apply Preset', runApply, plan.compatible.length ? {} : { disabled: '' }));
       review.replaceChildren(panel);
       status('Review compatibility before applying.');
-    } finally { inFlight = false; }
+    }, 15000);
   });
 
   async function runApply() {
-    if (!latest || inFlight) return;
+    if (!latest || running) return;
     const { target, plan, name: proposedName } = latest;
     if (!confirm(`Apply the reviewed reporting columns to Ads Manager account ${target.accountId}?`)) return;
-    inFlight = true;
-    runningTab = target;
-    status('Applying and verifying the native reporting columns…');
     try {
-      const result = await send(target, 'apply', { token: plan.token });
-      const display = result.verified ? 'Transfer verified' :
-        result.staged ? 'Review the staged columns in Meta' : 'Transfer requires review';
-      const report = section(display, listOf('Applied columns', result.applied.map((row) => row.name)),
-        listOf('Missing or ambiguous', [...result.missing, ...result.omitted]), listOf('Incorrect order', result.incorrectOrder),
-        listOf('Configuration mismatches', result.incompatibleConfiguration),
-        listOf('Custom metrics requiring manual mapping', result.manual),
-        muted(result.staged ? 'Meta kept the dialog open for inspection. The extension could not verify the staged configuration.' :
-          'A verified transfer can be saved under a new name when Meta exposes its native preset list and save controls.'));
-      if (result.saveToken) {
-        const nativeName = el('input', null, { type: 'text', maxlength: '100' });
-        nativeName.value = proposedName;
-        const saveNative = action('Save New Native Preset', async () => {
-          if (inFlight) return;
-          const title = nativeName.value.trim();
-          if (!title) throw new Error('Enter a new native preset name.');
-          if (!confirm(`Save a new native preset called “${title}” in Ads Manager account ${target.accountId}?`)) return;
-          inFlight = true;
-          runningTab = target;
-          try {
-            const saved = await send(target, 'save', { token: result.saveToken, name: title });
+      await columnOperation(target, 'apply', 'Applying preset', async (read) => {
+        const result = await read({ token: plan.token });
+        const display = result.verified ? 'Transfer verified' :
+          result.staged ? 'Review the staged columns in Meta' : 'Transfer requires review';
+        const report = section(display, listOf('Applied columns', result.applied.map((row) => row.name)),
+          listOf('Missing or ambiguous', [...result.missing, ...result.omitted]), listOf('Incorrect order', result.incorrectOrder),
+          listOf('Configuration mismatches', result.incompatibleConfiguration),
+          listOf('Custom metrics requiring manual mapping', result.manual),
+          muted(result.staged ? 'Meta kept the dialog open for inspection. The extension could not verify the staged configuration.' :
+            'A verified transfer can be saved under a new name when Meta exposes its native preset list and save controls.'));
+        if (result.saveToken) {
+          const nativeName = el('input', null, { type: 'text', maxlength: '100' });
+          nativeName.value = proposedName;
+          const saveNative = action('Save New Native Preset', async () => {
+            if (running) return;
+            const title = nativeName.value.trim();
+            if (!title) throw new Error('Enter a new native preset name.');
+            if (!confirm(`Save a new native preset called “${title}” in Ads Manager account ${target.accountId}?`)) return;
+            const saved = await columnOperation(target, 'save', 'Saving new native preset',
+              (read) => read({ token: result.saveToken, name: title }), 20000);
             saveNative.disabled = saved.nativeSaved;
             status(saved.nativeSaved ? `Verified the new native preset “${title}” in Meta.` :
               'Meta’s saved preset could not be verified. Check the native Columns menu.');
-          } finally { inFlight = false; runningTab = null; }
-        });
-        report.append(toolbar(label('Native preset name', nativeName), saveNative));
-      }
-      review.replaceChildren(report);
-      status(display);
-    } finally { inFlight = false; runningTab = latest = null; }
+          });
+          report.append(toolbar(label('Native preset name', nativeName), saveNative));
+        }
+        review.replaceChildren(report);
+        status(display);
+      });
+    } finally { latest = null; }
   }
 
   function listOf(title, items) {
@@ -385,14 +442,16 @@ async function presetsUI(tabs) {
 
   scope.append(section('Capture from Ads Manager',
     muted('Select the desired native preset in Meta first. The extension reads the ordered selected columns in Customize Columns.'),
-    toolbar(label('Source tab', source), capture, refreshTabs)), saved,
+    toolbar(label('Source tab', source), capture, refreshTabs, diagnostic)), saved,
     section('Destination',
-      toolbar(label('Destination tab', destination), preview, action('Cancel transfer', async () => {
-        const target = runningTab || latest?.target;
-        if (target) await send(target, 'cancel');
+      toolbar(label('Destination tab', destination), preview, action('Cancel operation', async () => {
+        if (running) {
+          running.controller.abort(new Error('Column operation cancelled. Inspect Customize Columns if it is open.'));
+          await running.cancel(running.id);
+        } else if (latest?.target) await send(latest.target, 'cancel');
         invalidate();
-        status('Transfer cancelled. Inspect Customize Columns if it is open.');
-      }))), review);
+        status('Column operation cancelled. Inspect Customize Columns if it is open.');
+      }, { 'data-cancel-operation': '' }))), review);
   render();
   status('');
 }

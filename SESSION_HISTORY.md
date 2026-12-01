@@ -6,6 +6,26 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-01 — Account utility progress and column capture reliability (v1.10.1)
+
+**Date:** 2026-12-01
+
+**Task:** Add operation-specific loading feedback and make native selected-column capture more reliable.
+
+**Problem:** Users saw limited feedback from account utility actions. Capture could fail with Customize Columns already open.
+
+**Root Cause:** The reader required a narrow set of selected-list labels or a list under the heading's immediate parent. It read the selected rows immediately after detecting the dialog. The original fixtures exposed the exact expected selector and rendered the list synchronously. The user's live DOM was unavailable to confirm the particular layout that triggered the failure.
+
+**Solution:** Discover the dialog and selected panel semantically, verify row order and coverage, wait with bounded observers, and collect indexed virtual rows without changing reporting preferences. Add an opt-in sanitized structure export and CSS-only progress with duplicate-action protection.
+
+**Files Modified:** `extension/src/content/columns-ui.js`, `extension/src/background.js`, `extension/src/features/budget-summary.js`, `extension/ui/account-tools.*`, account utility tests and fixture, and the account utility documentation.
+
+**Verification:** Automated fixtures cover delayed, nested, indexed virtual, ambiguous, and incomplete selections, cancellation, account change, timeout, sanitized exports, existing transfer operations, and budget/progress behavior.
+
+**Lessons Learned:** A visible modal does not establish that its selected panel has rendered. An indexed virtual window requires verified coverage across all positions before saving.
+
+**Future Notes:** Capture an opt-in diagnostic export from affected live English Meta accounts to validate or extend the DOM profile.
+
 ## 2026-12-01 — Ads Manager Account Utilities (v1.10.0)
 
 **Task:** Add a configured budget calculator and a cross-account reporting column workflow alongside Creative Operations and Ad Library Intelligence.

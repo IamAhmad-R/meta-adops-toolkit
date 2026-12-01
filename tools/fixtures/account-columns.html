@@ -32,9 +32,36 @@
     const nativeNames = ['Performance'];
     const selected = document.getElementById('selected');
     const source = query.get('act') === '200';
+    const variant = query.get('columnsUI');
+    const extraMetrics = Array.from({ length: 42 }, (_, index) =>
+      [`extra-${index}`, `Fixture metric ${index}`, index % 5 === 0 ? 'clicks / impressions' : undefined]);
+    if (query.has('long')) metrics.push(...extraMetrics);
     const options = source ? metrics : metrics.filter(([id]) => id !== 'custom2' && id !== 'reach');
     let saved = source ? ['campaign', 'impressions', 'clicks', 'custom', 'reach', 'custom2'] :
       ['campaign', 'clicks', 'impressions', 'spend'];
+    if (query.has('long')) saved.push(...extraMetrics.map(([id]) => id));
+    const heading = selected.previousElementSibling;
+    let viewport;
+    if (variant) {
+      selected.removeAttribute('data-selected-columns');
+      root.removeAttribute('aria-label');
+      const title = document.createElement('span');
+      title.textContent = 'Customize Columns';
+      root.querySelector('h2').replaceWith(title);
+      const header = document.createElement('div');
+      heading.before(header);
+      header.append(heading);
+      viewport = document.createElement('div');
+      viewport.style.cssText = 'height: 150px; overflow-y: auto;';
+      header.after(viewport);
+      viewport.append(selected);
+      selected.setAttribute('aria-label', 'Selected columns');
+      if (variant === 'semantic') selected.removeAttribute('aria-label');
+      if (variant === 'virtual') {
+        selected.style.cssText = 'position: relative; margin: 0; padding: 0;';
+        viewport.addEventListener('scroll', () => renderRows());
+      }
+    }
     let staged;
     let applies = 0;
     function identify(el, id, metric, formula) {
@@ -49,7 +76,6 @@
     }
     function render() {
       catalog.replaceChildren();
-      selected.replaceChildren();
       for (const [id, metric, formula] of options) {
         const label = document.createElement('label');
         identify(label, id, metric, formula);
@@ -65,11 +91,26 @@
         label.append(box, metric);
         catalog.append(label, document.createElement('br'));
       }
-      for (const [index, id] of staged.entries()) {
+      renderRows();
+    }
+    function renderRows() {
+      selected.replaceChildren();
+      heading.textContent = variant ? `${staged.length} columns selected` : 'Selected columns';
+      const virtual = variant === 'virtual';
+      const start = virtual ? Math.floor(viewport.scrollTop / 26) : 0;
+      const end = virtual ? Math.min(staged.length, start + 9) : staged.length;
+      if (virtual) selected.style.height = `${staged.length * 26}px`;
+      for (let index = start; index < end; index++) {
+        const id = staged[index];
         const [, metric, formula] = metrics.find((item) => item[0] === id);
         const row = document.createElement('li');
         identify(row, id, metric, formula);
         row.dataset.mandatory = String(id === 'campaign');
+        if (virtual) {
+          row.setAttribute('aria-posinset', index + 1);
+          row.setAttribute('aria-setsize', staged.length);
+          row.style.cssText = `position: absolute; top: ${index * 26}px; height: 26px;`;
+        }
         row.append(metric);
         if (index > 1 && !query.has('noMove')) {
           const up = document.createElement('button');
@@ -100,7 +141,14 @@
       document.getElementById('nativeNameRow').hidden = true;
       staged = [...saved];
       root.hidden = false;
-      render();
+      if (query.has('delay')) {
+        selected.replaceChildren();
+        selected.setAttribute('aria-busy', 'true');
+        if (query.get('delay') !== 'timeout') setTimeout(() => {
+          render();
+          selected.removeAttribute('aria-busy');
+        }, Number(query.get('delay')));
+      } else render();
     };
     apply.onclick = () => {
       applies += 1;
@@ -111,5 +159,7 @@
     save.onchange = () => { document.getElementById('nativeNameRow').hidden = !save.checked; };
     document.getElementById('cancel').onclick = () => { root.hidden = true; };
     window.fixtureColumns = () => ({ saved: [...saved], applies, nativeNames: [...nativeNames] });
+    window.fixtureOpenColumns = () => document.getElementById('customize').click();
+    if (query.has('open')) window.fixtureOpenColumns();
   </script>
 </body></html>

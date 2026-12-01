@@ -18,7 +18,7 @@ export async function accountUtilitiesBrowserTests({ run, withBrowser, startExte
           globalThis.budgetRequests.push({ method, path: url.pathname, after: url.searchParams.get('after') });
           if (method !== 'GET' || url.hostname !== 'graph.facebook.com') return json({ error: { message: 'Unexpected request' } });
           const active = { status: 'ACTIVE', effective_status: 'ACTIVE' };
-          if (url.pathname.endsWith('/act_200')) return json({ account_id: '200',
+          if (url.pathname.endsWith('/act_200')) return json({ account_id: globalThis.budgetError ? '300' : '200',
             name: 'Northstar Demo Account', currency: 'USD', timezone_name: 'America/New_York' });
           if (url.pathname.endsWith('/campaigns')) {
             if (!url.searchParams.has('after')) return json({ data: [
@@ -30,18 +30,21 @@ export async function accountUtilitiesBrowserTests({ run, withBrowser, startExte
               { id: '104', name: 'Paused campaign', status: 'PAUSED', effective_status: 'PAUSED', daily_budget: '10000' },
             ] });
           }
-          if (url.pathname.endsWith('/adsets')) return json({ data: [
+          if (url.pathname.endsWith('/adsets')) {
+            if (!globalThis.releaseAdsets) await new Promise((resolve) => { globalThis.releaseAdsets = resolve; });
+            return json({ data: [
             { ...active, id: '201', campaign_id: '101', name: 'US evergreen', daily_budget: '6000' },
             { ...active, id: '202', campaign_id: '101', name: 'CA evergreen', daily_budget: '4000' },
             { ...active, id: '203', campaign_id: '102', name: 'Brand exact' },
             { ...active, id: '204', campaign_id: '102', name: 'Brand broad', daily_spend_cap: '4500' },
             { ...active, id: '205', campaign_id: '103', name: 'Holiday audience' },
-          ] });
+            ] });
+          }
           return json({ error: { message: 'Unexpected Graph endpoint' } });
         };
       });
       const source = await browser.newPage();
-      await serveFixture(source, fixture, manager + '200');
+      await serveFixture(source, fixture, manager + '200&delay=450');
       const destination = await browser.newPage();
       await serveFixture(destination, fixture, manager + '300');
       const tabs = await worker.evaluate(() => chrome.tabs.query({ url: 'https://adsmanager.facebook.com/*' }));
@@ -56,7 +59,23 @@ export async function accountUtilitiesBrowserTests({ run, withBrowser, startExte
         const target = browser.targets().find((candidate) => candidate.type() === 'page' && candidate.url().includes('/ui/account-tools.html'));
         return target?.page();
       }, 'account utilities tab');
+      await expectProgress(page, 'Reading ad sets', 'Refresh calculation');
+      assert.equal(await page.$eval('.account-progress-dots', (dots) => getComputedStyle(dots).animationName),
+        'account-progress-dots');
+      const activity = await page.$eval('#progress', async (line) => {
+        let mutations = 0;
+        const observer = new MutationObserver((records) => { mutations += records.length; });
+        observer.observe(line, { subtree: true, childList: true, characterData: true, attributes: true });
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        observer.disconnect();
+        return mutations;
+      });
+      assert.equal(activity, 0);
+      await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+      assert.equal(await page.$eval('.account-progress-dots', (dots) => getComputedStyle(dots).animationName), 'none');
+      await worker.evaluate(() => globalThis.releaseAdsets());
       await page.waitForFunction(() => document.getElementById('tool').textContent.includes('Northstar Demo Account'));
+      await expectIdle(page);
       const budget = await page.$eval('#tool', (node) => node.textContent);
       assert.match(budget, /Combined daily\s*USD\s*260\.00/);
       assert.match(budget, /Combined lifetime\s*USD\s*480\.00/);
@@ -67,11 +86,21 @@ export async function accountUtilitiesBrowserTests({ run, withBrowser, startExte
       if (process.argv.includes('--account-screenshots')) {
         await page.screenshot({ path: join(root, 'docs/screenshots/active-budgets.png'), fullPage: true });
       }
+      await worker.evaluate(() => { globalThis.budgetError = true; });
+      await clickText(page, 'Refresh calculation');
+      await page.waitForFunction(() => document.getElementById('notice').textContent.includes('unexpected account'));
+      await expectIdle(page);
 
       await page.click('#presetsLink');
       await page.waitForFunction(() => document.getElementById('tool').textContent.includes('Capture Current Columns'));
-      await clickText(page, 'Capture Current Columns');
+      await page.evaluate(async () => {
+        const capture = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Capture Current Columns');
+        capture.click();
+        capture.click();
+      });
+      await expectProgress(page, 'Capturing columns', 'Capture Current Columns');
       await page.waitForFunction(() => document.getElementById('notice').textContent.includes('Captured 6 columns'));
+      await expectIdle(page);
       await page.$eval('input[placeholder="Preset name"]', (input) => {
         input.value = 'Weekly review';
         input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -84,7 +113,7 @@ export async function accountUtilitiesBrowserTests({ run, withBrowser, startExte
         select.value = String(id);
         select.dispatchEvent(new Event('change'));
       }, destinationId);
-      await clickText(page, 'Preview Transfer');
+      await clickText(page, 'Preview Transfer', 'Checking metric compatibility');
       await page.waitForFunction(() => document.getElementById('tool').textContent.includes('Review transfer to account 300'));
       const review = await page.$eval('#tool', (node) => node.textContent);
       assert.match(review, /6 source metrics \/ 3 compatible/);
@@ -94,8 +123,9 @@ export async function accountUtilitiesBrowserTests({ run, withBrowser, startExte
         await page.screenshot({ path: join(root, 'docs/screenshots/column-presets.png'), fullPage: true });
       }
       page.once('dialog', (dialog) => dialog.accept());
-      await clickText(page, 'Apply Preset');
+      await clickText(page, 'Apply Preset', 'Applying preset');
       await page.waitForFunction(() => document.getElementById('notice').textContent === 'Transfer requires review');
+      await expectIdle(page);
       assert.deepEqual(await destination.evaluate(() => window.fixtureColumns().saved), ['campaign', 'impressions', 'clicks']);
       assert.equal(await destination.evaluate(() => window.fixtureColumns().applies), 1);
       await page.evaluate(() => {
@@ -109,18 +139,68 @@ export async function accountUtilitiesBrowserTests({ run, withBrowser, startExte
       await clickText(page, 'Apply Preset');
       await page.waitForFunction(() => document.getElementById('notice').textContent === 'Transfer verified');
       page.once('dialog', (dialog) => dialog.accept());
-      await clickText(page, 'Save New Native Preset');
+      await clickText(page, 'Save New Native Preset', 'Saving new native preset');
       await page.waitForFunction(() => document.getElementById('notice').textContent.includes('Verified the new native preset'));
+      await expectIdle(page);
       assert.deepEqual(await destination.evaluate(() => window.fixtureColumns().nativeNames), ['Performance', 'Weekly review']);
+    });
+  });
+
+  await run('virtual column capture verifies all positions and restores the source scroll', async () => {
+    await withBrowser(async (browser) => {
+      const { worker } = await startExtension(browser);
+      const source = await browser.newPage();
+      await serveFixture(source, fixture, manager + '200&open=1&columnsUI=virtual&long=1');
+      const original = await source.evaluate(() => {
+        const viewport = document.getElementById('selected').parentElement;
+        viewport.scrollTop = 260;
+        return viewport.scrollTop;
+      });
+      assert.equal(original, 260);
+      await source.waitForFunction(() => document.querySelector('#selected li').getAttribute('aria-posinset') === '11');
+      const { id } = await worker.evaluate(async () => (await chrome.tabs.query({ url: 'https://adsmanager.facebook.com/*' }))[0]);
+      const url = await worker.evaluate((id) => chrome.runtime.getURL('ui/account-tools.html?view=presets&act=200&tab=' + id), id);
+      const page = await browser.newPage();
+      await page.goto(url);
+      await page.waitForFunction(() => document.getElementById('tool').textContent.includes('Capture Current Columns'));
+      await clickText(page, 'Capture Current Columns');
+      await page.waitForFunction(() => !document.getElementById('notice').hidden && document.getElementById('progress').hidden);
+      assert.match(await page.$eval('#notice', (notice) => notice.textContent), /Captured 48 columns/);
+      await expectIdle(page);
+      const names = await page.$$eval('.metric-order input', (inputs) => inputs.map((input) => input.value));
+      assert.equal(names[0], 'Campaign');
+      assert.equal(names.at(-1), 'Fixture metric 41');
+      assert.equal(new Set(names).size, 48);
+      assert.equal(await source.$eval('#selected', (list) => list.parentElement.scrollTop), original);
+      assert.equal(await source.evaluate(() => window.fixtureColumns().applies), 0);
+      await source.$eval('#selected', (list) => list.setAttribute('aria-rowcount', '99'));
+      await clickText(page, 'Capture Current Columns');
+      await page.waitForFunction(() => document.getElementById('notice').textContent.includes('Incomplete selected columns'));
+      await expectIdle(page);
+      assert.equal(await page.$$eval('.metric-order input', (inputs) => inputs.length), 48);
     });
   });
 }
 
-async function clickText(page, text) {
-  await page.evaluate((text) => {
+function expectIdle(page) {
+  return page.waitForFunction(() => document.getElementById('progress').hidden);
+}
+
+function expectProgress(page, message, button) {
+  return page.waitForFunction((message, button) => !document.getElementById('progress').hidden &&
+    document.getElementById('progress-label').textContent === message &&
+    [...document.querySelectorAll('button')].find((node) => node.textContent === button)?.disabled, {}, message, button);
+}
+
+async function clickText(page, text, progress) {
+  const state = await page.evaluate(async (text, progress) => {
     const control = [...document.querySelectorAll('button')].find((button) =>
       (button.querySelector('.action-title')?.textContent || button.textContent).trim() === text);
     if (!control || control.disabled) throw new Error('Expected enabled control: ' + text);
     control.click();
-  }, text);
+    if (!progress) return null;
+    await Promise.resolve();
+    return [control.disabled, document.getElementById('progress').hidden, document.getElementById('progress-label').textContent];
+  }, text, progress);
+  if (progress) assert.deepEqual(state, [true, false, progress]);
 }

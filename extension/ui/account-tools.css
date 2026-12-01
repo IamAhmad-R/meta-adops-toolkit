@@ -15,3 +15,16 @@
 .transfer-counts { margin-block: 8px; }
 .transfer-counts ul { margin-block: 4px; }
 #tool > section { min-width: 0; }
+.account-progress-dots {
+  display: inline-block;
+  font-family: monospace;
+  animation: account-progress-dots 1.2s steps(1, end) infinite;
+}
+@keyframes account-progress-dots {
+  0% { clip-path: inset(0 66.667% 0 0); }
+  33.333% { clip-path: inset(0 33.333% 0 0); }
+  66.667% { clip-path: inset(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .account-progress-dots { animation: none; }
+}

@@ -133,6 +133,110 @@ await run('captures ordered standard and custom definitions from the native dial
   assert.equal(window.fixtureColumns().applies, 0);
   window.close();
 });
+await run('captures an already open nested, scrollable list by its separate heading', async () => {
+  const { send, window } = await ui('200', '&open=1&columnsUI=semantic&long=1');
+  window.document.getElementById('columns').onclick = () => { throw new Error('Unexpected menu click'); };
+  const result = await send('inspect');
+  assert.equal(result.ok, true, result.error);
+  assert.deepEqual(result.result.selected.map((row) => row.id), Array.from(window.fixtureColumns().saved));
+  assert.equal(result.result.selected.length, 48);
+  assert.equal(result.result.selected[0].mandatory, true);
+  assert.equal(result.result.selected[6].custom, true);
+  assert.equal(window.fixtureColumns().applies, 0);
+  window.close();
+});
+await run('reads selected rows with remove controls without collecting catalog checkboxes', async () => {
+  const { send, window } = await ui('200', '&open=1');
+  const list = window.document.querySelector('[data-selected-columns]');
+  list.replaceChildren();
+  const make = (text, locked) => {
+    const row = window.document.createElement('div');
+    const remove = window.document.createElement('button');
+    remove.setAttribute('aria-label', 'Remove ' + text);
+    remove.textContent = 'Remove';
+    remove.disabled = locked;
+    row.append(text, remove);
+    return row;
+  };
+  list.append(make('First metric', true), make('Second metric', false));
+  const result = await send('inspect');
+  assert.equal(result.ok, true, result.error);
+  assert.deepEqual(result.result.selected.map((row) => [row.name, row.id, row.mandatory]),
+    [['First metric', '', true], ['Second metric', '', false]]);
+  window.close();
+});
+await run('waits for rendering, prevents duplicate operations and disconnects the observer', async () => {
+  const { send, window } = await ui('200', '&delay=90');
+  const Original = window.MutationObserver;
+  const observers = new Set();
+  window.MutationObserver = class extends Original {
+    observe(...args) { observers.add(this); super.observe(...args); }
+    disconnect() { observers.delete(this); super.disconnect(); }
+  };
+  const first = send('inspect');
+  const duplicate = await send('inspect');
+  assert.match(duplicate.error, /already running/);
+  assert.equal((await first).result.selected.length, 6);
+  assert.equal(observers.size, 0);
+  window.close();
+});
+await run('distinguishes a closed dialog, missing panel, ambiguous panels and incomplete rows', async () => {
+  const { send, window } = await ui('200', '&open=1');
+  const list = window.document.querySelector('[data-selected-columns]');
+  const parent = list.parentElement;
+  const duplicate = list.cloneNode(true);
+  parent.append(duplicate);
+  assert.equal((await send('inspect')).code, 'panel-ambiguous');
+  duplicate.remove();
+  list.setAttribute('aria-rowcount', '5');
+  assert.equal((await send('inspect')).code, 'list-incomplete');
+  list.removeAttribute('aria-rowcount');
+  list.replaceChildren(window.document.createElement('strong'));
+  list.firstChild.textContent = 'Unexpected panel markup';
+  assert.equal((await send('diagnostics')).result.failure, 'structure-unsupported');
+  const catalog = window.document.createElement('div');
+  catalog.setAttribute('role', 'listbox');
+  catalog.setAttribute('aria-label', 'Available metrics');
+  catalog.innerHTML = '<div role="option">Catalog metric only</div>';
+  list.after(catalog);
+  list.remove();
+  assert.equal((await send('diagnostics')).result.failure, 'panel-missing');
+  parent.hidden = true;
+  window.document.getElementById('columns').hidden = true;
+  assert.equal((await send('inspect')).code, 'dialog-missing');
+  window.close();
+});
+await run('cancels pending capture on explicit stop or account change and times out on loading', async () => {
+  for (const mode of ['cancelled', 'context-changed', 'list-loading']) {
+    const { send, window } = await ui('200', '&open=1&delay=timeout');
+    const pending = send('inspect');
+    if (mode !== 'list-loading') {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      if (mode === 'cancelled') await send('cancel');
+      else {
+        window.history.pushState({}, '', '?act=300');
+        window.dispatchEvent(new window.PopStateEvent('popstate'));
+      }
+    }
+    assert.equal((await pending).code, mode);
+    assert.equal(window.fixtureColumns().applies, 0);
+    window.close();
+  }
+});
+await run('exports structure, known roles and match flags without arbitrary DOM values', async () => {
+  const { send, window } = await ui('200', '&open=1');
+  const list = window.document.getElementById('selected');
+  list.className = 'secret-class';
+  list.setAttribute('data-cookie', 'secret-cookie');
+  list.firstElementChild.setAttribute('aria-label', 'secret-token');
+  list.firstElementChild.setAttribute('role', 'secret-role');
+  list.firstElementChild.append('secret-text');
+  const { result } = await send('diagnostics');
+  assert.equal(result.failure, null);
+  assert.ok(result.dialogs[0].children.some((node) => node.tag === 'OL' && node.matches.some(Boolean)));
+  assert.doesNotMatch(JSON.stringify(result), /secret-|conversion_123|accountId|Blended rate/);
+  window.close();
+});
 await run('verifies destination account, reports missing metrics and keeps the mandatory column', async () => {
   assert.equal(managerAccount('https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=200&act=300'), null);
   const { send, window } = await ui('300');
