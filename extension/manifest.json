@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Meta AdOps Toolkit",
   "short_name": "AdOps Toolkit",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Creative Operations, Account Utilities & Ad Intelligence. Independent tools for Meta advertising workflows.",
   "minimum_chrome_version": "116",
   "permissions": [

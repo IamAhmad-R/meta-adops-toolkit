@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v2.1.0
 
 - Redesigned Top Ads as one paginated Ad Longevity Ranking, with reported-active defaults, four sort modes, and on-demand creative previews.
 - Added minimum and maximum launch-age ranges, counted age windows across research reports, and counted quick minimums in Top Ads.

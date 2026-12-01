@@ -2,7 +2,7 @@
 
 - **Project** Meta AdOps Toolkit
 - **Repository** `IamAhmad-R/meta-adops-toolkit`
-- **Current source version** `v2.0.0`
+- **Current source version** `v2.1.0`
 - **Last updated** 2026-12-01
 
 This file records the current architecture, permanent rules, permissions and release

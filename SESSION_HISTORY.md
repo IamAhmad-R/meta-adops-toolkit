@@ -6,7 +6,7 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
-## 2026-12-01 — Top Ads ranking and shared ad-age filters
+## 2026-12-01 — Top Ads ranking and shared ad-age filters (v2.1.0)
 
 **Date:** 2026-12-01
 
@@ -18,11 +18,13 @@ rules live in `MASTER_CLAUDE.md`.
 
 **Solution:** Share inclusive launch-age calculations, cache the eligible sample before age filtering, and rank before paginating. Show full destinations and instantiate preview players on demand. Preserve existing observation data and export formats.
 
-**Files Modified:** Research reports, dashboard views and controls, Ad Library launcher, research fixtures and tests, and design and user documentation.
+**Files Modified:** `extension/src/analytics/reports.js`, `extension/ui/analytics-views.js`, `extension/ui/analytics.*`, `extension/ui/library-panel.js`, research and browser tests in `tools/`, screenshots, and [analytics documentation](docs/analytics.md).
 
-**Verification:** Unit tests cover UTC boundaries, invalid dates and ranges, counts, and stable sorting. Chromium covers shared filter state, media and copy actions, exports, narrow layouts, and synthetic 100-, 500-, and 1,000-ad samples.
+**Verification:** Manifest and syntax checks, 92 Node checks, service-worker smoke checks, and 14 Chromium checks passed before release. Coverage includes UTC boundaries, invalid ranges, stable sorting, shared filter state, media, clipboard and CSV actions, and narrow layouts. The synthetic ranking rendered 25 rows for each 100-, 500-, and 1,000-ad sample.
 
 **Lessons Learned:** Preset counts need a stable non-age-filtered dataset. Elapsed launch age excludes unknown dates and does not establish commercial performance.
+
+**Future Notes:** Track ranking initialization with repeated runs before tuning performance. The [initial benchmark](docs/analytics.md#top-ads-before-and-after) combines navigation, IndexedDB reads, and the first rendered frame.
 
 ## 2026-12-01 — Meta AdOps Toolkit 2.0
 
