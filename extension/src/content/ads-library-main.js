@@ -14,28 +14,31 @@
   function scan(text) {
     if (!enabled || !/^\/ads\/library\/?$/.test(location.pathname)) return;
     if (seen.size >= 10000) seen.clear();
-    if (typeof text !== 'string' || text.length < 20 || !text.includes('page_id')) return;
-    const pairs = [];
-    const push = (id, key, value) => {
-      if (!/^\d{5,}$/.test(id) || !value) return;
-      const dedupe = `${key}:${id}:${value}`;
-      if (seen.has(dedupe)) return;
-      seen.add(dedupe);
-      pairs.push({ id, [key]: value });
+    if (typeof text !== 'string' || text.length > 8_000_000 || !text.includes('"page_id"')) return;
+    const parse = (value) => {
+      try { return JSON.parse(value.trim().replace(/^for\s*\(;;\);\s*/, '')); }
+      catch { return null; }
     };
-    for (const match of text.matchAll(
-      /"page_id"\s*:\s*"(\d{5,})"[\s\S]{0,2000}?"page_name"\s*:\s*"([^"]{1,100})"/g,
-    )) push(match[1], 'name', match[2]);
-    for (const match of text.matchAll(
-      /"page_name"\s*:\s*"([^"]{1,100})"[\s\S]{0,2000}?"page_id"\s*:\s*"(\d{5,})"/g,
-    )) push(match[2], 'name', match[1]);
-    for (const match of text.matchAll(
-      /"page_id"\s*:\s*"(\d{5,})"[\s\S]{0,2000}?"page_profile_uri"\s*:\s*"([^"]+)"/g,
-    )) push(match[1], 'uri', match[2]);
-    for (const match of text.matchAll(
-      /"page_profile_uri"\s*:\s*"([^"]+)"[\s\S]{0,2000}?"page_id"\s*:\s*"(\d{5,})"/g,
-    )) push(match[2], 'uri', match[1]);
-    send(pairs.slice(0, 200));
+    const whole = parse(text);
+    const pending = whole ? [whole] : text.split(/\r?\n/).map(parse).filter(Boolean);
+    const pairs = [];
+    while (pending.length && pairs.length < 200) {
+      const entry = pending.pop();
+      if (!entry || typeof entry !== 'object') continue;
+      for (const child of Object.values(entry)) if (child && typeof child === 'object') pending.push(child);
+      const rawId = entry.page_id;
+      const id = typeof rawId === 'string' || Number.isSafeInteger(rawId) ? String(rawId) : '';
+      if (!/^\d{5,30}$/.test(id)) continue;
+      const name = typeof entry.page_name === 'string' && entry.page_name.length <= 100 ? entry.page_name : '';
+      const uri = typeof entry.page_profile_uri === 'string' && entry.page_profile_uri.length <= 2048 ? entry.page_profile_uri : '';
+      if (!name && !uri) continue;
+      const record = { id, name, uri };
+      const key = JSON.stringify(record);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      pairs.push(record);
+    }
+    send(pairs);
   }
 
   const originalFetch = window.fetch;

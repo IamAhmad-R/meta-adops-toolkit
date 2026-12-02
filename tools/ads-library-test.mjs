@@ -1,6 +1,6 @@
 // Ads Library brand-link routing: URL parsing and library target building.
 await import('../extension/src/lib/adsLibrary.js');
-const { pageIdFromUrl, brandLibraryUrl, isBrandLink, cleanBrandName } = globalThis.AdsLibrary;
+const { pageIdFromUrl, brandLibraryUrl, isBrandLink, cleanBrandName, advertiserRecords } = globalThis.AdsLibrary;
 
 let passed = 0;
 function test(name, fn) {
@@ -83,14 +83,31 @@ test('dotted brand names are not dropped', () => {
   }
 });
 
-test('falls back to card candidate ids and defaults the country to ALL', () => {
+test('uses one verified candidate and defaults the country to ALL', () => {
   const url = new URL(brandLibraryUrl({
     linkUrl: 'https://www.facebook.com/magnesium/',
-    candidateIds: ['bad', '123456789', '987654321'],
+    candidateIds: ['bad', '123456789', '123456789'],
     pageUrl: 'https://www.facebook.com/ads/library/',
   }));
-  assert(url.searchParams.get('view_all_page_id') === '123456789', 'first valid candidate');
+  assert(url.searchParams.get('view_all_page_id') === '123456789', 'unique valid candidate');
   assert(url.searchParams.get('country') === 'ALL', 'default country');
+});
+
+test('keeps advertiser ids and labels within the same parsed JSON record', () => {
+  const first = { page_id: '111111', page_name: 'Nutrifactor' };
+  const second = { page_name: 'Nutrifactor Careers', page_id: '222222' };
+  const records = advertiserRecords(JSON.stringify({ data: [first, second, { page_id: '444444' }, { page_name: 'Unrelated' },
+    { page_profile_uri: 'https://www.facebook.com/example/', page_name: 'Nutrifactor Sri Lanka', page_id: '333333' }] }));
+  assert(records.length === 3, 'adjacent partial records are not combined');
+  for (const [id, name] of [['111111', 'Nutrifactor'], ['222222', 'Nutrifactor Careers'], ['333333', 'Nutrifactor Sri Lanka']]) {
+    assert(records.some((record) => record.id === id && record.name === name), name);
+  }
+});
+
+test('conflicting Page ids fall back to the complete advertiser name', () => {
+  const url = new URL(brandLibraryUrl({ candidateIds: ['111111', '222222'], brandName: 'Nutrifactor Careers' }));
+  assert(!url.searchParams.has('view_all_page_id'), 'ambiguous Page has no id');
+  assert(url.searchParams.get('q') === 'Nutrifactor Careers', 'complete name retained');
 });
 
 test('returns null when no page id or usable brand name can be found', () => {

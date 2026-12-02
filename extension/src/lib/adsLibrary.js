@@ -42,6 +42,26 @@
     return null;
   }
 
+  // Keep Page identity fields together within the actual JSON advertiser record.
+  function advertiserRecords(text) {
+    if (typeof text !== 'string' || text.length > 8_000_000 || !text.includes('"page_id"')) return [];
+    let pending;
+    try { pending = [JSON.parse(text)]; }
+    catch { return []; }
+    const records = [];
+    while (pending.length) {
+      const entry = pending.pop();
+      if (!entry || typeof entry !== 'object') continue;
+      const rawId = entry.page_id;
+      const id = typeof rawId === 'string' || Number.isSafeInteger(rawId) ? String(rawId) : '';
+      const name = typeof entry.page_name === 'string' && entry.page_name.length <= 100 ? entry.page_name : '';
+      const uri = typeof entry.page_profile_uri === 'string' && entry.page_profile_uri.length <= 2048 ? entry.page_profile_uri : '';
+      if (/^\d{5,30}$/.test(id) && (name || uri)) records.push({ id, name, uri });
+      for (const value of Object.values(entry)) if (value && typeof value === 'object') pending.push(value);
+    }
+    return records;
+  }
+
   function candidateId(value) {
     return /^\d{5,}$/.test(String(value || '')) ? String(value) : null;
   }
@@ -56,7 +76,8 @@
   }
 
   function brandLibraryUrl({ linkUrl, candidateIds = [], pageUrl, brandName } = {}) {
-    const id = explicitPageId(linkUrl) || candidateIds.map(candidateId).find(Boolean);
+    const candidates = new Set(candidateIds.map(candidateId).filter(Boolean));
+    const id = explicitPageId(linkUrl) || (candidates.size === 1 ? [...candidates][0] : null);
     const name = cleanBrandName(brandName);
     if (!id && !name) return null;
     let country = 'ALL';
@@ -116,5 +137,5 @@
     }
   }
 
-  globalThis.AdsLibrary = { pageIdFromUrl, explicitPageId, brandLibraryUrl, isPageLink, isBrandLink, cleanBrandName };
+  globalThis.AdsLibrary = { pageIdFromUrl, explicitPageId, brandLibraryUrl, isPageLink, isBrandLink, cleanBrandName, advertiserRecords };
 })();

@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.3.1
+
+- Fixed Ad Library brand links that could send similarly named advertisers to the same Page. Direct links keep their Page IDs. Ambiguous links fall back to a search for the complete advertiser name.
+- Added browser coverage for embedded and lazily loaded advertiser records, direct Page links, and conflicting identities.
+
 ## v2.3.0
 
 - Moved quick capture and saved views to the top of Column Presets. Added a round, optional Reporting Desk launcher and click-outside dismissal.

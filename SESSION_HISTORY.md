@@ -6,6 +6,26 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-02 — Ads Library advertiser identity routing
+
+**Date:** 2026-12-02
+
+**Task:** Correct brand links for different advertisers with similar names.
+
+**Problem:** A click on one advertiser could open the Ad Library view for a different advertiser.
+
+**Root Cause:** Text matching could pair one JSON record’s Page ID with a neighboring record’s name. The resolver also guessed from name prefixes and Page IDs in surrounding markup.
+
+**Solution:** Match an explicit Page ID or an exact identity from one structured advertiser record. Use the clicked advertiser’s full name when the available IDs conflict or cannot be verified.
+
+**Files Modified:** Ads Library resolver, content script, response reader, build marker, routing tests, and routing documentation.
+
+**Verification:** Chromium fixtures covered adjacent advertiser records, lazy responses, ambiguous identities, and normal, modified, middle, and right-click navigation.
+
+**Lessons Learned:** Preserve record boundaries and treat multiple Page IDs as ambiguity. A matching name prefix does not identify a Facebook Page.
+
+**Future Notes:** Verify the affected advertiser clicks on live Ads Library results. Synthetic fixtures exercise the routing logic independently of Meta’s current response layout.
+
 ## 2026-12-02 — Campaigns preset mapping for legacy labels
 
 **Date:** 2026-12-02

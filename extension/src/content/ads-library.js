@@ -4,13 +4,12 @@
 (() => {
   if (globalThis.__amhAdsLibraryLoaded || !/^\/ads\/library\/?$/.test(location.pathname)) return;
   globalThis.__amhAdsLibraryLoaded = true;
-  const { isBrandLink, brandLibraryUrl, explicitPageId, cleanBrandName } = globalThis.AdsLibrary;
+  const { isBrandLink, brandLibraryUrl, explicitPageId, cleanBrandName, advertiserRecords } = globalThis.AdsLibrary;
 
   let enabled = false;
   let rewritten = [];
   let middleOpenedAt = 0;
-  let pageMaps = null;
-  let pageMapAt = 0;
+  let scannedScripts = new WeakSet();
 
   function normalizeName(value) {
     return String(value || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -33,6 +32,10 @@
       const url = new URL(decodeTarget(href));
       if (!/(^|\.)facebook\.com$/.test(url.hostname)) return null;
       const slug = url.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+      if (slug === 'profile.php') {
+        const id = url.searchParams.get('id');
+        return /^\d{5,30}$/.test(id || '') ? slug + '?id=' + id : null;
+      }
       return slug || null;
     } catch {
       return null;
@@ -42,106 +45,44 @@
   const learnedName = new Map();
   const learnedSlug = new Map();
 
+  function addIdentity(map, key, id) {
+    if (!key) return;
+    if (!map.has(key)) {
+      if (map.size >= 10000) return;
+      map.set(key, id);
+    } else if (map.get(key) !== id) {
+      // Conflicting evidence stays ambiguous until the source search changes.
+      map.set(key, null);
+    }
+  }
+
   function mergeCaptured(pairs) {
-    for (const pair of pairs || []) {
-      if (typeof pair?.id !== 'string' || !/^\d{5,30}$/.test(pair.id)) continue;
-      if (typeof pair.name === 'string' && pair.name.length <= 100 && learnedName.size < 10000) {
-        const key = normalizeName(pair.name);
-        if (key && !learnedName.has(key)) learnedName.set(key, pair.id);
-      }
-      if (typeof pair.uri === 'string' && pair.uri.length <= 2048 && learnedSlug.size < 10000) {
-        try {
-          const url = new URL(String(pair.uri).replace(/\\\//g, '/'));
-          if (!/(^|\.)facebook\.com$/.test(url.hostname)) continue;
-          const slug = url.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
-          if (!slug) continue;
-          if (!learnedSlug.has(slug)) learnedSlug.set(slug, new Set());
-          learnedSlug.get(slug).add(pair.id);
-        } catch { /* skip */ }
-      }
+    for (const { id, name, uri } of pairs) {
+      if (typeof id !== 'string' || !/^\d{5,30}$/.test(id)) continue;
+      if (typeof name === 'string' && name.length <= 100) addIdentity(learnedName, normalizeName(name), id);
+      if (typeof uri === 'string' && uri.length <= 2048) addIdentity(learnedSlug, profileSlug(uri), id);
     }
   }
 
   function onCaptured(event) {
     if (event.source !== window || event.origin !== location.origin || event.data?.source !== 'amh-ads-library-page' ||
         !Array.isArray(event.data.pairs)) return;
-    mergeCaptured(event.data.pairs.slice(0, 200));
-  }
-
-  function readPageMaps() {
-    const html = document.documentElement.innerHTML;
-    const byName = new Map();
-    const bySlug = new Map();
-    const addName = (id, name) => {
-      const key = normalizeName(name);
-      if (key && /^\d{5,}$/.test(id) && !byName.has(key)) byName.set(key, id);
-    };
-    const addSlug = (id, uri) => {
-      if (!/^\d{5,}$/.test(id)) return;
-      try {
-        const url = new URL(String(uri || '').replace(/\\\//g, '/'));
-        if (!/(^|\.)facebook\.com$/.test(url.hostname)) return;
-        const slug = url.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
-        if (!slug) return;
-        if (!bySlug.has(slug)) bySlug.set(slug, new Set());
-        bySlug.get(slug).add(id);
-      } catch { /* skip */ }
-    };
-    for (const match of html.matchAll(
-      /"page_id"\s*:\s*"(\d{5,})"[\s\S]{0,2000}?"page_name"\s*:\s*"([^"]{1,100})"/g,
-    )) addName(match[1], match[2]);
-    for (const match of html.matchAll(
-      /"page_name"\s*:\s*"([^"]{1,100})"[\s\S]{0,2000}?"page_id"\s*:\s*"(\d{5,})"/g,
-    )) addName(match[2], match[1]);
-    for (const match of html.matchAll(
-      /"page_id"\s*:\s*"(\d{5,})"[\s\S]{0,2000}?"page_profile_uri"\s*:\s*"([^"]+)"/g,
-    )) addSlug(match[1], match[2]);
-    for (const match of html.matchAll(
-      /"page_profile_uri"\s*:\s*"([^"]+)"[\s\S]{0,2000}?"page_id"\s*:\s*"(\d{5,})"/g,
-    )) addSlug(match[2], match[1]);
-    return { byName, bySlug };
-  }
-
-  function brandPageId(name, link) {
     resetMapsOnNavigation();
-    if (!pageMaps || Date.now() - pageMapAt > 15000) {
-      pageMaps = readPageMaps();
-      pageMapAt = Date.now();
+    mergeCaptured(event.data.pairs.slice(0, 200).filter((pair) => pair && typeof pair === 'object'));
+  }
+
+  function brandPageId(name, href) {
+    resetMapsOnNavigation();
+    for (const script of document.querySelectorAll('script[type="application/json"]')) {
+      if (scannedScripts.has(script) || !script.textContent) continue;
+      scannedScripts.add(script);
+      mergeCaptured(advertiserRecords(script.textContent));
     }
-    const lookup = () => {
-      const slug = link ? profileSlug(link.href) : null;
-      if (slug && learnedSlug.has(slug)) {
-        const ids = [...learnedSlug.get(slug)];
-        if (ids.length === 1) return ids[0];
-        const named = learnedName.get(normalizeName(name));
-        if (named && ids.includes(named)) return named;
-      }
-      const learned = learnedName.get(normalizeName(name));
-      if (learned) return learned;
-      if (slug && pageMaps.bySlug.has(slug)) {
-        const ids = [...pageMaps.bySlug.get(slug)];
-        if (ids.length === 1) return ids[0];
-        const named = pageMaps.byName.get(normalizeName(name));
-        if (named && ids.includes(named)) return named;
-      }
-      const key = normalizeName(name);
-      if (!key) return null;
-      let id = pageMaps.byName.get(key);
-      if (!id) {
-        const near = [...pageMaps.byName.entries()].filter(([candidate]) =>
-          candidate.startsWith(key) || key.startsWith(candidate));
-        if (near.length === 1) id = near[0][1];
-      }
-      return id || null;
-    };
-    let id = lookup();
-    if (!id) {
-      // Results can lazy-load after the map was built; re-read once on a miss.
-      pageMaps = readPageMaps();
-      pageMapAt = Date.now();
-      id = lookup();
-    }
-    return id || null;
+    const slug = profileSlug(href);
+    const nameId = learnedName.get(normalizeName(name));
+    if (!learnedSlug.has(slug)) return nameId;
+    const slugId = learnedSlug.get(slug);
+    return nameId && nameId !== slugId ? null : slugId;
   }
 
   function restoreLinks() {
@@ -155,34 +96,18 @@
     rewritten = [];
   }
 
-  function cardIds(link) {
-    const ids = new Set();
-    let el = link;
-    for (let i = 0; el && i < 9; i += 1, el = el.parentElement) {
-      for (const anchor of el.querySelectorAll('a[href*="view_all_page_id"], a[href*="page_id="]')) {
-        const id = explicitPageId(anchor.href);
-        if (id) ids.add(id);
-      }
-      const html = el.outerHTML || '';
-      if (html.length > 400000) break;
-      for (const match of html.matchAll(/(?:view_all_page_id|page_id|pageid)["'=:%3D]+(\d{5,})/gi)) {
-        ids.add(match[1]);
-      }
-      if (ids.size) break;
-    }
-    return [...ids];
-  }
-
   function brandNameOf(link) {
-    return cleanBrandName(link.getAttribute('aria-label') || link.innerText || '');
+    return cleanBrandName(link.innerText) || cleanBrandName(link.getAttribute('aria-label'));
   }
 
   function targetFor(link) {
-    if (!enabled || !/^\/ads\/library\/?$/.test(location.pathname) || !link || !isBrandLink(link.href, location.href)) return null;
+    if (!enabled || !/^\/ads\/library\/?$/.test(location.pathname) || !link || !isBrandLink(link.dataset.amhHref || link.href, location.href)) return null;
     const name = brandNameOf(link);
+    const href = link.dataset.amhHref || link.href;
+    const id = explicitPageId(href) || brandPageId(name, href);
     return brandLibraryUrl({
-      linkUrl: link.href,
-      candidateIds: [brandPageId(name, link), ...cardIds(link)].filter(Boolean),
+      linkUrl: href,
+      candidateIds: id ? [id] : [],
       pageUrl: location.href,
       brandName: name,
     });
@@ -196,8 +121,6 @@
     } catch { /* fall through */ }
     // The brand's page_id may be in data that renders a moment after the card.
     await new Promise((resolve) => setTimeout(resolve, 500));
-    pageMaps = null;
-    pageMapAt = 0;
     return targetFor(link) || first;
   }
 
@@ -280,7 +203,7 @@
     chrome.runtime.sendMessage({
       action: 'brandContext',
       linkUrl: link.href,
-      candidateIds: [brandPageId(brandNameOf(link), link), ...cardIds(link)].filter(Boolean),
+      candidateIds: [explicitPageId(url)].filter(Boolean),
       pageUrl: location.href,
       brandName: brandNameOf(link),
     }).catch(() => {});
@@ -298,8 +221,9 @@
   function resetMapsOnNavigation() {
     if (location.href === lastHref) return;
     lastHref = location.href;
-    pageMaps = null;
-    pageMapAt = 0;
+    learnedName.clear();
+    learnedSlug.clear();
+    scannedScripts = new WeakSet();
   }
   const events = [['pointerdown', onPointerDown], ['auxclick', onAuxClick],
     ['click', onClick], ['contextmenu', onContextMenu]];
@@ -313,7 +237,7 @@
       restoreLinks();
       learnedName.clear();
       learnedSlug.clear();
-      pageMaps = null;
+      scannedScripts = new WeakSet();
       window.removeEventListener('message', onCaptured);
       for (const [type, handler] of events) document.removeEventListener(type, handler, true);
     }

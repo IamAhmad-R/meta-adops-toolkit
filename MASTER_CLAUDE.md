@@ -81,13 +81,12 @@ guard and mounts nothing; **reload the Ads Library tab** after changing it.
 
 ### 2.3 Ads Library brand routing
 
-`ads-library.js` intercepts brand links on Ads Library and opens the exact
-`view_all_page_id` library in a new background tab. It uses:
-
-- explicit `view_all_page_id`/`page_id` from the link/card;
-- `page_id` ↔ `page_name` / `page_profile_uri` pairs from page data;
-- profile-slug matching before name matching;
-- a keyword search only as a last fallback.
+The brand link opens in a background tab. An explicit Page ID on the clicked
+link takes precedence. Otherwise the content script uses an exact profile or
+advertiser name match backed by fields in the same parsed JSON record. Both
+embedded data and result responses preserve this record boundary. Conflicting
+identities fall back to a full-name Ad Library search. The resolver does not
+infer identity from similar names or nearby cards.
 
 The vendored downloader controls are mounted inside ad cards. `brandLinkFrom()`
 must always return `null` for `[data-adlib-inline]` controls, even when the card is

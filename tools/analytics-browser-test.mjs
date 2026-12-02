@@ -213,8 +213,26 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
         return chrome.storage.session.set({ adsLibraryBuild: chrome.runtime.getManifest().version });
       });
       const tab = await browser.newPage();
-      const card = '<!doctype html><title>Brand fixture</title><a id="brand" href="/fixture-brand/?page_id=123456">Fixture brand</a>';
-      await serveFixture(tab, card, SOURCE, { navHost: 'https://www.facebook.com/' });
+      const card = `<!doctype html><title>Brand fixture</title>
+        <script type="application/json">{"data":[
+          {"page_id":"444444","page_name":"Nutrifactor"},
+          {"page_name":"Nutrifactor Sri Lanka","page_id":"555555"},
+          {"page_id":"699772549882285","page_name":"Nutrifactor Congo","page_profile_uri":"https://www.facebook.com/nutrifactor.congo/"},
+          {"page_id":"777777","page_name":"Ambiguous page"},
+          {"page_name":"Ambiguous page","page_id":"888888"}
+        ]}</script>
+        <a id="brand" href="/fixture-brand/?page_id=123456">Fixture brand</a>
+        <a id="careers" href="/nutrifactor.careers/">Nutrifactor Careers</a>
+        <a id="srilanka" href="/nutrifactor.srilanka/">Nutrifactor Sri Lanka</a>
+        <a id="congo" href="/nutrifactor.congo/">Nutrifactor Congo</a>
+        <a id="fallback" href="/nutrifactor.other/">Nutrifactor Other</a>
+        <a id="ambiguous" href="/ambiguous/">Ambiguous page</a>`;
+      const lazyResults = new URL('/ads/library/mock-results', SOURCE).href;
+      await serveFixture(tab, card, SOURCE, { navHost: 'https://www.facebook.com/', assets: {
+        [lazyResults]: { contentType: 'application/json', body: 'for (;;);' + JSON.stringify({ results: [
+          { page_id: '919191' }, { page_name: 'Nutrifactor Careers', page_id: '666666' },
+        ] }) },
+      } });
       await until(async () => tab.evaluate(() => {
         const a = document.getElementById('brand');
         a.dispatchEvent(new PointerEvent('pointerdown', { button: 2, bubbles: true }));
@@ -235,6 +253,19 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       }, 'brand navigation tabs');
       assert.equal(tabs.length, 4);
       assert.ok(tabs.every((tab) => !tab.active && new URL(tab.url).searchParams.get('view_all_page_id') === '123456'));
+      await tab.evaluate((url) => fetch(url).then((response) => response.text()), lazyResults);
+      await until(() => tab.evaluate(() => {
+        const link = document.getElementById('careers');
+        link.dispatchEvent(new PointerEvent('pointerdown', { button: 2, bubbles: true }));
+        return new URL(link.href).searchParams.get('view_all_page_id') === '666666';
+      }), 'lazy advertiser Page ID');
+      const destinations = await tab.evaluate(() => ['careers', 'srilanka', 'congo', 'fallback', 'ambiguous'].map((id) => {
+        const link = document.getElementById(id);
+        link.dispatchEvent(new PointerEvent('pointerdown', { button: 2, bubbles: true }));
+        const url = new URL(link.href);
+        return [url.searchParams.get('view_all_page_id'), url.searchParams.get('q')];
+      }));
+      assert.deepEqual(destinations, [['666666', null], ['555555', null], ['699772549882285', null], [null, 'Nutrifactor Other'], [null, 'Ambiguous page']]);
       await worker.evaluate(() => chrome.storage.sync.set({ adsLibraryBrandTab: false }));
       await tab.waitForFunction(() => {
         const a = document.getElementById('brand');
