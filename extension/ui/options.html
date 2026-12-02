@@ -9,6 +9,7 @@
   <script src="appearance-init.js"></script>
   <link rel="stylesheet" href="design-system.css" />
   <link rel="stylesheet" href="options.css" />
+  <link rel="stylesheet" href="column-settings.css" />
 </head>
 <body>
   <main class="page">
@@ -21,11 +22,16 @@
     <nav class="settings-nav" aria-label="Settings sections">
       <a href="#general">General</a><a href="#appearance">Appearance</a>
       <a href="#feature-management">Feature management</a><a href="#ads-manager">Ads Manager</a>
+      <a href="#column-presets">Column Preset Manager</a>
       <a href="#adlibrary-downloads">Ad Library</a><a href="#updates">Updates</a>
       <a href="#privacy">Privacy and security</a><a href="#about">About</a>
     </nav>
     <div class="settings-content">
     <div class="settings-title"><h1>Settings</h1><span id="status" class="status" role="status"></span></div>
+
+    <section class="panel" id="column-presets" data-section="column-presets" hidden>
+      <div id="column-settings"></div>
+    </section>
 
     <section class="panel" id="ads-manager" data-section="ads-manager">
       <h2>Personalised destinations</h2>

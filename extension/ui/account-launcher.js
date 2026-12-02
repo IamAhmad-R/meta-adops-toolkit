@@ -4,7 +4,7 @@ import { actionRow, element as el } from './research-panel.js';
 export function addAccountActions(tab, settings) {
   const tools = [
     ['budget', 'activeBudgetCalculator', 'Active Budget Calculator', 'Compare active daily and lifetime budgets by ownership'],
-    ['presets', 'columnPresetManager', 'Column Preset Manager', 'Capture columns or transfer a saved preset across accounts'],
+    ['presets', 'columnPresetManager', 'Column Preset Manager', 'Build and organize Ads Manager reporting presets'],
   ];
   const section = document.getElementById('accountWorkspace');
   const context = document.getElementById('accountContext');
@@ -20,8 +20,8 @@ export function addAccountActions(tab, settings) {
       button.disabled = true;
       const latest = await chrome.tabs.get(tab.id).catch(() => null);
       const account = managerAccount(latest?.url);
-      const url = new URL(chrome.runtime.getURL('ui/account-tools.html'));
-      url.searchParams.set('view', view);
+      const url = new URL(chrome.runtime.getURL(view === 'presets' ? 'ui/options.html' : 'ui/account-tools.html'));
+      if (view === 'presets') url.hash = 'column-presets';
       if (account) {
         url.searchParams.set('tab', String(tab.id));
         url.searchParams.set('act', account.accountId);

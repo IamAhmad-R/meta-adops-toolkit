@@ -120,9 +120,7 @@
   color: var(--on-accent);
 }
 .account-summary-meta { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; }
-.budget-summaries,
-.preset-workflow,
-.transfer-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+.budget-summaries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
 .budget-summary {
   min-width: 0;
   border-top: 2px solid var(--border);
@@ -174,43 +172,9 @@
 .account-tools summary,
 .account-main details > summary { cursor: pointer; }
 .account-tools details p { padding-inline-start: 0.9rem; margin-block-start: 0.25rem; }
-.account-segment { gap: 0.2rem; background: var(--raised); border-radius: 0.32rem; width: fit-content; padding: 0.2rem; }
-.account-main .account-segment button { border-color: transparent; background: transparent; }
-.account-main .account-segment button[aria-pressed="true"] {
-  background: var(--surface);
-  border-color: var(--border);
-  color: var(--accent);
-}
-#preset-capture > * + *,
-#preset-saved > * + * { margin-block-start: 0.6rem; }
-.transfer-lists { gap: 0; border: 1px solid var(--border); border-radius: 0.3rem; }
-.transfer-counts { padding: 0.6rem; box-shadow: inset 0 -1px var(--border); min-width: 0; overflow-wrap: anywhere; }
-.transfer-counts ul { color: var(--text); margin: 0.3rem 0 0; padding-inline-start: 1.1rem; }
-.metric-order {
-  padding-inline-start: 1.65rem;
-  margin-block: 0;
-  font-variant-numeric: tabular-nums;
-}
-.metric-order li {
-  padding-inline-start: 0.15rem;
-  border-top: 1px solid var(--border);
-}
-.metric-order li::marker { color: var(--muted); }
-.metric-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.25rem 0.7rem;
-  padding-block: 0.4rem;
-}
-.metric-row input[readonly] { border-color: transparent; background: transparent; font-weight: 600; padding-inline: 0.15rem; }
-.metric-definition p { overflow-wrap: anywhere; font-size: 0.8125rem; }
 @media (max-width: 52rem) {
-  .budget-summaries,
-  .preset-workflow { grid-template-columns: minmax(0, 1fr); }
+  .budget-summaries { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 36rem) {
-  .transfer-lists,
-  .metric-row { grid-template-columns: minmax(0, 1fr); }
   .account-toolbar { gap: 0.35rem; }
 }

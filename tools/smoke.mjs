@@ -33,6 +33,7 @@ const sync = { nativeDraftAutomation: true, adLibraryTheme: 'dark' };
 const session = { nativeDraftRun: { id: 'old-run' }, draftSourceSnapshot: [], fbAccessToken: 'fixture-session' };
 const installListeners = [];
 const messageListeners = [];
+let currentReportingUrl;
 const runtime = {
   id: 'toolkit-fixture',
   getURL: (path) => 'chrome-extension://toolkit-fixture/' + path,
@@ -45,6 +46,8 @@ const runtime = {
 const chromeStub = new Proxy(stub(), {
   get: (_target, property) => {
     if (property === 'runtime') return runtime;
+    if (property === 'tabs') return new Proxy(stub(), { get: (target, method) => method === 'get' && currentReportingUrl ?
+      async (id) => ({ id, url: currentReportingUrl }) : Reflect.get(target, method) });
     if (property === 'contextMenus') return {
       removeAll: (done) => done(), create() {}, update: (_id, _values, done) => done?.(), onClicked: { addListener() {} },
     };
@@ -64,7 +67,7 @@ globalThis.chrome = chromeStub;
 
 function request(message, page = 'popup') {
   return new Promise((resolve) => {
-    const sender = { id: runtime.id, url: runtime.getURL(`ui/${page}.html`) };
+    const sender = typeof page === 'string' ? { id: runtime.id, url: runtime.getURL(`ui/${page}.html`) } : page;
     if (!messageListeners.some((listener) => listener(message, sender, resolve) === true)) resolve(null);
   });
 }
@@ -82,6 +85,18 @@ try {
   assert.equal(session.fbAccessToken, 'fixture-session');
   assert.equal(await request({ action: 'draftStart', tabId: 1 }), null);
   console.log('ok   legacy draft migration removes only retired state and routes');
+
+  const campaignUrl = 'https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=300';
+  const adsUrl = campaignUrl.replace('/campaigns', '/ads');
+  currentReportingUrl = adsUrl;
+  const sender = { id: runtime.id, frameId: 0, tab: { id: 42, url: campaignUrl }, url: campaignUrl };
+  const recovery = { action: 'columnViewSession', record: { before: adsUrl, after: `${adsUrl}&columns=name`, phase: 'navigating', ready: [] } };
+  assert.equal((await request(recovery, sender))?.ok, true);
+  currentReportingUrl = adsUrl.replace('act=300', 'act=301');
+  assert.equal((await request(recovery, sender))?.ok, false);
+  assert.equal(await request(recovery, { ...sender, frameId: 1 }), null);
+  currentReportingUrl = undefined;
+  console.log('ok   preset recovery accepts same-document navigation and rejects a changed account or subframe');
 
   let begin;
   let finish;

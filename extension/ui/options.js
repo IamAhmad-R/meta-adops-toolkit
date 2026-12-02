@@ -22,6 +22,7 @@ const navLinks = [...document.querySelectorAll('.settings-nav a')];
 const panels = [...document.querySelectorAll('[data-section]')];
 function showSection() {
   const section = navLinks.some((link) => link.hash === location.hash) ? location.hash.slice(1) : 'general';
+  if (section === 'column-presets') import('./column-settings.js').catch((error) => setStatus(error.message));
   for (const link of navLinks) {
     if (link.hash === '#' + section) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');

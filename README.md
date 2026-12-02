@@ -72,7 +72,7 @@ Open **Top Ads** to rank reported-active creatives by elapsed days since their M
 ## Ads Manager account utilities
 
 - **Calculate Active Budgets** reads the current account's configured budgets without an ad selection. Compare ABO and CBO daily budgets, review lifetime budgets and exclusions, and export the campaign breakdown.
-- **Transfer Column Presets** captures selected columns from Meta's Customize Columns dialog. Save and edit presets locally, preview destination compatibility, then apply and verify supported reporting columns. Save a new native preset after confirmation when the native list and save controls can be verified.
+- **Column Preset Manager** adds a compact reporting preset menu beside Meta’s Columns control. Build presets in Settings, discover account metrics, and apply a verified view with undo.
 
 [Account utilities guide](docs/account-utilities.md)
 

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Meta AdOps Toolkit",
   "short_name": "AdOps Toolkit",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Creative Operations, Account Utilities & Ad Intelligence. Independent tools for Meta advertising workflows.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -125,12 +125,34 @@
         "https://facebook.com/adsmanager/*"
       ],
       "js": [
-        "src/content/columns-ui.js"
+        "src/content/column-entry.js"
       ],
       "run_at": "document_idle"
     }
   ],
   "web_accessible_resources": [
+    {
+      "resources": [
+        "src/content/column-toolbar.js",
+        "src/content/column-desk.js",
+        "src/content/reporting-scroll.js",
+        "src/content/column-controller.js",
+        "src/content/column-dom.js",
+        "src/features/column-catalog.js",
+        "src/features/column-engine.js",
+        "src/features/preset-library.js",
+        "src/core/context.js",
+        "ui/column-toolbar.css"
+      ],
+      "matches": [
+        "https://adsmanager.facebook.com/*",
+        "https://www.facebook.com/*",
+        "https://business.facebook.com/*",
+        "https://web.facebook.com/*",
+        "https://m.facebook.com/*",
+        "https://facebook.com/*"
+      ]
+    },
     {
       "resources": [
         "ui/popup.html",

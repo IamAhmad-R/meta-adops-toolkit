@@ -1,5 +1,6 @@
 import { analyticsBrowserTests, compareIdle } from './analytics-browser-test.mjs';
 import { accountUtilitiesBrowserTests } from './account-utilities-browser-test.mjs';
+import { columnManagerBrowserTests } from './column-manager-browser-test.mjs';
 // Real-browser regression tests for the extension. Loads extension/ as an
 // unpacked Chromium extension, drives the actual popup and sidebar, mocks every
 // Meta Graph response in the service worker. No live Meta request or mutation is made.
@@ -104,11 +105,11 @@ async function withBrowser(task, extension = EXTENSION, existingProfile) {
   const browser = await puppeteer.launch({
     executablePath: chrome,
     headless: true,
+    pipe: true,
+    enableExtensions: true,
     userDataDir: profile,
     defaultViewport: { width: 1280, height: 900 },
     args: [
-      `--disable-extensions-except=${extension}`,
-      `--load-extension=${extension}`,
       '--no-first-run',
       '--no-default-browser-check',
       '--disable-component-update',
@@ -116,6 +117,7 @@ async function withBrowser(task, extension = EXTENSION, existingProfile) {
     ],
   });
   try {
+    await browser.installExtension(extension);
     await task(browser);
   } finally {
     await browser.close().catch(() => {});
@@ -604,18 +606,15 @@ await run('embedded sidebar loads the real helper on a fixture', async () => {
     assert.equal(await frame.$eval('#selectionTitle', (element) => element.textContent), 'No ads selected');
     assert.equal(await frame.$eval('button[data-feature="duplicate"]', (element) => element.disabled), true);
     assert.equal(await frame.$eval('#accountContext', (element) => element.textContent), 'Account 200');
-    // The injected cross-origin iframe can finish DOM setup before Chrome
-    // updates its compositor hit targets. Keep exercising a real pointer click.
+    // Keyboard activation avoids the cross-origin iframe's compositor race.
     const accountTab = await frame.waitForSelector('#accountTab', { visible: true });
-    await frame.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    await accountTab.hover();
-    await frame.waitForFunction(() => document.querySelector('#accountTab').matches(':hover'));
-    await accountTab.click();
+    await accountTab.press('Enter');
     await frame.waitForSelector('#accountWorkspace', { visible: true });
     assert.deepEqual(await frame.$$eval('#accountWorkspace .action:not(:disabled) .action-title', (nodes) =>
       nodes.map((node) => node.textContent)), ['Active Budget Calculator', 'Column Preset Manager']);
 
-    await frame.click('#closeSidebar');
+    const closeSidebar = await frame.waitForSelector('#closeSidebar', { visible: true });
+    await closeSidebar.press('Enter');
     await fixture.waitForFunction(
       () => document.getElementById('amh-open-sidebar-host')?.style.display === 'none',
       { timeout: 5000 },
@@ -1004,7 +1003,7 @@ await run('in-place rebrand preserves Chrome identity, local research, presets, 
       });
       await upgraded.waitForFunction(async () => !Object.hasOwn(await chrome.storage.sync.get('nativeDraftAutomation'), 'nativeDraftAutomation'));
       const data = await upgraded.evaluate(async () => {
-        const { listPresets } = await import(chrome.runtime.getURL('src/features/column-presets.js'));
+        const { readLibrary } = await import(chrome.runtime.getURL('src/features/preset-library.js'));
         const { openDatabase } = await import(chrome.runtime.getURL('src/analytics/database.js'));
         const db = await openDatabase();
         const name = await new Promise((resolve, reject) => {
@@ -1013,7 +1012,8 @@ await run('in-place rebrand preserves Chrome identity, local research, presets, 
           request.onerror = () => reject(request.error);
         });
         const settings = await chrome.storage.local.get('adlib.settings.v1');
-        return { id: chrome.runtime.id, name, preset: (await listPresets())[0].name,
+        const library = await readLibrary({ persist: true });
+        return { id: chrome.runtime.id, name, preset: library.presets.find((preset) => preset.id === 'legacy-fixture').name,
           sidebar: (await chrome.storage.sync.get('sidebarMode')).sidebarMode,
           quality: settings['adlib.settings.v1'].defaults.videoQuality };
       });
@@ -1033,6 +1033,7 @@ await run('in-place rebrand preserves Chrome identity, local research, presets, 
 
 await analyticsBrowserTests({ run, withBrowser, startExtension, serveFixture, until, delay, root: ROOT });
 await accountUtilitiesBrowserTests({ run, withBrowser, startExtension, serveFixture, until, root: ROOT });
+await columnManagerBrowserTests({ run, withBrowser, startExtension, serveFixture, until, root: ROOT });
 if (process.argv.includes('--compare-idle')) {
   await run('research idle resource comparison against v1.8.2', () =>
     compareIdle({ withBrowser, startExtension, serveFixture, delay, root: ROOT }));

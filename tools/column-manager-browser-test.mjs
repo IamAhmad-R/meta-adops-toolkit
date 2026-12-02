@@ -1,0 +1,193 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const fixture = readFileSync(new URL('./fixtures/column-manager.html', import.meta.url), 'utf8');
+const base = 'https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=300&date=today&filter_set=one&filter_set=two';
+
+const click = (page, text, scope = 'body') => page.evaluate((text, scope) => {
+  const button = [...document.querySelector(scope).querySelectorAll('button')].find((entry) => entry.textContent.trim() === text && !entry.disabled);
+  if (!button) throw new Error(`Button unavailable: ${text}`);
+  button.click();
+}, text, scope);
+
+export async function columnManagerBrowserTests({ run, withBrowser, startExtension, serveFixture, root }) {
+  await run('column toolbar verifies rendered views, preserves state, and undoes on the same tab', async () => {
+    await withBrowser(async (browser) => {
+      const { worker } = await startExtension(browser);
+      const page = await browser.newPage();
+      await serveFixture(page, fixture, base);
+      await page.waitForSelector('#adops-column-presets');
+      const pageStart = await page.evaluate(() => performance.timeOrigin);
+      assert.deepEqual(await page.$eval('#adops-column-presets', (host) => [host.previousElementSibling.textContent,
+        host.nextElementSibling.textContent, host.parentElement.getAttribute('role')]), ['Columns: Performance', 'Breakdown', 'toolbar']);
+      const trigger = await page.waitForSelector('#adops-column-presets >>> .trigger');
+      await trigger.press('Enter');
+      await page.waitForSelector('#adops-column-presets >>> .preset');
+      assert.equal(await page.$$eval('#adops-column-presets >>> .preset', (rows) => rows.length), 16);
+      assert.match(await page.$eval('#adops-column-presets >>> .rows', (element) => element.textContent), /Just spend.*2 cols/);
+      await page.keyboard.press('ArrowDown');
+      assert.match(await page.$eval('#adops-column-presets', (host) => host.shadowRoot.activeElement.textContent), /Performance Core \+ Settings/);
+      if (process.argv.includes('--column-screenshots')) await page.screenshot({ path: join(root, 'docs/screenshots/column-toolbar.png') });
+      const menuBounds = await (await page.$('#adops-column-presets >>> .rows')).boundingBox();
+      await page.mouse.move(menuBounds.x + 30, menuBounds.y + 230);
+      await page.mouse.down();
+      await page.mouse.move(menuBounds.x + 30, menuBounds.y + 80, { steps: 8 });
+      await page.mouse.up();
+      assert.ok(await page.$eval('#adops-column-presets >>> .rows', (rows) => rows.scrollTop > 100));
+      assert.equal(new URL(page.url()).searchParams.get('columns'), null);
+      await page.keyboard.press('Escape');
+      assert.equal(await trigger.evaluate((button) => button.getAttribute('aria-expanded')), 'false');
+      const tableBounds = await (await page.$('#report-scroll')).boundingBox();
+      await page.mouse.move(tableBounds.x + 300, tableBounds.y + 64);
+      await page.mouse.down();
+      await page.mouse.move(tableBounds.x + 120, tableBounds.y + 64, { steps: 8 });
+      await page.mouse.up();
+      assert.ok(await page.$eval('#report-scroll', (scroller) => scroller.scrollLeft > 100));
+      await trigger.press('Enter');
+      await page.$eval('#adops-column-presets', (host) => [...host.shadowRoot.querySelectorAll('.preset')]
+        .find((button) => button.querySelector('strong').textContent === 'Just spend').click());
+      await page.waitForFunction(() => document.querySelector('#adops-column-presets')?.shadowRoot.querySelector('.notice').textContent.includes('applied and verified'));
+      assert.deepEqual(new URL(page.url()).searchParams.getAll('filter_set'), ['one', 'two']);
+      assert.equal(new URL(page.url()).searchParams.get('columns'), 'name,spend');
+      assert.equal(await page.evaluate(() => window.nativeApplies()), 0);
+      assert.equal(await page.evaluate(() => performance.timeOrigin), pageStart);
+      await page.$eval('#adops-column-presets', (host) => [...host.shadowRoot.querySelectorAll('.notice button')]
+        .find((button) => button.textContent === 'Undo').click());
+      await page.waitForFunction(() => document.querySelector('#insights_table_column_preset_dropdown')?.textContent === 'Columns: Performance');
+      assert.equal(page.url(), base);
+      assert.equal(await page.evaluate(() => performance.timeOrigin), pageStart);
+      assert.equal(await page.evaluate(() => localStorage.getItem('ads_manager_custom_column_preset')), null);
+      await page.evaluate(() => {
+        const toolbar = document.querySelector('#toolbar');
+        toolbar.replaceWith(toolbar.cloneNode(true));
+      });
+      await page.waitForFunction(() => document.querySelectorAll('#adops-column-presets').length === 1 &&
+        document.querySelector('#adops-column-presets').shadowRoot?.querySelector('.trigger'));
+      await worker.evaluate(() => chrome.storage.local.set({ adLibraryTheme: 'dark' }));
+      await page.waitForFunction(() => document.querySelector('#adops-column-presets').dataset.theme === 'dark');
+      await page.evaluate(() => {
+        history.pushState(null, '', location.href.replace('/campaigns', '/ads'));
+        dispatchEvent(new PopStateEvent('popstate'));
+      });
+      await page.waitForFunction(() => document.querySelector('#adops-column-presets')?.shadowRoot.querySelector('.trigger'));
+      assert.equal(await page.$$eval('#adops-column-presets', (nodes) => nodes.length), 1);
+      // Switch reporting level without loading another document and apply a user preset.
+      await worker.evaluate(() => chrome.storage.local.set({ adopsColumnLibraryV2: { version: 2, revision: 1,
+        categories: [{ id: 'bare', name: 'My presets' }], migration: [], presets: [{ id: 'owned-test', name: 'My ad layout',
+          category: 'bare', enabled: true, levels: ['ads'], columns: [{ label: 'Ad' }, { id: 'spend' }], icon: 'chart' }] } }));
+      const newTrigger = await page.waitForSelector('#adops-column-presets >>> .trigger');
+      await newTrigger.press('Enter');
+      await page.waitForFunction(() => document.querySelector('#adops-column-presets').shadowRoot.querySelector('.rows').textContent.includes('My ad layout'));
+      await page.$eval('#adops-column-presets', (host) => [...host.shadowRoot.querySelectorAll('.preset')]
+        .find((button) => button.querySelector('strong').textContent === 'My ad layout').click());
+      await page.waitForFunction(() => document.querySelector('#adops-column-presets').shadowRoot.querySelector('.notice').textContent.includes('My ad layout applied and verified'));
+      assert.equal(await page.evaluate(() => performance.timeOrigin), pageStart);
+
+      // A clipped virtual row has no native horizontal scroll parent. The table receives wheel deltas.
+      const coords = await page.evaluate(() => {
+        const viewport = document.querySelector('#report-scroll');
+        viewport.style.overflowX = 'hidden';
+        const table = viewport.querySelector('table');
+        table.setAttribute('role', 'table');
+        table.style.cssText = 'min-width:0;overflow:hidden';
+        viewport.querySelector('td').innerHTML = '<div role="presentation" style="width:400px;overflow:hidden"><div style="width:1500px">Virtual row</div></div>';
+        window.horizontalDelta = 0;
+        table.addEventListener('wheel', (event) => { window.horizontalDelta += event.deltaX; });
+        const rect = viewport.querySelector('[role="presentation"]').getBoundingClientRect();
+        return { x: rect.x + 170, y: rect.y + rect.height / 2 };
+      });
+      await page.mouse.move(coords.x, coords.y);
+      await page.mouse.down();
+      await page.mouse.move(coords.x - 130, coords.y, { steps: 7 });
+      await page.mouse.up();
+      assert.ok(await page.evaluate(() => window.horizontalDelta > 100));
+    });
+  });
+
+  await run('settings discover account metrics and synchronize edited presets with the toolbar', async () => {
+    await withBrowser(async (browser) => {
+      const { id, worker } = await startExtension(browser);
+      const manager = await browser.newPage();
+      await serveFixture(manager, fixture, base);
+      await manager.waitForSelector('#adops-column-presets');
+      await manager.$eval('[data-metric-category]', (catalog) => {
+        catalog.style.cssText = 'height:80px;overflow-y:auto';
+        const spacer = document.createElement('div');
+        spacer.style.height = '260px';
+        catalog.append(spacer);
+        catalog.addEventListener('scroll', () => {
+          if (catalog.scrollTop < 170 || catalog.querySelector('[data-metric-id="custom_derived_metrics:88"]')) return;
+          const metric = document.createElement('label');
+          metric.setAttribute('data-metric-id', 'custom_derived_metrics:88');
+          metric.innerHTML = '<input type="checkbox">Metric rendered after scrolling';
+          catalog.append(metric);
+        });
+      });
+      const settings = await browser.newPage();
+      await settings.goto(`chrome-extension://${id}/ui/options.html#column-presets`);
+      await settings.waitForFunction(() => document.querySelector('#column-settings [aria-label="Ads Manager tab"]')?.value);
+      assert.equal(await settings.$$eval('#column-settings tbody td:nth-child(2) strong', (rows) => rows.length), 16);
+      if (process.argv.includes('--column-screenshots')) await settings.screenshot({ path: join(root, 'docs/screenshots/column-presets.png'), fullPage: true });
+      await manager.bringToFront();
+      await click(settings, 'Discover Account Metrics', '#column-settings');
+      await settings.waitForFunction(() => document.querySelector('#column-settings [role="status"]').textContent.includes('picker entries found'), { polling: 100 });
+      assert.ok(await worker.evaluate(async () => {
+        const { adopsColumnCatalogV1 } = await chrome.storage.local.get('adopsColumnCatalogV1');
+        return adopsColumnCatalogV1?.['300:campaigns']?.metrics.some(({ id }) => id === 'custom_derived_metrics:88');
+      }));
+      assert.equal(await manager.$eval('#dialog', (node) => node.hidden), true);
+      assert.equal(await manager.evaluate(() => window.nativeApplies()), 0);
+      await settings.bringToFront();
+      await click(settings, 'Create Preset', '#column-settings');
+      await settings.waitForSelector('dialog[open]');
+      await settings.$eval('dialog[open] label input[maxlength]', (node) => {
+        node.value = 'Fixture spend'; node.dispatchEvent(new Event('input'));
+      });
+      await settings.$eval('dialog[open] [aria-label="Add Amount spent"]', (node) => node.click());
+      await settings.$eval('dialog[open] [aria-label="Add Hook Rate"]', (node) => node.click());
+      await click(settings, 'Undo', 'dialog[open]');
+      assert.equal(await settings.$$eval('dialog[open] .cp-selected li', (rows) => rows.length), 1);
+      await click(settings, 'Redo', 'dialog[open]');
+      assert.equal(await settings.$$eval('dialog[open] .cp-selected li', (rows) => rows.length), 2);
+      await click(settings, 'Save Preset', 'dialog[open]');
+      await settings.waitForFunction(() => !document.querySelector('dialog[open]') && document.querySelector('#column-settings table').textContent.includes('Fixture spend'));
+      const trigger = await manager.waitForSelector('#adops-column-presets >>> .trigger');
+      await trigger.press('Enter');
+      await manager.waitForFunction(() => document.querySelector('#adops-column-presets').shadowRoot.querySelector('.rows').textContent.includes('Fixture spend'));
+      await settings.bringToFront();
+      const disable = await settings.waitForSelector('[aria-label="Enable Fixture spend"]');
+      await disable.press('Space');
+      await settings.waitForFunction(async () => {
+        const { adopsColumnLibraryV2 } = await chrome.storage.local.get('adopsColumnLibraryV2');
+        return adopsColumnLibraryV2?.presets.some((preset) => preset.name === 'Fixture spend' && !preset.enabled);
+      });
+      await manager.waitForFunction(() => !document.querySelector('#adops-column-presets').shadowRoot.querySelector('.rows').textContent.includes('Fixture spend'));
+    });
+  });
+
+  await run('reporting desk captures a reviewed draft and saves it without changing Meta', async () => {
+    await withBrowser(async (browser) => {
+      const { worker } = await startExtension(browser);
+      const page = await browser.newPage();
+      await serveFixture(page, fixture, base);
+      const launcher = await page.waitForSelector('#adops-column-presets >>> .desk-launch');
+      await launcher.press('Enter');
+      await page.waitForSelector('#adops-column-presets >>> .reporting-desk:popover-open');
+      const panelAction = (label) => page.$eval('#adops-column-presets', (host, name) => {
+        const button = [...host.shadowRoot.querySelectorAll('.reporting-desk button')].find((entry) => entry.textContent === name);
+        if (!button) throw new Error('No desk action ' + name);
+        button.click();
+      }, label);
+      await panelAction('Capture current column view');
+      await page.waitForFunction(() => document.querySelector('#adops-column-presets')?.shadowRoot.querySelector('.desk-status').textContent.includes('3 columns captured'));
+      if (process.argv.includes('--column-screenshots')) await page.screenshot({ path: join(root, 'docs/screenshots/reporting-desk.png') });
+      await panelAction('Save preset');
+      await page.waitForFunction(() => document.querySelector('#adops-column-presets')?.shadowRoot.querySelector('.desk-status').textContent.includes('Captured view saved'));
+      const saved = await worker.evaluate(async () => (await chrome.storage.local.get('adopsColumnLibraryV2')).adopsColumnLibraryV2.presets.at(-1));
+      assert.deepEqual(saved.columns.map(({ id }) => id), ['name', 'delivery', 'impressions']);
+      assert.equal(await page.evaluate(() => window.nativeApplies()), 0);
+      assert.equal(page.url(), base);
+    });
+  });
+}

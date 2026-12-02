@@ -3,7 +3,7 @@
 - **Project** Meta AdOps Toolkit
 - **Repository** `IamAhmad-R/meta-adops-toolkit`
 - **Current source version** `v2.1.0`
-- **Last updated** 2026-12-01
+- **Last updated** 2026-12-02
 
 This file records the current architecture, permanent rules, permissions and release
 workflow. For dated engineering history use `SESSION_HISTORY.md`. For the UI system use `DESIGN.md`. Do not put session
@@ -73,7 +73,7 @@ The helper’s own listener handles `action` messages. Both check
 | Ads Library, isolated | `src/content/research-snapshot.js` | Reads rendered research cards and scrolls the source tab on request. |
 | Ads Library, isolated | `vendor/adlibrary/content.js` | Per-card download controls, page parser, settings summary, job polling. |
 | Ads Manager and Ad Library | `src/sidebar.js` | In-page sidebar host and iframe with tab-local visibility. |
-| Ads Manager, top frame | `src/content/columns-ui.js` | Account-pinned capture, preview, and verified application of visible reporting columns. |
+| Ads Manager, top frame | `src/content/column-entry.js` | Inline reporting presets, read-only picker discovery and verified application. |
 
 The vendor content script is gated by the sync setting
 `adLibraryDownloader` (default `true`). A disabled gate sets the content-script
@@ -139,9 +139,11 @@ Research reports share inclusive UTC launch-age boundaries. Top Ads requires a v
 
 The Ads Manager sidebar and popup launch `ui/account-tools.html` with a verified source tab. **Active Budget Calculator** pins the account ID, reads account metadata and paginates the campaign and ad set edges with Graph GETs, and totals verified configured budgets in Meta currency units. ABO and CBO, daily and lifetime, and partial or unclassified results remain distinct.
 
-**Column Preset Manager** persists configuration metadata in local storage. Its top-frame script reads the native ordered selected columns and binds previews to the destination account, reporting level, and native state. It applies only verified reporting columns and reads them back before reporting success. A separate confirmation can create a native named preset after checking Meta's visible preset list for collisions and verifying the resulting name. Custom metrics with unverifiable definitions or dependencies stay in the Meta interface. See [account utilities](docs/account-utilities.md).
+**Column Preset Manager** shares a versioned local preset library between Settings and the inline Ads Manager toolbar. It migrates legacy saved lists and retains a backup. Its reporting URL engine preserves ordered metric variants and destination filters, verifies rendered columns, and keeps tab-scoped undo in Chrome session storage. Account discovery reads the visible Meta picker. Custom metrics and conversions require destination account and reporting-level evidence. See [account utilities](docs/account-utilities.md).
 
-Column capture uses semantic dialog and selected-panel evidence, bounded DOM observers, and complete ordered row coverage. Indexed virtual lists require an exposed total and every row position. The optional diagnostic JSON contains allowlisted structure and selector match flags. Account utility progress uses a shared CSS animated ellipsis and stage messages from the existing operations.
+The in-page Reporting Desk can open current columns as an unsaved draft and manage a scoped account metric catalog. Account discovery uses bounded scrolling when the Toolkit opens a picker with one identifiable catalog viewport. It reports partial coverage and uses evidence from the current account and reporting level. Preset application and Undo use same-document URL updates. Standard presets also use Meta’s reporting localStorage key, with conditional restoration to respect later writes from other tabs. A rendered header can establish that a column is present. Verification of saved breakdown options requires matching configuration from the selected list.
+
+Account utility progress uses the existing CSS animated ellipsis for budget calculations. The reporting toolbar observes the Ads Manager app subtree for reinjection and uses short-lived observers during discovery and verification.
 
 ### 2.7 Settings updater
 
@@ -306,7 +308,7 @@ installable from Settings.
 
 ## 7. Known limits and follow-ups
 
-- **Live column capture:** selectors remain dependent on Meta’s rendered UI. Use the sanitized diagnostic export.
+- **Account metric discovery:** Meta’s visible picker can expose labels without stable identifiers. These entries require review before they can be applied.
 - **Live Paused filter:** verify against a large account with real pagination; the
   automated test uses mocked responses.
 - Stitched carousels: offscreen loading is tested, and a live multi-image carousel

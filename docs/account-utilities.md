@@ -16,34 +16,33 @@ The initial and refreshed calculations show the current phase while they read ac
 
 ## Column Preset Manager
 
-Choose **Column Preset Manager** from **Account Tools** and pick how to load the source preset.
+**Column Presets** sits between the native Columns and Breakdown controls. Open it to choose a reporting view or to launch the **Reporting Desk**. The desk includes presets, a compact builder, account metric discovery, and preferences. Its **Capture current column view** action places a verified native selection in the builder as a draft. The full settings page and both in-page surfaces share the same local library of 16 editable default views. Use a trackpad or drag the menu to scroll. You can also drag a non-interactive part of the reporting table horizontally.
 
-- **Transfer from Account** reads the current columns from an Ads Manager tab. Select the native preset in the source table, choose its tab, then click **Capture Current Columns** to open or read **Customize Columns**.
-- **Use Saved Preset** loads a local preset from **Saved presets** or imports a preset JSON file.
+Choose **Create Preset** to select metrics by name, identifier, or alias. The builder supports drag and keyboard ordering, undo and redo, preset metadata, and reporting-level restrictions. In the library, drag rows to reorder or change categories, or use their category and Move controls. Use **Manage categories** to edit category order and names. Disabled presets stay saved and are hidden from the reporting toolbar.
 
-Both sources use the same destination and compatibility review.
+**Discover Account Metrics** reads Meta’s visible picker for the selected account and level. When the Toolkit opens the picker, it samples a single identifiable catalog scrollbar per category and restores its position. Run discovery from Reporting Desk for virtual lists that render only in the foreground. Results are cached locally and include the discovery time. Discovery reports partial coverage, and entries without stable identifiers remain visible for review. The feature uses Chrome storage and the native picker without making requests to the Meta API or an external catalog service. Account-specific metrics and conversions require exact destination identifier evidence.
 
-1. Open the matching reporting level in a destination account you can access, select its tab, and click **Preview Transfer**. Review the account ID, proposed name, compatible and missing metrics, manual custom-metric mappings, and destination mandatory columns.
-2. Confirm **Apply Preset**. The extension uses only verifiable controls in the native configuration dialog, establishes the requested order, applies the reporting preferences, and reopens the dialog to read back the result.
-3. After a verified transfer, choose **Save New Native Preset** and confirm a new name. The extension checks the visible native preset list for collisions and verifies the new name after saving. If the complete list or save controls are unavailable, use Meta's own **Save as preset** control or export the local preset as JSON.
+Click a toolbar preset to preview compatibility and apply. Standard columns with an unresolved identifier remain in the saved preset. The manager checks the destination picker for such columns and reports the reason when it cannot apply them. It asks before opening a compatible subset. Meta may render an available metric as blank at a particular reporting level.
 
-Use the **Preset editor** to rename, edit, reorder, duplicate, or save a local preset. **Export JSON** writes `adops-column-preset.json` and retains the existing preset format.
+The application engine preserves the open account, reporting level, filters, date, attribution, sort, breakdowns, repeated query parameters, and selections. It validates the current tab URL after in-page navigation and retains Meta’s fixed Campaign, Ad set, or Ad identity column. It updates the URL in place and mirrors standard columns in Meta’s reporting storage. It checks the rendered table or native selected list, including configuration where available. An unverifiable result remains open for review. **Undo** restores the previous URL in the same tab and restores the previous storage value if it still matches the extension’s last write. To apply in a different account, open that account in Ads Manager and choose the saved preset there.
 
-Meta documents the native Columns and Customize Columns workflow. The extension uses it directly. The profile recognizes English controls and stable metric IDs where exposed. Exact, unique display names are a fallback. It treats ambiguous names and unavailable metrics as missing, and preserves mandatory destination columns. If it cannot establish a safe order, the dialog remains staged for review. [Meta Ads Manager guide](https://en-gb.facebook.com/business/m/ads-manager-guide/getting-around) · [Meta's column customization walkthrough](https://eventsmanager.facebook.com/business/resources/advertising-strategies)
+Horizontal mouse dragging supports native scroll containers and Meta’s virtual table. Start on a plain cell or header away from links, buttons, and inputs.
 
-Capture recognizes selected lists through dialog titles, accessible labels, section headings, and metric-row controls. It waits briefly for delayed rendering. A normal scrollable list can be read from its rendered rows. If Meta exposes a virtualized list with a verified total and row positions, capture reads successive windows and restores the original scroll position. Incomplete or ambiguous selections leave the editor unchanged. Capturing a preset never applies or saves Meta reporting preferences.
+Use **Import** to review a versioned JSON file before merging or replacing the library. **Export** writes the selected presets or the whole library when no rows are selected. Existing saved layouts migrate automatically when settings opens. The original data is retained and incompatible rows appear in **Migration review**.
 
-Custom formulas, formats, and dependency references are captured only when the selected native rows expose them. A custom metric can be retained if an equivalent selected definition is verified in the destination and its cross-account dependencies are visible. Missing or unverifiable custom metrics require manual mapping in Meta. Account-specific events and conversions are never created by the extension.
+### Storage and compatibility
 
-Preset data is stored in Chrome local extension storage. It includes the source account identifier, reporting level, ordered metric identifiers and names, and any exposed configuration metadata. It excludes report values and authentication credentials. Presets can be renamed, duplicated, edited, reordered, deleted, imported and exported. Account changes and cancelled operations stop further native actions. Inspect the open Customize Columns dialog after a stopped operation.
+- Library version 2 lives in Chrome local storage under `adopsColumnLibraryV2`. It stores categories, preset ordering, identifiers, labels, configuration, enabled status, provenance, timestamps, and a write revision.
+- `adopsColumnLegacyBackupV1` retains the pre-migration store. `adopsColumnCatalogV1` stores discovery results per account and reporting level. Recovery data is held in Chrome session storage for the active tab.
+- The bundled catalog is normalized from the local research appendix. The 16 default presets preserve the documented identifier sequences and render their actual configured count. Availability can vary across accounts, languages, and reporting levels.
+- [Toolbar dropdown](screenshots/column-toolbar.png), [settings](screenshots/column-presets.png), and [Reporting Desk](screenshots/reporting-desk.png) use synthetic Ads Manager data.
 
-### Export capture diagnostics
+### Verification
 
-If capture fails while the selected metrics are visible, leave **Customize Columns** open on the source tab. In Column Preset Manager, open **Transfer from Account**, select that tab, and choose **Export capture diagnostics**. Share `adops-column-capture-diagnostics.json` to report the issue. The export contains a bounded dialog structure, known accessibility roles, selector match flags, and the verification failure code. It omits raw labels, metric names and IDs, field values, page URLs, cookies, and credentials.
+The Chromium fixtures test the extension toolbar, settings, storage synchronization, read-back, and undo. Live Ads Manager checks verified native anchors and the two-column Campaigns, Ad sets, and Ads views. All 16 default URLs were checked in the Campaigns table. Eleven displayed the requested number of headers, while five displayed fewer. The native picker showed 16 selected rows for the 16-column Audience + Ad setup view despite just one Campaigns table header. It showed 66 selected rows for the 67-column Kitchen Sink view. A live saved-preset check applied a compatible subset in the same tab, observed four rendered conversion headers flagged for review, and restored the exact original URL with Undo. Verifying those columns’ saved configuration and discovering custom metrics in the updated build still need live checks.
 
-## Verification
+The extension installs no new dependencies or permissions. Its reporting toolbar has no polling loop. Discovery and verification use temporary observers and run on demand. No new runtime memory benchmark was taken.
 
-The budget API uses mocked responses in tests. Column fixtures exercise closed and open dialogs, delayed rendering, nested and virtualized lists, long mixed presets, ambiguous or incomplete selections, account changes, cancellation, timeouts, and transfer read-back. The exact native selectors and custom metric metadata remain dependent on the live account's Meta UI.
+### Install or reload
 
-- [Budget screenshot](screenshots/active-budgets.png)
-- [Column transfer screenshot](screenshots/column-presets.png)
+In Chrome, open the Extensions page and reload the existing unpacked installation. For a first install, enable Developer mode and use **Load unpacked** with this repository’s `extension/` directory. Refresh Ads Manager, then find **Column Presets** between Meta’s Columns and Breakdown controls. Existing unpacked installations should keep the original path to retain their extension ID and storage.

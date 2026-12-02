@@ -6,6 +6,124 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-02 — Virtual picker discovery and configuration evidence
+
+**Date:** 2026-12-02
+
+**Task:** Broaden account metric discovery and improve live preset review.
+
+**Problem:** Discovery only saw mounted catalog rows. A live application displayed four conversion columns while the Toolkit grouped them under a generic verification warning.
+
+**Root Cause:** Virtual pickers mount rows as the catalog scrolls. Verification requires both column identity and saved configuration, but the previous message combined those failures.
+
+**Solution:** Sample an unambiguous native catalog viewport with a bounded scan and restore its scroll position. Report visible columns with unverified breakdown options separately in the review message.
+
+**Files Modified:** Column DOM reader, controller, verification engine, toolbar, column manager tests, and account utility documentation.
+
+**Verification:** The local regression suite and three isolated Chromium reporting tests passed. The Chromium fixture exposes a custom metric only after scrolling and verifies it reaches the account-scoped cache.
+
+**Lessons Learned:** Virtual pickers may require the reporting tab to be visible. A matching table header cannot establish the saved breakdown configuration.
+
+**Future Notes:** Recheck the updated review on the live `ahmad` preset after reloading the development build.
+
+## 2026-12-02 — Preset identity and virtual table scrolling
+
+**Date:** 2026-12-02
+
+**Task:** Resolve the fixed-column warning, the saved-preset state error, and intermittent table dragging.
+
+**Problem:** The preview treated the disabled Ad identity checkbox as incompatible. The recovery guard could reject a valid in-page reporting view, and dragging did not work consistently on wide tables.
+
+**Root Cause:** Meta keeps identity columns fixed. The service worker compared the reporting state with the message sender’s document URL, which can lag in-page navigation. Live Ads Manager clips virtual rows instead of exposing a conventional horizontal scroll parent.
+
+**Solution:** Retain the fixed identity exactly once, validate journal operations against the current Chrome tab URL while preserving the account and reporting-level guard, and forward horizontal mouse drag through the virtual table’s wheel path.
+
+**Files Modified:** Column engine, background message routing, reporting scroll helper, account utility documentation, and column manager tests and fixture.
+
+**Verification:** Inspected live identity warnings and the virtual scrollbar structure, then exercised the fixed-column check, saved-preset application after a same-document level switch, and both native and virtual dragging in regression fixtures.
+
+**Lessons Learned:** Fixed picker state and metric availability need separate handling. Use the live tab URL for same-document route changes. Virtualized tables can leave every normal scroll parent at zero horizontal overflow.
+
+## 2026-12-02 — Reporting desk and in-page preset switching
+
+**Date:** 2026-12-02
+
+**Task:** Improve the reporting interaction, capture current views into a draft, and fix the ecommerce preset’s video verification.
+
+**Problem:** A label mismatch sent a successfully rendered video layout down the reload path. The inline dropdown had limited drag scrolling and no compact work area.
+
+**Root Cause:** Four video identifiers render under longer Meta labels than the catalog uses. The application fallback treated every verification failure as a reason to reload and lacked Meta’s standard reporting storage mirror.
+
+**Solution:** Add the observed video labels, preserve in-page apply and Undo with conditional storage restoration, and add a purple-accented Reporting Desk with capture, builder, discovery, and preferences. Scope drag scrolling to the reporting table and menu.
+
+**Files Modified:** Column engine, controller, toolbar, reporting desk, scrolling helper, service-worker routes, manifest, fixture tests, screenshots, and account utility documentation.
+
+**Verification:** The four video labels were observed on live Ads Manager. Chromium fixture coverage verifies capture into a local draft and confirms apply and Undo preserve the same document.
+
+**Lessons Learned:** Match verified display aliases to known identifiers. A missing label match should trigger review independently of the navigation method.
+
+**Future Notes:** Live same-page behavior still needs a check with the updated unpacked build. Complete account catalogs depend on the identifiers and choices Meta exposes in the native picker.
+
+## 2026-12-02 — Inline Column Preset Manager replacement
+
+**Date:** 2026-12-02
+
+**Task:** Replace the capture-first manager with an inline reporting menu and a settings library.
+
+**Problem:** The old workflow depended on opening the account utility and resolving incomplete captures. Its URL route covered a limited set of names.
+
+**Root Cause:** Stored display labels often lacked stable Meta identifiers. Meta also retains some URL identifiers while omitting them from the table or selected list.
+
+**Solution:** Add an independent catalog with the 16 documented ordered defaults, a versioned settings library and builder, and an inline toolbar. Read account metrics from Meta’s visible picker. Preserve destination URL state and metric variants, verify selected rows before reporting success, and retain a tab-scoped Undo record. Remove the obsolete manager and migrate its user presets with a recoverable backup.
+
+**Files Modified:** Manifest, background, `extension/src/content/column-*`, `extension/src/features/column-*`, `extension/src/features/preset-library.js`, `extension/ui/column-*`, account launcher and budget links, settings navigation, regression fixtures, and project documentation.
+
+**Verification:** Research proof of concept passed 23 checks. The replacement passed extension validation, Node tests, service-worker smoke tests, and 15 Chromium fixture scenarios. Live Ads Manager rendered the baseline view on all three reporting levels. Direct live checks exercised all 16 preset URLs in Campaigns. Eleven matched the requested header count. Native selected counts showed that level-specific columns can remain selected while the table hides them.
+
+**Lessons Learned:** Verify the native selected order when visible headers omit configured columns. Preserve the URL but treat it as requested state. Labels alone do not establish custom metric identity or portability.
+
+**Future Notes:** Test the installed build against live Ads Manager for same-page rendering and full cross-account custom metric and conversion coverage. Keep unidentified custom entries visible for review and show omissions when Meta drops a requested identifier.
+
+## 2026-12-01 — URL-based column preset transfer
+
+**Date:** 2026-12-01
+
+**Task:** Open destination reporting views from captured presets using Meta's `columns` URL parameter.
+
+**Problem:** The native compatibility preview matched just 13 of 39 source columns. Visible standard metrics such as Frequency and CPM had unlabeled destination controls.
+
+**Root Cause:** Meta's catalog uses adjacent labels in some rows and generic labels for conversion controls. The older reporting URL accepts an ordered identifier list, but Meta can omit columns even when their identifiers remain in the URL. Current Meta share links reopen the source view without exposing the ordered identifiers.
+
+**Solution:** Add a URL transfer preview and open the mapped subset in a separate destination tab. Report skipped custom metrics and unmapped standard columns. Verify the actual selected list, order, and exposed conversion configuration.
+
+**Files Modified:** `extension/src/features/column-view-url.js`, `extension/ui/account-tools.js`, `extension/src/content/columns-ui.js`, account utility tests and fixture, and account utility documentation.
+
+**Verification:** Manifest and syntax validation, 95 Node checks, and 16 Chromium checks passed. The live Campaigns URL view reproduced 28 of 39 source columns in relative order. All five exposed breakdown configurations matched. Two custom metrics were skipped, and nine standard identifiers remain unmapped.
+
+**Lessons Learned:** Validate the selected rows after navigation. A `columns` parameter can survive while Ads Manager silently omits a metric.
+
+**Future Notes:** Add identifiers only after pairing them with the native selected list. Save-as-preset behavior belongs to the separate native workflow.
+
+## 2026-12-01 — Live Ads Manager selected-column markup
+
+**Date:** 2026-12-01
+
+**Task:** Investigate column capture with the native Customize Columns dialog already open.
+
+**Problem:** Capture reported that the selected columns panel could not be found even while the selected metrics were visible.
+
+**Root Cause:** The live Campaigns editor wraps every selected row in its own nested list, which creates extra discovery candidates. Its Remove control text ends in U+200B, which the previous exact label match did not recognize. The reported 39-column source preset also contains selected conversion rows with nested breakdown checkboxes. The catalog guard rejected the selected list because it treated every visible checkbox as a catalog control.
+
+**Solution:** Prefer the outer list next to the selected-count heading, normalize the invisible suffix, and infer the leading fixed column only when the complete wrapped list and the other rows' Remove controls verify the pattern. Capture recognized breakdown options as parent metric configuration and require compatible configuration for transfer. Show account names from the visible account picker after validating the tab account ID. Preserve the reported-count, ordering, and account checks.
+
+**Files Modified:** `extension/src/content/columns-ui.js`, `extension/ui/account-tools.js`, `tools/account-utilities-test.mjs`, `tools/account-utilities-browser-test.mjs`, `tools/fixtures/account-columns.html`, and the account utility and architecture documentation.
+
+**Verification:** Playwright inspected live Campaigns editors with 18 and 39 selected columns and confirmed the names in both account pickers. Manifest and syntax validation, 93 Node checks, and 15 Chromium checks passed. Regression fixtures exercise the wrapped list, breakdown configuration matching, named picker entries, and zero native Apply actions during capture.
+
+**Lessons Learned:** A single ordered panel can contain a semantic list per row. Observable text in accessible controls can include invisible characters.
+
+**Future Notes:** The browser connection blocked extension-page access, so end-to-end capture and other live reporting layouts remain to be verified.
+
 ## 2026-12-01 — Top Ads ranking and shared ad-age filters (v2.1.0)
 
 **Date:** 2026-12-01

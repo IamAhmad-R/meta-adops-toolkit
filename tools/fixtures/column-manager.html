@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Ads Manager reporting fixture</title>
+<style>
+  body{font:14px system-ui;margin:0;background:#f3f6f7;color:#18272d}main{padding:26px}h1{margin:0 0 18px}
+  #toolbar{display:flex;align-items:center;gap:9px;padding:10px;background:#fff;border:1px solid #d6e0e3}
+  button{padding:8px 12px;background:#fff;border:1px solid #9dabaf;border-radius:6px;color:#21383e}
+  #report-scroll{overflow-x:auto}table{width:100%;min-width:1500px;background:#fff;border-collapse:collapse}th,td{text-align:left;padding:13px;border-bottom:1px solid #dbe4e8}
+  section[role=dialog]{background:#fff;border:1px solid #9dabaf;margin:14px 0;padding:12px} [hidden]{display:none!important}
+</style>
+<main id="ads_pe_container">
+  <h1>Campaigns</h1><div role="combobox" aria-labelledby="account-name"><span id="account-name"></span></div>
+  <div id="toolbar" role="toolbar"><button id="create">Create</button><span><button id="insights_table_column_preset_dropdown">Columns: Performance</button></span><span><button id="breakdown">Breakdown</button></span><button>Export</button></div>
+  <button id="customize" hidden>Customize columns</button>
+  <section role="dialog" aria-label="Customize columns" hidden id="dialog">
+    <h2>Customize columns</h2>
+    <div data-metric-category="Account metrics">
+      <label data-metric-id="name"><input type="checkbox" checked disabled><span id="identity-label">Campaign</span></label>
+      <label data-metric-id="spend"><input type="checkbox">Amount spent</label>
+      <label data-metric-id="custom_derived_metrics:77"><input type="checkbox">Hook Rate</label>
+      <label data-metric-id="actions:offsite_conversion.fb_pixel_custom.Signup"><input type="checkbox">Newsletter signup</label>
+      <div><span><input type="checkbox"></span><span>Picker-only column</span></div>
+    </div>
+    <ol data-selected-columns></ol>
+    <button id="cancel">Cancel</button><button id="apply">Apply</button>
+  </section>
+  <div id="report-scroll"><table><thead><tr></tr></thead><tbody><tr><td>Sample campaign</td><td>0.00</td></tr></tbody></table></div>
+</main>
+<script>
+  const labels = { name: 'Campaign', delivery: 'Delivery', spend: 'Amount spent', impressions: 'Impressions',
+    'custom_derived_metrics:77': 'Hook Rate', 'actions:offsite_conversion.fb_pixel_custom.Signup': 'Newsletter signup' };
+  const picker = document.getElementById('dialog');
+  const customize = document.getElementById('customize');
+  let nativeApplies = 0;
+  function render() {
+    const url = new URL(location.href);
+    const level = url.pathname.split('/').at(-1);
+    const account = url.searchParams.get('act');
+    const tokens = (url.searchParams.get('columns') || 'name,delivery,impressions').split(',');
+    const identity = { campaigns: 'Campaign', adsets: 'Ad set', ads: 'Ad' }[level];
+    document.getElementById('identity-label').textContent = identity;
+    document.getElementById('account-name').textContent = `Demo ads (${account})`;
+    document.querySelector('h1').textContent = { campaigns: 'Campaigns', adsets: 'Ad sets', ads: 'Ads' }[level];
+    const button = document.getElementById('insights_table_column_preset_dropdown');
+    button.textContent = `Columns: ${url.searchParams.has('columns') ? 'Custom' : 'Performance'}`;
+    button.onclick = () => { customize.hidden = !customize.hidden; };
+    const selected = document.querySelector('[data-selected-columns]');
+    selected.replaceChildren();
+    const header = document.querySelector('thead tr');
+    header.replaceChildren();
+    for (const token of tokens.filter((id) => labels[id] && (id !== 'custom_derived_metrics:77' || account === '300'))) {
+      const text = token === 'name' ? identity : labels[token];
+      for (const [tag, parent] of [['li', selected], ['th', header]]) {
+        const node = document.createElement(tag);
+        node.textContent = text;
+        node.dataset.columnId = token;
+        parent.append(node);
+      }
+    }
+  }
+  customize.onclick = () => { picker.hidden = false; customize.hidden = true; };
+  document.getElementById('cancel').onclick = () => { picker.hidden = true; };
+  document.getElementById('apply').onclick = () => { nativeApplies++; };
+  window.nativeApplies = () => nativeApplies;
+  window.addEventListener('popstate', () => {
+    const state = new URL(location.href).searchParams.get('columns');
+    if (!state || JSON.parse(localStorage.getItem('ads_manager_custom_column_preset') || '[]').slice(0, -1).join(',') === state) render();
+  });
+  render();
+</script>

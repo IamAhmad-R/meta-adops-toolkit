@@ -1,6 +1,8 @@
 import { PLACEMENTS } from './features/carousel.js';
 import { libraryContext, managerAccount, siteContext } from './core/context.js';
 import { fetchBudgetSummary } from './features/budget-summary.js';
+import { reportingContext, sameReportingContext } from './features/column-engine.js';
+import { cleanPreset, editLibrary, saveDiscovery } from './features/preset-library.js';
 import { FEATURE_DEFAULTS } from './core/features.js';
 import { setToken, tokenFromUrl, hasToken, fetchPreviews, fetchAdNames, fetchAd, listAdsets } from './lib/api.js';
 import { turnOffEnhancements as removeEnhancements } from './features/enhancements.js';
@@ -135,7 +137,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 const sidebarKey = (name, tabId) => `amh:${name}:${tabId}`;
 chrome.tabs.onRemoved.addListener((tabId) => {
   chrome.storage.session.remove([sidebarKey('sidebar', tabId), sidebarKey('brandContext', tabId),
-    `researchProgress:${tabId}`, `researchStop:${tabId}`]).catch(() => {});
+    `researchProgress:${tabId}`, `researchStop:${tabId}`, `columnView:${tabId}`]).catch(() => {});
 });
 
 chrome.action.onClicked.addListener(async (tab) => {
@@ -208,6 +210,45 @@ const handlers = {
     const key = sidebarKey('sidebar', sender.tab.id);
     if (typeof visible === 'boolean') await chrome.storage.session.set({ [key]: visible });
     return (await chrome.storage.session.get(key))[key] ?? false;
+  },
+  async openColumnSettings(_message, sender) {
+    await activeReportingTab(sender);
+    const url = new URL(chrome.runtime.getURL('ui/options.html'));
+    url.searchParams.set('tab', String(sender.tab.id));
+    url.hash = 'column-presets';
+    await chrome.tabs.create({ url: url.href });
+    return true;
+  },
+  async columnViewSession({ record }, sender) {
+    const { url, context } = await activeReportingTab(sender);
+    const key = `columnView:${sender.tab.id}`;
+    if (record === null) await chrome.storage.session.remove(key);
+    else if (record !== undefined) {
+      if (!record || !sameReportingContext(context, reportingContext(record.before)) ||
+          !sameReportingContext(context, reportingContext(record.after)) ||
+          new URL(record.before).origin !== new URL(url).origin || new URL(record.after).origin !== new URL(url).origin ||
+          !['navigating', 'verified', 'review'].includes(record.phase) || !Array.isArray(record.ready)) {
+        throw new Error('The Ads Manager account or reporting level changed. Open the preset again from the current reporting table.');
+      }
+      await chrome.storage.session.set({ [key]: record });
+    }
+    return (await chrome.storage.session.get(key))[key] || null;
+  },
+  async saveColumnDraft({ preset }, sender) {
+    if (!(await getSyncSettings()).columnPresetManager) throw new Error('Column Preset Manager is disabled.');
+    const { context } = await activeReportingTab(sender);
+    const library = await editLibrary((store) => {
+      store.presets.push(cleanPreset({ ...preset, id: crypto.randomUUID(), origin: 'custom', levels: [context.level] }, store.categories));
+    });
+    return library.presets.at(-1);
+  },
+  async saveColumnDiscovery({ metrics }, sender) {
+    if (!(await getSyncSettings()).columnPresetManager) throw new Error('Column Preset Manager is disabled.');
+    const { context: { accountId, level } } = await activeReportingTab(sender);
+    if (!Array.isArray(metrics) || metrics.some((row) => row?.accountId !== accountId || row.level !== level || typeof row.label !== 'string')) {
+      throw new Error('The discovered metrics do not belong to this account or reporting level.');
+    }
+    return saveDiscovery(accountId, level, { metrics, partial: true });
   },
   async setFeature({ key, enabled }) {
     if (!Object.hasOwn(FEATURE_DEFAULTS, key) || typeof enabled !== 'boolean') throw new Error('Invalid feature setting.');
@@ -300,8 +341,21 @@ function isExtensionPage(sender, page) {
     sender.url.split('?')[0].split('#')[0] === chrome.runtime.getURL(`ui/${page}.html`);
 }
 
+async function activeReportingTab(sender) {
+  // MessageSender.url can describe the document originally loaded, while Meta switches reporting routes in that document.
+  const tab = await chrome.tabs.get(sender.tab.id).catch(() => null);
+  const context = reportingContext(tab?.url);
+  if (!context || new URL(tab.url).origin !== new URL(sender.url).origin) {
+    throw new Error('The active tab is no longer on an Ads Manager reporting table.');
+  }
+  return { url: tab.url, context };
+}
+
 function authorize(action, sender) {
   if (action === 'calculateActiveBudgets') return isExtensionPage(sender, 'account-tools');
+  if (['columnViewSession', 'openColumnSettings', 'saveColumnDraft', 'saveColumnDiscovery'].includes(action)) {
+    return sender.frameId === 0 && Boolean(sender.tab?.id && siteContext(sender.url) === 'manager');
+  }
   if (libraryActions.has(action)) return sender.frameId === 0 && Boolean(libraryContext(sender.url));
   if (action === 'sidebarState') return sender.frameId === 0 && Boolean(sender.tab?.id) && siteContext(sender.url) !== 'other';
   if (action === 'uiTab') return Boolean(sender.tab && isExtensionPage(sender, 'popup'));
