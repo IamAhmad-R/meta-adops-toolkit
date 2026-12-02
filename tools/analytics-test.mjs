@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { mock } from 'node:test';
+import { collectionClock, connectLibrary } from '../extension/src/analytics/live-collection.js';
 import { libraryContext, sameSearch, siteContext } from '../extension/src/core/context.js';
 import { researchCsv } from '../extension/src/analytics/exports.js';
 import { DAY, LIMITS, normalizeAd, parseAdFile, textKey, validLimit } from '../extension/src/analytics/normalize.js';
@@ -23,6 +25,21 @@ const rows = [
 ].map((ad) => ({ ad: normalizeAd(ad), observedAt: now }));
 
 const tests = [
+  ['a progressing live collector passes two minutes and retains an overall deadline', () => {
+    const clock = collectionClock(0);
+    for (let now = 4000; now <= 356000; now += 4000) {
+      assert.ok(clock.next(now).waitMs);
+      clock.progressed(now, 4000);
+    }
+    assert.match(clock.next(360000).reason, /Safety deadline/);
+  }],
+  ['a stalled live collector stops before the overall deadline', () => {
+    const clock = collectionClock(0);
+    clock.progressed(10000, 10000);
+    assert.ok(clock.next(22000).waitMs);
+    assert.equal(clock.next(40000).status, 'partial');
+    assert.match(clock.next(40000).reason, /Source stalled/);
+  }],
   ['parses copied ad text and keeps status, launch date and copy with the right Library ID', () => {
     const input = parsePastedAds([
       'Ad Library', 'Active', 'Library ID: 900000000000000001', 'Started running on Nov 1, 2026',
@@ -155,8 +172,58 @@ const tests = [
     assert.match(csv, /user-file/);
   }],
 ];
+tests.push(['separates a missing reply from a dead reader and retries the original request', async () => {
+  for (const heartbeats of [false, true]) {
+    const ports = [];
+    const events = [];
+    const original = globalThis.chrome;
+    globalThis.chrome = { runtime: {}, tabs: { connect() {
+      const port = {
+        onMessage: { addListener(listener) { port.receive = listener; } },
+        onDisconnect: { addListener(listener) { port.disconnected = listener; } },
+        postMessage(message) {
+          port.last = message;
+          if (message.action === 'initialize') port.receive({ state: 'ready' });
+          if (message.action === 'next' && ports.length > 1) {
+            port.receive({ state: 'cards', requestId: message.requestId, records: [{ id: '123' }] });
+          }
+        },
+        disconnect() { port.disconnected(); },
+      };
+      ports.push(port);
+      return port;
+    } } };
+    mock.timers.enable({ apis: ['setTimeout'] });
+    let reader;
+    const drain = async () => { for (let i = 0; i < 8; i += 1) await Promise.resolve(); };
+    try {
+      reader = connectLibrary(1, url, 1000, (event) => events.push(event));
+      assert.equal((await reader.ready).state, 'ready');
+      const result = reader.next(3000, false);
+      if (heartbeats) {
+        mock.timers.tick(4000);
+        ports[0].receive({ state: 'heartbeat', requestId: 1 });
+        mock.timers.tick(4000);
+        ports[0].receive({ state: 'heartbeat', requestId: 1 });
+        mock.timers.tick(3000);
+      } else mock.timers.tick(7500);
+      await drain();
+      assert.ok(events.some(({ event, cause }) => event === 'timeout' &&
+        cause === (heartbeats ? 'response-timeout' : 'heartbeat-timeout')));
+      mock.timers.tick(250);
+      await drain();
+      assert.equal(ports[1].last.requestId, ports[0].last.requestId);
+      assert.deepEqual((await result).records, [{ id: '123' }]);
+    } finally {
+      reader?.close();
+      mock.timers.reset();
+      globalThis.chrome = original;
+    }
+  }
+}]);
+
 for (const [name, run] of tests) {
-  run();
+  await run();
   console.log(`ok   ${name}`);
 }
 console.log(`\n${tests.length} research checks passed`);

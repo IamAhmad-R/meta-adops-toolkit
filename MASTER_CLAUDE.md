@@ -70,7 +70,7 @@ The helper’s own listener handles `action` messages. Both check
 | --- | --- | --- |
 | Ads Library, MAIN world | `src/content/ads-library-main.js`, `vendor/adlibrary/bridge.js` | Capture embedded/GraphQL page data; vendor bridge forwards media payloads. |
 | Ads Library, isolated | `src/lib/adsLibrary.js`, `src/content/ads-library.js` | Brand-link routing; exact page-ID map; downloader-control guard. |
-| Ads Library, isolated | `src/content/research-snapshot.js` | Reads rendered research cards and scrolls the source tab on request. |
+| Ads Library, isolated | `src/content/research-snapshot.js` | Reads new and recycled rendered cards through a run-scoped port and advances the source scroller. Collection uses measured scroll progress, bounded recovery, and an overall deadline. Loading indicators are advisory. The document reader sends heartbeats and can replay the last batch across bounded reconnections. The dashboard can export an opt-in local trace. |
 | Ads Library, isolated | `vendor/adlibrary/content.js` | Per-card download controls, page parser, settings summary, job polling. |
 | Ads Manager and Ad Library | `src/sidebar.js` | In-page sidebar host and iframe with tab-local visibility. |
 | Ads Manager, top frame | `src/content/column-entry.js` | Inline reporting presets, read-only picker discovery and verified application. |

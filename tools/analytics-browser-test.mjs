@@ -42,8 +42,13 @@ const RENDERED_ADS = `<!doctype html><html lang="en"><title>Mock Ad Library</tit
     document.querySelector('main').append(fragment);
   }
   addResults(30);
+  let firstBatchPending = false;
   window.addEventListener('scroll', () => {
-    if (scrollY + innerHeight >= document.documentElement.scrollHeight - 4) addResults(Math.min(count + 30, 290));
+    if (scrollY + innerHeight < document.documentElement.scrollHeight - 4) return;
+    if (count > 30) return addResults(Math.min(count + 30, 290));
+    if (firstBatchPending) return;
+    firstBatchPending = true;
+    setTimeout(() => addResults(60), 5400);
   });
 </script></body></html>`;
 
@@ -97,6 +102,8 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       assert.equal(sample['Collected ads'], '290', JSON.stringify(rendered));
       assert.equal(sample['Matching ads'], '290');
       assert.equal(sample['Meta-reported matches'], 'About 290');
+      assert.match(await dashboard.$eval('.sample-head', (node) => node.textContent), /Partial collection/);
+      assert.match(await dashboard.$eval('.sample-details', (node) => node.textContent), /Source stalled/);
       assert.match(await dashboard.$eval('#report', (node) => node.textContent), /Carousel1 \(/);
       await dashboard.click('a[href*="view=advertisers"]');
       assert.match(await dashboard.$eval('#report', (node) => node.textContent), /Fixture Wellness/);
@@ -200,7 +207,325 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       await dashboard.evaluate(() => window.releaseResearchFile(JSON.stringify([{ id: '123456' }])));
       await dashboard.waitForFunction(() => document.querySelector('#report [role=status]')?.textContent.includes('interrupted'));
       assert.match(await dashboard.$eval('#report [role=status]', (node) => node.textContent), /0 of 100 ads/);
+      const partial = await dashboard.evaluate(async (url) => {
+        const { libraryContext } = await import('../src/core/context.js');
+        const { collectFile } = await import('../src/analytics/collector.js');
+        const { listSessions } = await import('../src/analytics/database.js');
+        const result = await collectFile({
+          context: libraryContext(url), limit: 1000, getStatus: async () => null, onProgress: async () => {},
+          input: { provenance: 'rendered-card', reportedCount: 880, reportedCountApproximate: true,
+            records: Array.from({ length: 58 }, (_, index) => ({ id: String(880000 + index) })),
+            loadMore: async () => ({ status: 'partial', reason: 'No new cards loaded after several attempts.' }) },
+        });
+        const saved = (await listSessions()).find(({ id }) => id === result.id);
+        return [saved.status, saved.count, saved.reportedCount];
+      }, SOURCE);
+      assert.deepEqual(partial, ['partial', 58, 880]);
       assert.equal(await dashboard.$eval('.research-status .adops-dots', (node) => node.hidden), true);
+    });
+  });
+
+  await run('Deep Research paginates from 58 cards despite persistent loading indicators', async () => {
+    await withBrowser(async (browser) => {
+      const { worker, id } = await startExtension(browser);
+      for (const [mode, limit] of [['spinner', 100], ['busy', 1000], ['live-delay', 1000]]) {
+        const url = SOURCE.replace('outdoor+lighting', mode);
+        const source = await browser.newPage();
+        const loadSignal = mode === 'spinner' ? '<div role="progressbar">Loading results</div>' :
+          '<div aria-busy="true">Loading results</div>';
+        const fixture = `<!doctype html><title>58-card pagination regression</title><main>
+          <h1>~880 results</h1><div id="cards"></div><div id="end" role="status"></div>${loadSignal}
+          </main><script>
+          let count = 0;
+          let batch = 0;
+          let waiting = false;
+          const realistic = ${mode === 'live-delay'};
+          const waits = [4000, 4200, 4000, 12000, 4500, 4200, 4000, 4200];
+          function add() {
+            const fragment = document.createDocumentFragment();
+            const size = realistic ? (batch % 2 === 0 ? 30 : 28) : 58;
+            batch += 1;
+            for (let index = 0; index < size && count < 880; index++, count++) {
+              const card = document.createElement('article');
+              card.innerHTML = '<span>Library ID: <b>' + (60000000 + count) + '</b></span>'
+                + '<a href="/profile.php?id=500000">Fixture shop</a><p>Sponsored</p><p>Copy ' + count + '</p>';
+              fragment.append(card);
+            }
+            document.querySelector('#cards').append(fragment);
+            if (count === 880) document.querySelector('#end').textContent = 'No more results to show';
+          }
+          add();
+          addEventListener('scroll', () => {
+            if (waiting || count === 880 || scrollY + innerHeight < document.documentElement.scrollHeight - 4) return;
+            waiting = true;
+            const wait = realistic ? waits[(batch - 1) % waits.length] : count === 58 && ${mode === 'busy'} ? 5400 : 65;
+            setTimeout(() => { add(); waiting = false; }, wait);
+          });
+          </script>`;
+        await serveFixture(source, fixture, url, { navHost: 'https://www.facebook.com/' });
+        const sourceId = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url).id, url);
+        const dashboard = await browser.newPage();
+        const params = new URLSearchParams({ view: 'import', tab: String(sourceId), source: url, limit: String(limit) });
+        await dashboard.goto(`chrome-extension://${id}/ui/analytics.html?${params}`);
+        await dashboard.waitForFunction(() => document.getElementById('sourceTab')?.value);
+        await dashboard.evaluate((realistic) => {
+          if (realistic) {
+            const original = chrome.tabs.connect;
+            const started = performance.now();
+            let injected = false;
+            chrome.tabs.connect = (...args) => {
+              const port = original(...args);
+              const addListener = port.onMessage.addListener.bind(port.onMessage);
+              port.onMessage.addListener = (listener) => addListener((message) => {
+                if (!injected && performance.now() - started > 60000 && message.records?.length) {
+                  injected = true;
+                  port.disconnect(); // Drop a completed batch reply at the actual Chrome port boundary.
+                  return;
+                }
+                listener(message);
+              });
+              return port;
+            };
+          }
+          document.getElementById('collectionDiagnostics').click();
+          document.querySelector('#report button.primary').click();
+        }, mode === 'live-delay');
+        if (mode === 'live-delay') {
+          // A single DevTools protocol command can time out before this real-time fixture ends.
+          const started = Date.now();
+          let checkpoint = 60000;
+          await until(async () => {
+            await delay(950);
+            const progress = await worker.evaluate(async (sourceId) => {
+              const key = 'researchProgress:' + sourceId;
+              return (await chrome.storage.session.get(key))[key];
+            }, sourceId);
+            const elapsed = Date.now() - started;
+            if (elapsed >= checkpoint) {
+              console.log(`     slow pagination checkpoint: ${progress?.count ?? 0} ads after ${Math.round(elapsed / 1000)}s`);
+              checkpoint += 60000;
+            }
+            return progress && progress.status !== 'collecting';
+          }, 'the slow native pagination fixture to finish', 320000);
+        } else {
+          await dashboard.waitForFunction(() => document.getElementById('title')?.textContent === 'Overview' &&
+            Boolean(document.querySelector('.sample-head')), { timeout: 55000 });
+        }
+        const actual = await dashboard.evaluate(async () => {
+          const { listSessions, readSession } = await import('../src/analytics/database.js');
+          const [session] = await listSessions();
+          const { rows } = await readSession(session.id);
+          return { state: session.status, entries: rows.map(({ ad }) => [ad.id, ad.advertiser, ad.primaryText]) };
+        });
+        const expected = Math.min(limit, 880);
+        assert.deepEqual(actual.entries, Array.from({ length: expected }, (_, i) => [String(60000000 + i), 'Fixture shop', 'Copy ' + i]));
+        assert.equal(actual.state, limit === 100 ? 'completed' : 'exhausted');
+        assert.ok(await source.evaluate(() => scrollY > 0 && document.querySelectorAll('article').length >= 116));
+
+        const download = await dashboard.evaluate(async () => {
+          const original = URL.createObjectURL;
+          let exported;
+          URL.createObjectURL = (blob) => {
+            exported = blob.text().then(JSON.parse);
+            return original.call(URL, blob);
+          };
+          try {
+            document.querySelector('.sample-details').open = true;
+            [...document.querySelectorAll('.sample-details button')]
+              .find((button) => button.textContent === 'Export collection diagnostics').click();
+            for (let i = 0; i < 20 && !exported; i++) await new Promise((resolve) => setTimeout(resolve, 30));
+            return await exported;
+          } finally { URL.createObjectURL = original; }
+        });
+        assert.match(download.build.sha256, /^[a-f0-9]{64}$/);
+        assert.equal(download.saved.length, expected);
+        assert.ok(download.outcome.attemptedMoves > 0 && download.outcome.moved > 0);
+        assert.ok(download.events.some(({ kind, loading }) => kind === 'scroll' && loading));
+        assert.ok(!JSON.stringify(download).includes('facebook.com'));
+        if (mode === 'live-delay') {
+          assert.ok(download.outcome.elapsedMs > 120000, JSON.stringify(download.outcome));
+          assert.ok(download.communication.some(({ event }) => event === 'heartbeat'));
+          assert.ok(download.communication.some(({ event, state }) => event === 'reconnect-result' && state === 'ready'));
+          assert.ok(download.communication.some(({ event }) => event === 'batch-replayed'));
+          assert.equal(new Set(download.saved).size, 880);
+          console.log(`     slow native pagination with a dropped reply: 880 ads in ${download.outcome.elapsedMs} ms`);
+        }
+        await dashboard.close();
+        await source.close();
+      }
+    });
+  });
+
+  await run('Deep Research recovers from a trapped scroller and cancels recovery', async () => {
+    await withBrowser(async (browser) => {
+      const { worker, id } = await startExtension(browser);
+      const source = await browser.newPage();
+      await serveFixture(source, `<!doctype html><title>Nested scroll trap</title><main>
+        <h1>~880 results</h1>
+        <div id="trap" style="height:100px;overflow-y:auto;scroll-snap-type:y mandatory">
+          <article style="scroll-snap-align:start;scroll-snap-stop:always">Library ID: 9000000000</article><div style="height:2000px"></div>
+        </div>
+        <div id="spacer" style="height:1600px"></div>
+        <div id="footer" role="status"></div></main><script>
+          addEventListener('scroll', () => {
+            if (scrollY + innerHeight < document.documentElement.scrollHeight - 4 ||
+              document.querySelectorAll('article').length > 1) return;
+            const card = document.createElement('article');
+            card.textContent = 'Library ID: 9000000001';
+            document.querySelector('#footer').before(card);
+          });
+        </script>`, SOURCE, { navHost: 'https://www.facebook.com/' });
+      const tabId = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url).id, SOURCE);
+      const dashboard = await browser.newPage();
+      await dashboard.goto(`chrome-extension://${id}/ui/analytics.html?view=overview`);
+      await source.bringToFront();
+      const recovery = await dashboard.evaluate(async (tabId, url) => {
+        const { connectLibrary } = await import('../src/analytics/live-collection.js');
+        const events = [];
+        const reader = connectLibrary(tabId, url, 100, (event) => {
+          events.push(event);
+          if (event.reason === 'Move above the native loading trigger' && event.moved) reader.close();
+        });
+        try {
+          assertState(await reader.ready, 'ready');
+          const first = await reader.next(1000, false);
+          const second = await reader.next(3000, false);
+          await reader.next(400, false);
+          const result = await reader.next(2000, true);
+          return { ids: [...first.records, ...second.records].map(({ id }) => id), result: result.state, events };
+        } finally { reader.close(); }
+        function assertState(batch, state) {
+          if (batch.state !== state) throw new Error('Unexpected reader state ' + batch.state);
+        }
+      }, tabId, SOURCE);
+      assert.deepEqual(recovery.ids, ['9000000000', '9000000001']);
+      assert.ok(recovery.events.some(({ kind, scroller, moved }) => kind === 'scroll' && scroller.kind === 'nested' && !moved));
+      assert.ok(recovery.events.some(({ kind, scroller, moved }) => kind === 'scroll' && scroller.kind === 'document' && moved));
+      assert.equal(recovery.result, 'disconnected');
+    });
+  });
+
+  await run('live research reads recycled cards in a nested scroller and verifies the native end', async () => {
+    await withBrowser(async (browser) => {
+      const { worker, id } = await startExtension(browser);
+      const source = await browser.newPage();
+      await serveFixture(source, `<!doctype html><title>Virtual Ad Library</title><main>
+        <h1>~880 results</h1><div id="results" style="height:200px;overflow:auto">
+          <div style="height:2000px"><div style="position:sticky;top:0">
+            <div id="tiles"></div><div role="status" id="terminal"></div>
+          </div></div>
+        </div></main><script>
+        const results = document.querySelector('#results');
+        const tiles = document.querySelector('#tiles');
+        const terminal = document.querySelector('#terminal');
+        const cards = Array.from({ length: 12 }, () => {
+          const card = document.createElement('article');
+          card.innerHTML = '<span>Library ID: <b></b></span><a href="/profile.php?id=7654321">Fixture Brand</a>'
+            + '<div>Sponsored</div><div class="copy"></div><a href="https://example.com/"><span data-headline>Fixture headline</span></a>';
+          tiles.append(card);
+          return card;
+        });
+        function render() {
+          const first = 10 * Math.floor(results.scrollTop / 150);
+          cards.forEach((card, index) => {
+            card.querySelector('b').firstChild?.remove();
+            card.querySelector('b').append(String(7000000000 + first + index));
+            card.querySelector('.copy').textContent = 'Creative ' + (first + index);
+          });
+          terminal.textContent = results.scrollTop + results.clientHeight >= results.scrollHeight
+            ? 'No more results to show' : '';
+        }
+        results.addEventListener('scroll', render);
+        render();
+        </script>`, SOURCE, { navHost: 'https://www.facebook.com/' });
+      const tabId = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url).id, SOURCE);
+      const dashboard = await browser.newPage();
+      await dashboard.goto(`chrome-extension://${id}/ui/analytics.html?view=overview`);
+      await source.bringToFront();
+      const data = await dashboard.evaluate(async (tabId, url) => {
+        const { connectLibrary } = await import('../src/analytics/live-collection.js');
+        const reader = connectLibrary(tabId, url, 500);
+        const records = [];
+        let batch;
+        try {
+          if ((await reader.ready).state !== 'ready') throw new Error('Virtual reader unavailable');
+          for (let i = 0; i < 30; i += 1) {
+            batch = await reader.next(2500, false);
+            records.push(...(batch.records || []));
+            if (batch.state !== 'cards') break;
+          }
+          return { ids: records.map(({ id }) => id), last: batch,
+            metadata: records.map(({ advertiser, headline, primaryText }) => ({ advertiser, headline, primaryText })) };
+        } finally {
+          reader.close();
+        }
+      }, tabId, SOURCE);
+      assert.deepEqual(data.ids, Array.from({ length: 132 }, (_, i) => String(7000000000 + i)),
+        JSON.stringify({ state: data.last.state, count: data.ids.length, timings: data.last.timings }));
+      assert.equal(data.last.state, 'end');
+      assert.equal(data.last.reportedCount, 880);
+      assert.equal(data.last.timings.reconciliations, 1);
+      assert.ok(data.metadata.every(({ advertiser, headline, primaryText }, index) =>
+        advertiser === 'Fixture Brand' && headline === 'Fixture headline' && primaryText === 'Creative ' + index));
+      console.log('     virtual Ad Library reader', JSON.stringify(data.last.timings));
+      const stopped = await dashboard.evaluate(async (tabId, url) => {
+        const { connectLibrary } = await import('../src/analytics/live-collection.js');
+        const reader = connectLibrary(tabId, url, 1000);
+        await reader.ready;
+        const waiting = reader.next(2500, false);
+        reader.close();
+        return (await waiting).state;
+      }, tabId, SOURCE);
+      assert.equal(stopped, 'disconnected');
+
+      await source.evaluate(() => {
+        const heading = document.createElement('h1');
+        heading.textContent = '~1,080 results';
+        const records = document.createDocumentFragment();
+        for (let index = 0; index < 1080; index += 1) {
+          const card = document.createElement('article');
+          card.textContent = 'Library ID: ' + (8000000000 + index);
+          records.append(card);
+        }
+        document.querySelector('main').replaceChildren(heading, records);
+      });
+      const parameters = new URLSearchParams({ view: 'import', source: SOURCE, tab: String(tabId), limit: '1000', auto: '1' });
+      await dashboard.goto(`chrome-extension://${id}/ui/analytics.html?${parameters}`);
+      await dashboard.waitForSelector('#report .sample-head');
+      assert.match(await dashboard.$eval('.sample-head', (node) => node.textContent), /Collected to limit/);
+      const saved = await dashboard.evaluate(async () => {
+        const { listSessions, readSession } = await import('../src/analytics/database.js');
+        const [latest] = await listSessions();
+        const { rows } = await readSession(latest.id);
+        return { count: latest.count, reportedCount: latest.reportedCount, ids: rows.map(({ ad }) => ad.id) };
+      });
+      assert.equal(saved.count, 1000);
+      assert.equal(saved.reportedCount, 1080);
+      assert.deepEqual(saved.ids, Array.from({ length: 1000 }, (_, i) => String(8000000000 + i)));
+
+      await dashboard.waitForFunction(() => document.getElementById('title')?.textContent === 'Overview');
+      await source.evaluate(() => {
+        const heading = document.createElement('h1');
+        heading.textContent = '~880 results';
+        const card = document.createElement('article');
+        card.textContent = 'Library ID: 9000000000';
+        document.querySelector('main').replaceChildren(heading, card);
+      });
+      await dashboard.goto(`chrome-extension://${id}/ui/analytics.html?${parameters}&trial=stop`);
+      await until(() => dashboard.evaluate(() => document.querySelector('progress')?.value === 1 &&
+        [...document.querySelectorAll('#report button')].some((node) => node.textContent === 'Stop' && !node.hidden)),
+      'the first saved card before Stop');
+      await dashboard.evaluate(() => [...document.querySelectorAll('#report button')].find((node) => node.textContent === 'Stop').click());
+      await dashboard.waitForFunction(() => document.querySelector('.sample-head')?.textContent.includes('Stopped'), { timeout: 3000 });
+      assert.equal(await dashboard.$eval('#report .sample-counts dd', (node) => node.textContent), '1');
+
+      await dashboard.goto(`chrome-extension://${id}/ui/analytics.html?${parameters}&trial=interrupt`);
+      await until(() => dashboard.evaluate(() => document.querySelector('progress')?.value === 1 &&
+        [...document.querySelectorAll('#report button')].some((node) => node.textContent === 'Stop' && !node.hidden)),
+      'the first saved card before the search change');
+      await source.evaluate(() => history.pushState(null, '', '?q=changed&country=ALL'));
+      await dashboard.waitForFunction(() => document.querySelector('.sample-head')?.textContent.includes('Interrupted'));
+      assert.equal(await dashboard.$eval('#report .sample-counts dd', (node) => node.textContent), '1');
     });
   });
 

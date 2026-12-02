@@ -1,3 +1,4 @@
+import { collectionClock, collectionDiagnostics, connectLibrary } from '../src/analytics/live-collection.js';
 import { LIBRARY_URL, MANAGER_URL, libraryContext, sameSearch, searchLabel } from '../src/core/context.js';
 import { featureSettings } from '../src/core/features.js';
 import { backupResearch, changeSession, clearResearch, deleteSession, listSessions, readSession,
@@ -29,11 +30,17 @@ const date = (value) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium'
 const number = (value) => Number(value).toLocaleString();
 const empty = (text) => el('p', text, { class: 'empty' });
 const muted = (text) => el('p', text, { class: 'muted' });
-const sessionStatus = { collecting: 'Collecting', waiting: 'Waiting for more ads', completed: 'Collected to limit', exhausted: 'Source exhausted',
+const sessionStatus = { collecting: 'Collecting', waiting: 'Waiting for more ads', completed: 'Collected to limit', exhausted: 'Source exhausted', partial: 'Partial collection',
   stopped: 'Stopped', interrupted: 'Interrupted', failed: 'Failed', error: 'Collection error', 'access limited': 'Access limited' };
 let selection = 0;
 let baseCache;
 let lastWindowCounts;
+let lastCollectionDiagnostic;
+function diagnosticDownload(diagnostic) {
+  return safeButton('Export collection diagnostics', async () => {
+    saveFile('meta-adops-collection-diagnostics.json', JSON.stringify(await diagnostic.report(), null, 2), 'application/json');
+  });
+}
 
 const topAds = () => state.view === 'top-ads';
 const displayedStatus = () => state.filter.active || (topAds() ? 'true' : 'any');
@@ -279,10 +286,12 @@ function sampleContent(session, count, active) {
     session.context.type === 'keyword' ? 'Keyword research' : 'Browse research';
   const source = el('a', 'Open source search', { href: session.context.url, target: '_blank', rel: 'noopener noreferrer' });
   const context = el('div', null, { class: 'sample-head' });
-  const tone = ['completed', 'exhausted'].includes(session.status) ? 'success' :
-    ['stopped', 'interrupted', 'failed', 'error', 'access limited'].includes(session.status) ? 'warning' : '';
+  const status = session.status === 'exhausted' && session.reason?.startsWith('Meta stopped loading new cards.') &&
+    session.reportedCount > session.count ? 'partial' : session.status;
+  const tone = ['completed', 'exhausted'].includes(status) ? 'success' :
+    ['partial', 'stopped', 'interrupted', 'failed', 'error', 'access limited'].includes(status) ? 'warning' : '';
   context.append(el('strong', type), el('time', date(session.createdAt), { datetime: new Date(session.createdAt).toISOString() }),
-    el('span', sessionStatus[session.status] || session.status, { class: 'badge', 'data-tone': tone }), source);
+    el('span', sessionStatus[status] || status, { class: 'badge', 'data-tone': tone }), source);
   const coverage = el('dl', null, { class: 'sample-counts' });
   for (const [label, value] of [['Collected ads', number(session.count)], ['Matching ads', number(count)],
     ['Meta-reported matches', match], ['Reported active in sample', number(active)]]) {
@@ -295,6 +304,7 @@ function sampleContent(session, count, active) {
   details.append(el('summary', 'Research Details'), el('p', `Collection limit ${number(session.limit)} ads · Country ${session.context.country || 'Unknown'}`));
   if (metadata) details.append(el('p', metadata));
   if (session.reason) details.append(el('p', session.reason));
+  if (lastCollectionDiagnostic?.session === session.id) details.append(diagnosticDownload(lastCollectionDiagnostic));
   return [context, coverage, details];
 }
 
@@ -413,6 +423,9 @@ function importView() {
     return node;
   };
   const controls = el('div', null, { class: 'controls' });
+  const diagnose = el('input', null, { type: 'checkbox', id: 'collectionDiagnostics' });
+  const diagnosticLabel = el('label', ' Record collection diagnostics', { class: 'inline-checkbox' });
+  diagnosticLabel.prepend(diagnose);
   const status = el('p', null, { role: 'status', class: 'research-status' });
   const statusText = el('span');
   const dots = el('span', null, { class: 'adops-dots', 'aria-hidden': 'true', hidden: '' });
@@ -425,7 +438,7 @@ function importView() {
   showStatus('Checking for an open Ad Library search', { busy: true });
   const meter = el('progress', null, { value: '0', max: '100', 'aria-label': 'Import progress', hidden: '' });
   const preview = el('div', null, { class: 'stack' });
-  const stop = button('Stop', () => { stop.disabled = true; cancelled = true; }, { hidden: '' });
+  const stop = button('Stop', () => { stop.disabled = true; cancelled = true; liveReader?.close(); }, { hidden: '' });
   const begin = button('Analyze Ads', analyze, { class: 'primary' });
   const chooseFile = button('Choose JSON File', () => file.click(), { id: 'chooseResearchFile' });
   function analyze() {
@@ -442,6 +455,7 @@ function importView() {
     }
   }
   let cancelled = false;
+  let liveReader;
   const sourceChanged = () => {
     if (state.importing) return;
     const context = chosenContext.get(picker.value);
@@ -516,10 +530,12 @@ function importView() {
     const owner = (await chrome.tabs.getCurrent())?.id;
     const progressKey = `researchProgress:${tabId}`;
     const stopKey = `researchStop:${tabId}`;
+    const diagnostic = live && diagnose.checked ? collectionDiagnostics(count) : null;
+    if (diagnostic) lastCollectionDiagnostic = diagnostic;
     state.preparing = false;
     state.importing = true;
     cancelled = false;
-    [picker, limit, file, pasted, chooseFile].forEach((item) => { item.disabled = true; });
+    [picker, limit, file, pasted, chooseFile, diagnose].forEach((item) => { item.disabled = true; });
     stop.disabled = false;
     stop.hidden = false;
     meter.hidden = false;
@@ -530,34 +546,86 @@ function importView() {
     notice('');
     let interrupted = '';
     let latest = null;
-    let publication = 0;
-    let publishedAds = 0;
+    let publication = -Infinity;
+    let storagePublication = -Infinity;
+    let nativeTimings;
+    let collectionStatus = 'Reading loaded ad cards';
     const rows = [];
     let openOverview = false;
     let sourceActivated = false;
     const onUpdate = (id, change, tab) => {
       if (id === tabId && (change.status === 'loading' || (change.url && (!sameSearch(context, libraryContext(tab.url)) || new URL(tab.url).search !== sourceQuery)))) {
-        interrupted = 'The source tab navigated during import.';
+        interrupted = 'The source search or filters changed during collection.';
+        liveReader?.close();
       }
     };
-    const onRemove = (id) => { if (id === tabId) interrupted = 'The source tab closed during import.'; };
+    const onRemove = (id) => {
+      if (id !== tabId) return;
+      interrupted = 'The source tab closed during collection.';
+      liveReader?.close();
+    };
+    const onStop = (changes, area) => {
+      if (area === 'sync' && changes.adLibraryIntelligence?.newValue === false) liveReader?.close();
+      if (area !== 'session' || !latest || changes[stopKey]?.newValue !== latest.id) return;
+      cancelled = true;
+      liveReader?.close();
+    };
     chrome.tabs.onUpdated.addListener(onUpdate);
     chrome.tabs.onRemoved.addListener(onRemove);
+    chrome.storage.onChanged.addListener(onStop);
     try {
       await navigator.locks.request(`research-source:${tabId}`, { ifAvailable: true }, async (lock) => {
         if (!lock) throw new Error('An import is already active for this source tab.');
         let input;
         if (live) {
-          const requestCards = (action, seen = []) => chrome.tabs.sendMessage(tabId, {
-            action, url: sourceTab.url, limit: count, seen,
-          }, { frameId: 0 }).catch(() => null);
-          const snapshot = await requestCards('research:snapshot');
-          if (!snapshot) throw new Error('Reload the Ad Library tab after reloading the extension, then click Analyze Ads.');
-          if (snapshot.error) throw new Error(snapshot.error);
-          if (!snapshot.records?.length) throw new Error('No loaded ad cards were found. Wait for the results to appear and click Analyze Ads again.');
-          const seen = new Set(snapshot.records.map((record) => record.id));
-          const started = Date.now();
-          input = { ...snapshot, provenance: 'rendered-card', loadMore: async () => {
+          const startedAt = Date.now();
+          const clock = collectionClock();
+          const reader = connectLibrary(tabId, sourceTab.url, count, diagnostic?.record);
+          liveReader = reader;
+          const ready = await reader.ready;
+          if (ready.state !== 'ready' && !cancelled && !interrupted) {
+            throw new Error(ready.state === 'changed' ? 'The source search changed or collection is disabled.' :
+              'Reload the Ad Library tab after reloading the extension, then click Analyze Ads.');
+          }
+          const first = ready.state === 'ready' ? await reader.next(3000, false) : {};
+          nativeTimings = first.timings;
+          let previousBatch = first;
+          let readerProgress = first.progress || 0;
+          let paginationAttempted = first.paginationAttempted;
+          let nudged = false;
+          let batchMs = 0;
+          let lastCount = 0;
+          const endFor = (state) => ({
+            end: { status: 'exhausted', reason: 'Meta displayed an explicit end of results.' },
+            access: { status: 'access limited', reason: 'Meta displayed a loading or access error.' },
+            changed: { status: 'interrupted', reason: 'The source search or filters changed during collection.' },
+            'session-lost': { status: 'interrupted', reason: 'The live reader session was reset. Saved ads are available.' },
+            'reader-error': { status: 'error', reason: 'The source reader could not process the current Ad Library window. Saved ads are available.' },
+            'safety-deadline': { status: 'partial', reason: 'Safety deadline reached. Saved ads are available.' },
+          })[state];
+          const readerEnd = (batch) => {
+            if (batch.state !== 'disconnected') return endFor(batch.state);
+            const reason = {
+              'heartbeat-timeout': 'The source reader stopped sending heartbeats.',
+              'response-timeout': 'The source reader remained connected but did not complete the batch request.',
+              'initialization-timeout': 'The source reader did not acknowledge reconnection.',
+            }[batch.cause] || 'The source tab message channel disconnected.';
+            return { status: 'error', reason: reason + ' Reconnection did not complete. Saved ads are available.' };
+          };
+          const updateProgress = (session, force = false) => {
+            const elapsedMs = Date.now() - session.createdAt;
+            if (!force && elapsedMs - publication < 350) return;
+            publication = elapsedMs;
+            const rate = session.count / Math.max(1, elapsedMs / 1000);
+            const estimate = session.reportedCount;
+            const coverage = estimate > 0 ? `Meta ${session.reportedCountApproximate ? '≈' : ''}${number(estimate)} · ${(100 * session.count / estimate).toFixed(1)}% coverage` : '';
+            const stage = session.status === 'collecting' ? collectionStatus : sessionStatus[session.status] || session.status;
+            showStatus([stage, `${number(session.count)} of ${number(count)} ads`, coverage,
+              `${Math.floor(elapsedMs / 1000)}s`, `${rate.toFixed(1)} ads/sec`, session.reason].filter(Boolean).join(' / '),
+            { busy: session.status === 'collecting' });
+          };
+          let readAhead;
+          const activateSource = async () => {
             // The Library can defer scroll and intersection callbacks in a background tab.
             if (!sourceActivated && owner) {
               const dashboard = await chrome.tabs.get(owner).catch(() => null);
@@ -565,20 +633,53 @@ function importView() {
                 sourceActivated = Boolean((await chrome.tabs.update(tabId, { active: true }).catch(() => null))?.active);
               }
             }
-            for (let attempt = 0; attempt < 2; attempt += 1) {
+          };
+          const prepareNext = () => {
+            if (readAhead || previousBatch.state !== 'cards' || cancelled || interrupted || !state.enabled) return;
+            const wait = clock.next(performance.now()).waitMs;
+            if (wait) readAhead = activateSource().then(() => reader.next(wait, false));
+          };
+          input = { ...first, startedAt, records: first.records || [], provenance: 'rendered-card', prepareNext, loadMore: async () => {
+            if (latest?.count > lastCount) {
+              lastCount = latest.count;
+              clock.progressed(performance.now(), batchMs);
+              nudged = false;
+            }
+            const initialEnd = readerEnd(previousBatch);
+            if (initialEnd) return initialEnd;
+            for (;;) {
               if (cancelled || interrupted || !state.enabled) return { reason: 'Analysis stopped before the next batch.' };
-              if (Date.now() - started >= 120000) return { reason: 'Stopped after two minutes of loading results.' };
-              showStatus(`Reading more ads from Meta / ${number(rows.length)} collected`, { busy: true });
-              const batch = await requestCards('research:more', [...seen].slice(-1000));
-              if (batch?.error || !batch) return { reason: batch?.error || 'The source tab stopped responding.' };
-              const fresh = batch.records.filter((record) => !seen.has(record.id));
-              if (fresh.length) {
-                for (const record of fresh) seen.add(record.id);
-                return { records: fresh };
+              const before = performance.now();
+              const budget = clock.next(before);
+              if (budget.reason) {
+                if (budget.cause === 'idle' && !paginationAttempted) {
+                  return { status: 'partial', reason: 'Pagination could not be triggered. The collector did not advance through the results.' };
+                }
+                return budget;
+              }
+              collectionStatus = previousBatch.nativeLoading ? 'Waiting for Meta' : 'Collecting next batch';
+              if (latest) updateProgress(latest);
+              const retry = ['idle', 'loading'].includes(previousBatch.state) && !nudged &&
+                (!previousBatch.nativeLoading || previousBatch.awaitMs >= 10000);
+              if (retry) nudged = true;
+              const batch = readAhead ? await readAhead : await activateSource().then(() => reader.next(budget.waitMs, retry));
+              readAhead = undefined;
+              previousBatch = batch;
+              paginationAttempted = batch.paginationAttempted;
+              if (batch.progress > readerProgress) {
+                readerProgress = batch.progress;
+                clock.activity(performance.now());
+              }
+              nativeTimings = batch.timings || nativeTimings;
+              const end = readerEnd(batch);
+              if (end) return end;
+              if (batch.records?.length) {
+                batchMs = performance.now() - before;
+                return { records: batch.records, reportedCount: batch.reportedCount,
+                  reportedCountApproximate: batch.reportedCountApproximate };
               }
             }
-            return { reason: 'Meta stopped loading new cards. The report includes the unique ads made available.' };
-          } };
+          }, updateProgress };
         } else {
           input = pastedText ? parsePastedAds(pastedText) : parseAdFile(await readJson(fileToRead));
         }
@@ -593,26 +694,34 @@ function importView() {
           return null;
         };
         if (!cancelled && !state.enabled) throw new Error('Ad Library Intelligence is disabled.');
-        const result = await collectFile({ input, context, limit: count, getStatus, onProgress: async (session, added) => {
+        const result = await collectFile({ input, context, limit: count, getStatus, onProgress: async (session, added, timings) => {
           latest = session;
           rows.push(...added);
+          diagnostic?.save(added);
           const elapsedMs = Date.now() - session.createdAt;
           meter.value = session.count;
           const final = session.status !== 'collecting';
-          showStatus(`${session.status} / ${number(session.count)} of ${number(count)} ads / ${number(session.advertiserIds.length)} verified advertisers`,
+          if (final && diagnostic) {
+            diagnostic.session = session.id;
+            diagnostic.stop(session.status, session.reason, nativeTimings);
+          }
+          if (live) {
+            collectionStatus = 'Reading loaded ad cards';
+            input.updateProgress(session, final);
+          } else showStatus(`${session.status} / ${number(session.count)} of ${number(count)} ads / ${number(session.advertiserIds.length)} verified advertisers`,
             { busy: !final, error: session.status === 'failed' });
           if (final) {
             preview.replaceChildren(...sampleContent(session, rows.length, rows.filter(({ ad }) => ad.active === true).length));
             if (rows.length) preview.append(reportView('overview', rows, session, state,
               { drill: () => notice('Open the saved report to explore associated ads.'), setFilter: () => notice('Open the saved report to filter creatives.') }));
           }
-          if (final || elapsedMs - publication >= 200 || publishedAds === 0) {
-            publication = elapsedMs;
-            publishedAds = session.count;
+          if (final || elapsedMs - storagePublication >= 350) {
+            storagePublication = elapsedMs;
+            const telemetry = live ? { ...nativeTimings, ...timings } : undefined;
             await chrome.storage.session.set({ [progressKey]: { id: session.id, count: session.count, limit: count,
               status: session.status, advertisers: session.advertiserIds.length, reportedCount: session.reportedCount,
               reportedCountApproximate: session.reportedCountApproximate,
-              elapsedMs, owner, source: session.context.url } }).catch(() => {});
+              elapsedMs, owner, source: session.context.url, reason: session.reason, ...(telemetry ? { telemetry } : {}) } }).catch(() => {});
           }
         } });
         if (result) {
@@ -624,7 +733,7 @@ function importView() {
             state.ageDraft = null;
             renderFilterChoices();
             setUrl();
-            openOverview = live && rows.length > 0 && ['completed', 'exhausted'].includes(result.status);
+            openOverview = live && rows.length > 0 && ['completed', 'exhausted', 'partial', 'error', 'access limited'].includes(result.status);
             controls.append(button('Open saved report', () => changeView('overview')));
           }
         }
@@ -632,14 +741,21 @@ function importView() {
       });
     } catch (error) {
       showStatus(error.message || 'Could not analyze this sample.', { error: true });
+      if (diagnostic && !diagnostic.outcome) {
+        diagnostic.stop('error', 'The collector could not initialize or save the session.', nativeTimings);
+        preview.append(diagnosticDownload(diagnostic));
+      }
     } finally {
       chrome.tabs.onUpdated.removeListener(onUpdate);
       chrome.tabs.onRemoved.removeListener(onRemove);
+      chrome.storage.onChanged.removeListener(onStop);
+      liveReader?.close();
+      liveReader = undefined;
       state.importing = false;
       const source = await chrome.tabs.get(tabId).catch(() => null);
       if (!source) await chrome.storage.session.remove([stopKey, progressKey]).catch(() => {});
       else if (sourceActivated && source.active && owner) await chrome.tabs.update(owner, { active: true }).catch(() => {});
-      [picker, limit, file, pasted, chooseFile].forEach((item) => { item.disabled = false; });
+      [picker, limit, file, pasted, chooseFile, diagnose].forEach((item) => { item.disabled = false; });
       stop.hidden = true;
       meter.hidden = true;
       dots.hidden = true;
@@ -650,7 +766,7 @@ function importView() {
   const url = el('a', 'Open Meta Ad Library', { href: LIBRARY_URL, target: '_blank', rel: 'noopener noreferrer' });
   const intake = section('Analyze loaded ads',
     muted('Loads and analyzes results from the selected Ad Library tab up to the collection limit.'),
-    url, controls, contextText, json, meter, status, preview);
+    url, controls, contextText, diagnosticLabel, json, meter, status, preview);
   intake.classList.add('research-intake');
   return intake;
 }

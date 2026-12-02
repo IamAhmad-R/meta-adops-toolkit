@@ -5,7 +5,7 @@ const NAME = 'ad-library-research';
 const VERSION = 2;
 const STORES = ['sessions', 'ads', 'advertisers', 'memberships', 'observations'];
 export const ACTIVE = new Set(['collecting', 'waiting']);
-export const STATUSES = new Set([...ACTIVE, 'completed', 'stopped', 'exhausted', 'access limited', 'interrupted', 'error']);
+export const STATUSES = new Set([...ACTIVE, 'completed', 'stopped', 'exhausted', 'partial', 'access limited', 'interrupted', 'error']);
 export const runLock = (id) => `research-import:${id}`;
 let connection;
 

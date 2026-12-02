@@ -15,7 +15,7 @@ export async function collectFile({ input, context, limit, getStatus, onProgress
   const source = provenance === 'rendered-card' ? 'loaded cards' :
     provenance === 'pasted-text' ? 'pasted selection' : 'supplied file';
   return navigator.locks.request(runLock(id), async () => {
-    const started = Date.now();
+    const started = input.startedAt ?? Date.now();
     let session = { id, context, name: searchLabel(context).slice(0, 120), limit, count: 0, advertiserIds: [],
       reportedCount: input.reportedCount, reportedCountApproximate: input.reportedCountApproximate === true,
       createdAt: started, updatedAt: started, status: 'collecting', reason: '' };
@@ -30,10 +30,12 @@ export async function collectFile({ input, context, limit, getStatus, onProgress
       await onProgress(session, [], timings);
       let batch = input.records;
       let endReason = '';
+      let endStatus = 'exhausted';
       for (;;) {
         for (let offset = 0; offset < batch.length; offset += BATCH) {
           const interrupted = await getStatus();
           if (interrupted) return await stop(interrupted.status, interrupted.reason);
+          if (offset === 0 && session.count + batch.length < limit) input.prepareNext?.();
           const normStarted = performance.now();
           const records = batch.slice(offset, offset + BATCH)
             .map((raw) => normalizeAd(raw, provenance ||
@@ -59,17 +61,22 @@ export async function collectFile({ input, context, limit, getStatus, onProgress
         const next = await input.loadMore();
         if (next.reason) {
           endReason = next.reason;
+          endStatus = next.status || 'exhausted';
           break;
+        }
+        if (session.reportedCount == null && Number.isSafeInteger(next.reportedCount)) {
+          session = await changeSession(id, { reportedCount: next.reportedCount,
+            reportedCountApproximate: next.reportedCountApproximate === true }, true);
         }
         batch = next.records;
       }
       const interrupted = await getStatus();
       if (interrupted) return await stop(interrupted.status, interrupted.reason);
-      return await stop(session.count ? 'exhausted' : 'access limited', session.count
-        ? provenance === 'rendered-card'
-          ? endReason || 'Analyzed the ad cards made available by Meta.'
-          : `End of ${source}. Some rows may have been duplicates or outside the selected advertiser.`
-        : `The ${source} has no usable rows for this search. Advertiser research requires matching Page IDs.`);
+      if (endReason) return await stop(endStatus, endReason);
+      if (!session.count) return await stop('access limited',
+        `The ${source} has no usable rows for this search. Advertiser research requires matching Page IDs.`);
+      return await stop(endStatus, provenance === 'rendered-card' ? 'Analyzed the available ad cards.' :
+        `End of ${source}. Some rows may have been duplicates or outside the selected advertiser.`);
     } catch (error) {
       await stop('error', 'Import interrupted by a local read or storage error. Any saved batches are retained.');
       throw error;

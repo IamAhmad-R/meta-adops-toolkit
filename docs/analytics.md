@@ -6,11 +6,21 @@ In Chrome 116 or newer, open Extensions, enable Developer mode, and load the rep
 
 ## Analyze loaded cards
 
-**Analyze Ads** reads cards rendered in the source tab and scrolls that tab to let Meta load more. Chrome may bring the source tab forward while loading and return to the dashboard when analysis finishes. The extension saves unique ads in batches until the selected limit, two consecutive attempts without new cards, or a two-minute loading budget. The overview shows the collected count and Meta's visible result estimate separately. The reader recognizes English Library ID labels and captures any associated advertiser links, preview headlines, and external destinations it can identify. When only an advertiser name is available, Top Advertisers shows a **Name only** group. Run a new analysis to capture fields missing in older sessions.
+**Analyze Ads** reads cards rendered in the source tab and scrolls that tab to let Meta load more. Chrome may bring the source tab forward while loading and return to the dashboard when analysis finishes. The extension reads new and updated cards as they render and saves distinct Library IDs in batches. Collection continues while new ads arrive, up to the selected limit or a six-minute safety deadline. A stall saves a **Partial collection** and records the stop reason. **Source exhausted** requires an explicit end signal in the native results. The overview shows the collected count and Meta's visible result estimate separately. The reader recognizes English Library ID labels and captures any associated advertiser links, preview headlines, and external destinations it can identify. When only an advertiser name is available, Top Advertisers shows a **Name only** group. Run a new analysis to capture fields missing in older sessions.
 
 Use automated collection only where authorized. The isolated reader scrolls the selected page after an explicit click and relies on Meta's own result loading. It uses no Meta API, new permissions, or background fetches. [Meta collection policy](https://about.fb.com/news/2021/04/how-we-combat-scraping/)
 
 Media Mix includes **Carousel**, classified from the card's carousel label or horizontal media layout. Gallery cards show the available previews automatically. Landing Pages shows the ads grouped by destination, with pagination for larger samples. Ad tables show a thumbnail below the Library ID. Images load lazily, and videos use browser controls with playback off by default.
+
+### Collection diagnostics
+
+To make a diagnostic report, open **New research**, choose the original Ad Library tab and collection limit, enable **Record collection diagnostics**, then choose **Analyze Ads**. When the run ends, open **Research Details** and select **Export collection diagnostics** before closing or reloading the dashboard.
+
+The optional local JSON contains a build fingerprint, scroller choices, scroll and height measurements, loading signals, collection state timings, discovered and saved Library IDs, recovery actions, and the final stop reason. The communication timeline records request times, reader heartbeats, timeouts, and reconnection outcomes separately from pagination events. It omits credentials, URLs, page text, and network payloads. The export stays available in the dashboard tab for the most recent diagnostic run.
+
+The live reader can reconnect twice to the same tab and replay its last unacknowledged reply. Saved ads are retained. Reloading the source page replaces the reader session and ends the current run.
+
+A progress indicator is advisory. The reader captures each window before advancing, verifies actual movement, and checks another results container during bounded recovery when needed. If the reader cannot trigger pagination, the report identifies that failure separately from a source stall.
 
 ## Analyze copied ad cards
 

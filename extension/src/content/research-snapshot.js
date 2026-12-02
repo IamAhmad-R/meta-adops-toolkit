@@ -132,85 +132,435 @@
       mediaType: carousel ? 'Carousel' : types.size > 1 ? 'Mixed' : [...types][0], assets };
   }
 
-  function snapshot(limit, known) {
-    const root = document.querySelector('main, [role="main"]') || document.body;
-    const records = new Map();
-    const sourceId = new URL(location.href).searchParams.get('view_all_page_id');
-    const sourcePageId = /^\d{5,30}$/.test(sourceId || '') ? sourceId : null;
-    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    let lastCard;
-    let lastMarker;
-    let reportedCount = null;
-    let reportedCountApproximate = false;
-    for (let text = walk.nextNode(); text && records.size < limit; text = walk.nextNode()) {
-      if (reportedCount === null && !lastCard && !lastMarker && /results/i.test(text.nodeValue || '') &&
-          text.parentElement && visible(text.parentElement)) {
-        const total = (text.nodeValue || '').trim().match(/^([~≈]|about\s+)?\s*(\d[\d,\s]*)\s+results?$/i);
-        const count = total && Number(total[2].replace(/[,\s]/g, ''));
-        if (Number.isSafeInteger(count)) {
-          reportedCount = count;
-          reportedCountApproximate = Boolean(total[1]);
-        }
-      }
-      if (!/Library ID\s*:/i.test(text.nodeValue || '')) continue;
-      const parent = text.parentElement;
-      if (!parent || !visible(parent)) continue;
-      const inline = parent.textContent || '';
-      const aroundMarker = inline.length <= 1000 ? inline : text.nodeValue;
-      for (const match of aroundMarker.matchAll(markerPattern)) {
-        const id = match[1];
-        if (records.has(id)) continue;
-        if (known.has(id)) {
-          lastMarker = { parent, id };
-          continue;
-        }
-        const card = cardFor(parent, id, root);
-        if (card) {
-          lastCard = card;
-          records.set(id, readCard(card, id, sourcePageId, aroundMarker));
-        }
-        if (records.size >= limit) break;
-      }
-    }
-    if (!lastCard && lastMarker) lastCard = cardFor(lastMarker.parent, lastMarker.id, root) || lastMarker.parent;
-    return { response: { records: [...records.values()], reportedCount, reportedCountApproximate }, root, lastCard };
+  const maxWait = 30000;
+  const resultCountPattern = /^([~≈]|about\s+)?\s*(\d[\d,\s]*)\s+results?$/i;
+  const endPattern = /^(?:No more (?:ads|results)(?: to (?:show|display))?|You(?:’|')ve reached the end of (?:the )?(?:ads|results))\.?$/i;
+  const errorPattern = /^(?:Something went wrong|Unable to load (?:ads|results)|Too many requests|You(?:’|')re temporarily blocked)\b/i;
+  const signals = '[role="status"], [role="alert"], [role="progressbar"], [aria-busy="true"]';
+  const resultsRoot = () => document.querySelector('main, [role="main"]') || document.body;
+
+  function scan(scope, visit) {
+    if (!scope) return;
+    if (scope.nodeType === Node.TEXT_NODE) return visit(scope);
+    const walk = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+    for (let text = walk.nextNode(); text; text = walk.nextNode()) visit(text);
   }
 
-  function nextBatch(limit, known, expected) {
-    const current = snapshot(limit, known);
-    if (current.response.records.length) return current.response;
-    if (!current.lastCard) return current.response;
-    return new Promise((resolve) => {
-      let settled;
-      const observer = new MutationObserver(() => {
-        clearTimeout(settled);
-        settled = setTimeout(() => {
-          if (!sameLocation(expected)) finish({ error: 'The source search changed during analysis.' });
-          else {
-            const next = snapshot(limit, known).response;
-            if (next.records.length) finish(next);
+  function scrollCandidates(marker, root) {
+    const viewport = document.scrollingElement;
+    const candidates = [];
+    for (let node = marker || root; node && node !== viewport; node = node.parentElement) {
+      if (node.clientHeight && node.scrollHeight > node.clientHeight + 8 &&
+          /^(auto|scroll)$/.test(getComputedStyle(node).overflowY)) candidates.push(node);
+    }
+    if (viewport) candidates.push(viewport);
+    return candidates;
+  }
+
+  const scrollMetrics = (node) => ({ top: node.scrollTop, height: node.scrollHeight, viewport: node.clientHeight });
+  const atBottom = ({ top, height, viewport }) => top + viewport >= height - 4;
+
+  function reader(expected, limit, diagnostics, sessionId) {
+    let root = resultsRoot();
+    const sourceId = new URL(expected).searchParams.get('view_all_page_id');
+    const sourcePageId = /^\d{5,30}$/.test(sourceId || '') ? sourceId : null;
+    const cards = new WeakSet();
+    const pending = new Map();
+    const seen = new Set();
+    const dirty = new Set();
+    let reportedCount = null;
+    let reportedCountApproximate = false;
+    let marker;
+    let rewind = false;
+    let firstRequest = true;
+    let closed = false;
+    let request = null;
+    let port;
+    let lastReply;
+    let releaseTimer;
+    let heartbeatTimer;
+    let detachReason;
+    let lastLoading;
+    const post = (message) => {
+      try { port?.postMessage(message); } catch { /* The next connection can replay the completed reply. */ }
+    };
+    let workTimer;
+    let paint;
+    let deadlineTimer;
+    let startedAt;
+    let workMs = 0;
+    let scans = 0;
+    let reconciliations = 0;
+    let steps = 0;
+    let attempts = 0;
+    let recoveries = 0;
+    let progress = 0;
+    let paginationAttempted = false;
+    let scroller;
+    let phase = 'capture';
+    let phaseSince = performance.now();
+    let diagnosticEvents = 0;
+    let mutationCount = 0;
+    const heights = new WeakMap();
+    const offsets = new WeakMap();
+    const scrollerIds = diagnostics ? new WeakMap() : null;
+    let nextScrollerId = 0;
+
+    function trace(event) {
+      if (!diagnostics || closed || diagnosticEvents >= 1800) return;
+      diagnosticEvents += 1;
+      post({ type: 'diagnostic', elapsedMs: Math.round(performance.now() - startedAt),
+        ...(event.kind === 'communication' && { at: Date.now() }), ...event });
+    }
+
+    function transition(next, reason) {
+      if (phase === next) return;
+      const now = performance.now();
+      trace({ kind: 'state', from: phase, to: next, durationMs: Math.round(now - phaseSince), reason,
+        visible: document.visibilityState === 'visible', focused: document.hasFocus(), mutations: mutationCount });
+      phase = next;
+      phaseSince = now;
+    }
+
+    function describe(node) {
+      if (!scrollerIds.has(node)) scrollerIds.set(node, ++nextScrollerId);
+      return { id: scrollerIds.get(node), kind: node === document.scrollingElement ? 'document' : 'nested' };
+    }
+
+    function read(scope, countResults = false) {
+      const before = performance.now();
+      const visit = (text) => {
+        if (!root?.contains(text)) return;
+        const value = text.nodeValue || '';
+        if (countResults && reportedCount === null && (!marker || text.parentElement?.closest('h1,h2,[role="heading"]'))) {
+          const total = /results?/i.test(value) && value.trim().match(resultCountPattern);
+          if (total && visible(text.parentElement)) {
+            const count = Number(total[2].replace(/[,\s]/g, ''));
+            if (Number.isSafeInteger(count)) {
+              reportedCount = count;
+              reportedCountApproximate = Boolean(total[1]);
+            }
           }
-        }, 160);
-      });
-      const deadline = setTimeout(() => finish(sameLocation(expected) ? snapshot(limit, known).response :
-        { error: 'The source search changed during analysis.' }), 2500);
-      function finish(result) {
-        observer.disconnect();
-        clearTimeout(deadline);
-        clearTimeout(settled);
-        resolve(result);
-      }
-      observer.observe(current.root, { childList: true, subtree: true, characterData: true });
-      current.lastCard.scrollIntoView({ behavior: 'instant', block: 'end', inline: 'nearest' });
-      for (let panel = current.lastCard.parentElement; panel; panel = panel.parentElement) {
-        if (panel.clientHeight && panel.scrollHeight > panel.clientHeight + 8 &&
-            /^(auto|scroll)$/.test(getComputedStyle(panel).overflowY)) {
-          panel.scrollBy({ top: panel.clientHeight, behavior: 'instant' });
-          return;
+        }
+        if (pending.size >= limit || !/Library ID\s*:/i.test(value)) return;
+        const parent = text.parentElement;
+        if (!parent || !visible(parent)) return;
+        const inline = parent.textContent || '';
+        const aroundMarker = inline.length <= 1000 ? inline : value;
+        for (const match of aroundMarker.matchAll(markerPattern)) {
+          const id = match[1];
+          if (seen.has(id) || pending.has(id) || pending.size >= limit) continue;
+          const card = cardFor(parent, id, root);
+          if (card) {
+            marker = parent;
+            cards.add(parent);
+            pending.set(id, readCard(card, id, sourcePageId, aroundMarker));
+          }
+        }
+      };
+      scan(scope, visit);
+      scans += 1;
+      workMs += performance.now() - before;
+    }
+
+    function queue(changes) {
+      mutationCount += changes.length;
+      for (const change of changes) {
+        for (const added of change.addedNodes) {
+          if (added.nodeType === Node.ELEMENT_NODE || /\S/.test(added.nodeValue || '')) dirty.add(added);
+        }
+        if (change.type === 'characterData') dirty.add(change.target);
+        // A recycled card can replace only the numeric node beside its label.
+        const parent = change.target.nodeType === Node.TEXT_NODE ? change.target.parentElement : change.target;
+        if (parent && parent !== root) {
+          const card = parent.closest(semanticCard);
+          if (card) dirty.add(card);
+          else for (let node = parent, depth = 0; node && node !== root && depth < 3; node = node.parentElement, depth += 1) {
+            if (!cards.has(node) && !/Library ID\s*:/i.test(node.firstChild?.nodeValue || '')) continue;
+            dirty.add(node);
+            break;
+          }
+        }
+        if (dirty.size >= 400) {
+          dirty.clear();
+          dirty.add(root);
+          break;
         }
       }
-      window.scrollBy({ top: window.innerHeight, behavior: 'instant' });
+    }
+
+    const observer = new MutationObserver((changes) => {
+      queue(changes);
+      if (port && request && paint === undefined) schedule();
     });
+    function observe() {
+      observer.observe(root, { childList: true, subtree: true, characterData: true });
+    }
+    function reconcile() {
+      reconciliations += 1;
+      read(root, true);
+    }
+    function flush() {
+      queue(observer.takeRecords());
+      const scopes = [...dirty];
+      const selected = new Set(scopes);
+      dirty.clear();
+      for (const scope of scopes) {
+        let parent = scope.parentElement;
+        while (parent && !selected.has(parent)) parent = parent.parentElement;
+        if (!parent) read(scope, reportedCount === null);
+      }
+    }
+    function signalsAt(scroller) {
+      const bottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4;
+      let loading = root.matches('[aria-busy="true"]');
+      let end = false;
+      for (const node of root.querySelectorAll(signals)) {
+        if (!visible(node) || node.closest(semanticCard)) continue;
+        if (node.matches('[role="progressbar"],[aria-busy="true"]')) loading = true;
+        if (!node.matches('[role="status"],[role="alert"]')) continue;
+        const label = (node.getAttribute('aria-label') || node.textContent || '').trim();
+        if (label.length >= 200 || /Library ID\s*:/i.test(label)) continue;
+        if (node.matches('[role="alert"]') && errorPattern.test(label)) return { state: 'access' };
+        if (bottom && label.length < 100 && endPattern.test(label)) end = true;
+        if (/^Loading(?: (?:ads|results))?[.…]*$/i.test(label)) loading = true;
+      }
+      return { bottom, loading, state: end ? 'end' : undefined };
+    }
+    function finish(state = 'cards') {
+      const requestId = request?.id;
+      if (!requestId || closed) return;
+      clearTimeout(workTimer);
+      clearTimeout(deadlineTimer);
+      clearInterval(heartbeatTimer);
+      cancelAnimationFrame(paint);
+      paint = undefined;
+      workTimer = undefined;
+      request = null;
+      if (closed) return;
+      transition(state === 'cards' ? 'capture' : state === 'end' || state === 'access' || state === 'changed' ? 'complete' : 'await',
+        state === 'cards' ? 'New Library IDs captured' : state);
+      const records = [...pending.values()];
+      for (const record of records) seen.add(record.id);
+      pending.clear();
+      if (diagnostics && records.length) trace({ kind: 'discovered', ids: records.map(({ id }) => id) });
+      if (state === 'idle' || state === 'loading') lastLoading ||= { nativeLoading: false, awaitMs: 0 };
+      lastReply = { requestId, records, state, reportedCount, reportedCountApproximate, paginationAttempted, progress,
+        ...lastLoading, timings: { scanMs: workMs, scans, reconciliations, steps, attempts, recoveries,
+          elapsedMs: performance.now() - startedAt } };
+      lastLoading = undefined;
+      post(lastReply);
+      if (records.length) paginationAttempted = false;
+    }
+    function schedule(delay = 30) {
+      if (workTimer === undefined) workTimer = setTimeout(() => guarded(tick), delay);
+    }
+    function measure(node, loading) {
+      const metrics = scrollMetrics(node);
+      const previous = heights.get(node);
+      if (previous !== undefined && metrics.height > previous + 4) {
+        progress += 1;
+        request.grew = true;
+        if (diagnostics) trace({ kind: 'height', scroller: describe(node), before: previous, after: metrics.height, loading });
+      }
+      heights.set(node, metrics.height);
+      return metrics;
+    }
+
+    function move(node, before, delta, reason, loading, anchor) {
+      attempts += 1;
+      if (anchor) anchor.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'instant' });
+      else node.scrollBy({ top: delta, behavior: 'instant' });
+      const after = measure(node, loading);
+      const moved = after.top !== before.top;
+      if (diagnostics) trace({ kind: 'scroll', scroller: describe(node), before, after, loading, reason, moved });
+      if (!moved) return false;
+      scroller = node;
+      steps += 1;
+      if (after.top > Math.max(before.top, offsets.get(node) ?? before.top)) {
+        progress += 1;
+        offsets.set(node, after.top);
+      }
+      if (after.top > before.top && atBottom(after)) paginationAttempted = true;
+      // Allow the page's scroll handler and render frame to update recycled cards.
+      paint = requestAnimationFrame(() => {
+        paint = requestAnimationFrame(() => {
+          paint = undefined;
+          guarded(tick);
+        });
+      });
+      return true;
+    }
+
+    function tick() {
+      clearTimeout(workTimer);
+      workTimer = undefined;
+      if (!request || closed || !port) return;
+      if (!sameLocation(expected)) return finish('changed');
+      const current = resultsRoot();
+      if (current !== root) {
+        observer.disconnect();
+        dirty.clear();
+        root = current;
+        marker = undefined;
+        scroller = undefined;
+        observe();
+        reconcile();
+      }
+      flush();
+      if (pending.size) return finish();
+
+      const markerNode = marker?.isConnected ? marker : undefined;
+      const candidates = scrollCandidates(markerNode, root);
+      if (!candidates.includes(scroller)) scroller = candidates[0];
+      if (!scroller) {
+        transition('recover', 'No scrollable results container');
+        return;
+      }
+      const { loading, state } = signalsAt(scroller);
+      if (state) return finish(state);
+      const before = measure(scroller, loading);
+      if (rewind) {
+        rewind = false;
+        if (before.top > 0 && move(scroller, before, -before.top, 'Inspect the first result window', loading)) return;
+      }
+      if (atBottom(before) && !request.recover) {
+        transition('await', loading ? 'At bottom with a native loading indicator' : 'At bottom awaiting newly rendered cards');
+        return;
+      }
+
+      const recovering = request.recover;
+      request.recover = false;
+      transition(recovering ? 'recover' : 'advance', recovering ? 'Retry the native pagination trigger' : 'Capture the next overlapping window');
+      if (recovering) recoveries += 1;
+      const alternatives = candidates.filter((candidate) => candidate !== scroller);
+      const targets = recovering && atBottom(before) ? [...alternatives, scroller] : [scroller, ...alternatives];
+      for (const node of targets) {
+        const metrics = node === scroller ? before : measure(node, loading);
+        const step = Math.max(1, Math.floor(metrics.viewport * 0.7));
+        if (!atBottom(metrics)) {
+          if (move(node, metrics, step, 'Advance', loading)) return;
+          transition('recover', 'Scroll did not move the selected container. Checking alternatives.');
+        }
+        if (!recovering || metrics.top <= 0 || request.grew) continue;
+        // An adjacent last card can expose the native trigger without skipping an unread window.
+        const card = markerNode?.closest(semanticCard) || markerNode;
+        const boundary = node === document.scrollingElement ? window.innerHeight : node.getBoundingClientRect().bottom;
+        const gap = card ? card.getBoundingClientRect().bottom - boundary : 0;
+        if (node === scroller && gap > 0 && gap <= step &&
+            move(node, metrics, gap, 'Bring the last captured card into view', loading, card)) return;
+        if (move(node, metrics, -step, 'Move above the native loading trigger', loading)) return;
+      }
+      transition('await', 'No scroll movement after checking the results containers');
+    }
+    function guarded(operation) {
+      try {
+        operation();
+      } catch (error) {
+        trace({ kind: 'communication', event: 'reader-exception', sessionId,
+          exception: error instanceof TypeError ? 'TypeError' : error instanceof DOMException ? 'DOMException' : 'Error',
+          message: 'The source reader could not process the current DOM window.' });
+        finish('reader-error');
+      }
+    }
+
+    function close() {
+      if (closed) return;
+      trace({ kind: 'communication', event: 'reader-terminated', sessionId });
+      closed = true;
+      observer.disconnect();
+      cancelAnimationFrame(paint);
+      clearTimeout(workTimer);
+      clearTimeout(deadlineTimer);
+      clearTimeout(releaseTimer);
+      clearInterval(heartbeatTimer);
+      const channel = port;
+      port = undefined;
+      pending.clear();
+      seen.clear();
+      dirty.clear();
+      request = null;
+      lastReply = undefined;
+      marker = undefined;
+      scroller = undefined;
+      channel?.disconnect();
+    }
+
+    function heartbeat() {
+      if (request && port) post({ state: 'heartbeat', requestId: request.id });
+    }
+
+    function next(message) {
+      if (closed || !Number.isSafeInteger(message.requestId) || message.requestId < 1) return;
+      if (lastReply?.requestId === message.requestId) {
+        trace({ kind: 'communication', event: 'batch-replayed', sessionId, request: message.requestId });
+        return post(lastReply);
+      }
+      if (request?.id === message.requestId) {
+        heartbeat();
+        return tick();
+      }
+      if (request || message.requestId !== (lastReply?.requestId || 0) + 1) return;
+      lastReply = undefined; // The next request acknowledges the previous reply.
+      const waitMs = Number.isSafeInteger(message.waitMs) ? Math.max(250, Math.min(maxWait, message.waitMs)) : 2500;
+      request = { id: message.requestId, recover: message.retry === true, fallback: message.retry === true, grew: false };
+      heartbeatTimer = setInterval(heartbeat, 2000);
+      deadlineTimer = setTimeout(() => guarded(() => {
+        if (!sameLocation(expected)) return finish('changed');
+        flush();
+        if (!pending.size && request.fallback) reconcile();
+        const signal = scroller?.isConnected && signalsAt(scroller);
+        if (scroller?.isConnected) measure(scroller, signal?.loading);
+        const activeLoading = signal?.loading && request.grew;
+        lastLoading = { nativeLoading: Boolean(signal?.loading),
+          awaitMs: phase === 'await' ? Math.round(performance.now() - phaseSince) : 0 };
+        if (signal?.loading) trace({ kind: 'loading', state: activeLoading ? 'active' : 'unconfirmed',
+          reason: activeLoading ? 'Results height grew during this wait' : 'Indicator persisted without height growth' });
+        finish(pending.size ? 'cards' : signal?.state || (activeLoading ? 'loading' : 'idle'));
+      }), waitMs);
+      if (firstRequest && pending.size) {
+        rewind = true;
+        firstRequest = false;
+        return finish();
+      }
+      firstRequest = false;
+      tick();
+    }
+
+    startedAt = performance.now();
+    observe();
+    try {
+      reconcile();
+    } catch (error) {
+      close();
+      throw error;
+    }
+    return {
+      close,
+      get closed() { return closed; },
+      attach(channel) {
+        clearTimeout(releaseTimer);
+        port = channel;
+        channel.onDisconnect.addListener(() => {
+          if (port !== channel || closed) return;
+          port = undefined;
+          detachReason = 'channel-disconnected';
+          cancelAnimationFrame(paint);
+          paint = undefined;
+          clearTimeout(workTimer);
+          workTimer = undefined;
+          releaseTimer = setTimeout(close, 45000);
+        });
+        channel.onMessage.addListener((message) => {
+          if (port !== channel) return;
+          if (message?.action === 'stop') close();
+          if (message?.action === 'next') guarded(() => next(message));
+        });
+        post({ state: 'ready' });
+        trace({ kind: 'communication', event: detachReason ? 'reader-reattached' : 'reader-initialized',
+          sessionId, cause: detachReason });
+      },
+    };
   }
 
   function sameLocation(expected) {
@@ -220,24 +570,40 @@
     } catch { return false; }
   }
 
-  chrome.runtime.onMessage.addListener((message, sender, respond) => {
-    if (!['research:snapshot', 'research:more'].includes(message?.action) || sender.id !== chrome.runtime.id ||
-        sender.url?.split(/[?#]/, 1)[0] !== chrome.runtime.getURL('ui/analytics.html')) return false;
-    if (![100, 500, 1000].includes(message.limit) || !sameLocation(message.url)) {
-      respond({ error: 'The Ad Library search changed. Select the current search and retry.' });
-      return false;
+  let activeReader;
+  let activeSession;
+  chrome.runtime.onConnect.addListener((port) => {
+    if (port.name !== 'research:cards' || port.sender?.id !== chrome.runtime.id ||
+        port.sender.url?.split(/[?#]/, 1)[0] !== chrome.runtime.getURL('ui/analytics.html')) return;
+    let disconnected = false;
+    port.onDisconnect.addListener(() => { disconnected = true; });
+    function initialize(message) {
+      port.onMessage.removeListener(initialize);
+      chrome.storage.sync.get({ adLibraryIntelligence: true }).then(({ adLibraryIntelligence }) => {
+        if (disconnected) return;
+        if (!adLibraryIntelligence || ![100, 500, 1000].includes(message?.limit) || !sameLocation(message.url)) {
+          port.postMessage({ state: 'changed', records: [] });
+          return;
+        }
+        if (typeof message.sessionId !== 'string' || !/^[a-f0-9-]{36}$/i.test(message.sessionId)) return port.disconnect();
+        if (activeSession !== message.sessionId || !activeReader || activeReader.closed) {
+          if (message.resume) {
+            port.postMessage({ state: 'session-lost' });
+            return;
+          }
+          activeReader?.close();
+          activeReader = reader(message.url, message.limit, message.diagnostics === true, message.sessionId);
+          activeSession = message.sessionId;
+        }
+        activeReader.attach(port);
+      }).catch((error) => {
+        if (disconnected) return;
+        if (message?.diagnostics === true) port.postMessage({ type: 'diagnostic', kind: 'communication',
+          event: 'reader-initialization-error', exception: error instanceof TypeError ? 'TypeError' : 'Error',
+          message: 'The source reader could not initialize.' });
+        port.postMessage({ state: 'reader-error', requestId: 0 });
+      });
     }
-    const seen = message.seen || [];
-    if (!Array.isArray(seen) || seen.length > 1000 || seen.some((id) => typeof id !== 'string' || !/^\d{3,30}$/.test(id))) return false;
-    const known = new Set(seen);
-    chrome.storage.sync.get({ adLibraryIntelligence: true }).then(async ({ adLibraryIntelligence }) => {
-      if (!adLibraryIntelligence || !sameLocation(message.url)) {
-        respond({ error: 'The selected Ad Library search is unavailable.' });
-        return;
-      }
-      respond(message.action === 'research:more' ? await nextBatch(message.limit, known, message.url) :
-        snapshot(message.limit, known).response);
-    }).catch(() => respond({ error: 'Could not read the rendered Ad Library cards.' }));
-    return true;
+    port.onMessage.addListener(initialize);
   });
 })();

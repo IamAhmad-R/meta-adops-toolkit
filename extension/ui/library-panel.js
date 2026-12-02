@@ -83,9 +83,10 @@ export function showResearchPanel(tab, initial, settings) {
       return;
     }
     const count = `${run.count} of ${run.limit} ads`;
-    const label = { collecting: 'Collecting', exhausted: 'Results exhausted', completed: 'Completed',
-      stopped: 'Stopped', error: 'Collection failed', interrupted: 'Interrupted' }[run.status] || 'Collection ended';
-    runText.textContent = `${label} / ${count}`;
+    const label = { collecting: 'Collecting', exhausted: 'Results exhausted', partial: 'Partial collection', completed: 'Completed',
+      stopped: 'Stopped', error: 'Collection failed', interrupted: 'Interrupted', 'access limited': 'Access limited' }[run.status] || 'Collection ended';
+    const elapsed = Number.isFinite(run.elapsedMs) ? `${Math.floor(run.elapsedMs / 1000)}s` : '';
+    runText.textContent = [label, count, elapsed, run.reason].filter(Boolean).join(' / ');
     if (!reported.hidden) reported.textContent =
       `Meta reports ${run.reportedCountApproximate ? 'about ' : ''}${run.reportedCount.toLocaleString()} results.`;
   }

@@ -6,6 +6,66 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-03 — Deep Research reader timeout and batch replay
+
+**Date:** 2026-12-03
+
+**Task:** Keep live collection running across slow batches and recoverable message interruptions.
+
+**Problem:** A live run stopped at about 66 seconds with 264 unique ads despite 98 successful scroll movements. The trace showed the last reader state was waiting for another native batch. Every discovered ID had been saved.
+
+**Root Cause:** The dashboard treated an RPC watchdog, a failed send, and a Chrome port disconnect as the same terminal error. It had no independent heartbeat or way to resume a batch. The original trace did not record which individual event ended the live run.
+
+**Solution:** Give each source reader a document-bound session with numbered requests, independent heartbeats, a bounded reconnect budget, and replay of the most recent unacknowledged reply. Keep the six-minute safety deadline and label heartbeat loss, reply timeout, and changed or unavailable sessions separately.
+
+**Files Modified:** Live collection transport, Ad Library content reader, dashboard, analytics regression tests, and research documentation.
+
+**Verification:** Deterministic tests distinguish missed heartbeats from a missing reply and verify that reconnect resends the same request ID. The real-time Chrome fixture recovered a reply deliberately dropped after one minute and saved all 880 distinct ads and their expected metadata in 169.6 seconds with 4–12 second native batch delays.
+
+**Lessons Learned:** Native waiting and reader liveness are independent signals. A reconnect must retain both the source document and the request sequence to avoid missing a batch.
+
+**Future Notes:** Repeat the original live run and compare the schema 2 communication timeline if collection stops early.
+
+## 2026-12-03 — Deep Research pagination blocked by loading indicators
+
+**Date:** 2026-12-03
+
+**Task:** Restore native pagination and make aborted or stalled runs diagnosable.
+
+**Problem:** A browser fixture reproduced the live symptom of 58 collected ads. The reader made zero scroll moves while a progress indicator persisted. Manual scrolling in the same fixture loaded another batch.
+
+**Root Cause:** The reader used a broad loading signal as an absolute scroll gate, and the dashboard only requested recovery after an idle reply. A persistent indicator could hold both paths closed.
+
+**Solution:** Treat the indicator as advisory, capture each rendered window before advancing, verify movement and height growth, and revalidate possible containers on recovery. Distinguish an untriggered attempt from a source stall. Prepare one captured batch while the previous batch saves and provide an optional local diagnostics export.
+
+**Files Modified:** Rendered-card reader, live collection client, collector, dashboard, browser regression fixtures, and research documentation.
+
+**Verification:** Chromium fixtures exercised the exact 58-card regression, persistent indicators, a delayed batch, a non-moving nested container, stopping during recovery, recycled cards, positive end of results, and the collection cap. The matched benchmark compared all 880 distinct fixture IDs and their metadata with the committed baseline.
+
+**Lessons Learned:** A persistent spinner may be stale. Scroll movement and changes to the rendered result list are better signals for collection progress.
+
+**Future Notes:** Rerun the original advertiser search in the authenticated Chrome profile and export the trace. The browser helper still couldn’t start from the stale chat directory.
+
+## 2026-12-03 — Deep Research collection coverage and pacing
+
+**Date:** 2026-12-03
+
+**Task:** Improve native Ad Library collection coverage, speed, and completion reporting.
+
+**Problem:** One research run saved 58 ads and showed Source exhausted. A second saved 412 and stopped at the two-minute deadline while Meta showed about 880 matches.
+
+**Root Cause:** The old collector inferred exhaustion from inactivity and later stopped progressing runs on a fixed deadline. It also repeatedly scanned the results tree. A recycled-card fixture showed that scrolling before the browser rendered the next window could skip IDs. The dominant bottleneck on the live search remains unverified.
+
+**Solution:** Scope a mutation observer to the results, read new and recycled cards, and wait for each viewport to render before advancing. Stream batches through a run-scoped port, extend the run while saved IDs increase, and require a positive native end signal to show Source exhausted.
+
+**Files Modified:** Rendered-card reader, live collection timing and port client, research collector, dashboard and sidebar progress, analytics tests, and research documentation.
+
+**Verification:** Matched Chromium fixtures verified 880 exact IDs and their copy fields in both builds. Across two trials, the revised collector finished in about 7.6 seconds versus 11.6 seconds from the committed baseline. Its intermediate milestones were slightly slower on that append-only fixture. Separate fixtures exercise recycled cards, the 1,000-ad cap, cancellation, and search changes.
+
+**Lessons Learned:** Track timing to saved IDs separately from terminal status. A quiet DOM and Meta’s estimated count cannot prove that native results are exhausted. Confirm recycled windows with exact IDs before tuning scroll speed.
+
+**Future Notes:** Repeat the timing and coverage comparison on the original live search. A temporary Chrome profile received HTTP 403. Revisit the adaptive wait values with live batch timings.
+
 ## 2026-12-02 — Ads Library advertiser identity routing
 
 **Date:** 2026-12-02
