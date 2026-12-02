@@ -108,6 +108,16 @@ function exposedId(node) {
   return value && columnBase(value) ? value : '';
 }
 
+function exposedFormula(row) {
+  const explicit = row.getAttribute('data-formula') || row.querySelector('[data-formula]')?.getAttribute('data-formula');
+  const description = [row, ...row.querySelectorAll('[aria-describedby],[title]')].map((node) => {
+    const descriptions = [node.getAttribute('title'),
+      ...(node.getAttribute('aria-describedby') || '').split(/\s+/).map((id) => document.getElementById(id)?.textContent)];
+    return descriptions.find((value) => value && (/^\s*formula\s*:/i.test(value) || /^(?:show |view )?formula$/i.test(label(node))));
+  }).find(Boolean);
+  return text(explicit || description).replace(/^formula\s*:\s*/i, '').slice(0, 2048);
+}
+
 export function renderedHeaders() {
   const table = [...document.querySelectorAll('table,[role="table"],[role="grid"]')].find((node) => visible(node) &&
     node.querySelector('[role="columnheader"],thead th'));
@@ -118,36 +128,127 @@ export function renderedHeaders() {
 }
 
 function selectedList(dialog) {
-  const explicit = dialog.querySelector('[data-selected-columns]');
-  if (visible(explicit)) return { list: explicit, count: Number(explicit.getAttribute('aria-rowcount')) || explicit.children.length };
-  const heading = find(dialog, HEADING, /^\d+ (?:columns|metrics) selected$/i);
+  const heading = find(dialog, HEADING, /^\d+ (?:columns|metrics) selected$/i) ||
+    find(dialog, ':is(div,span,p):not(:has(*))', /^\d+ (?:columns|metrics) selected$/i);
+  const explicit = [...dialog.querySelectorAll('[data-selected-columns],[role="list"],[role="listbox"],[role="grid"],ol,ul')]
+    .filter((node) => visible(node) && (node.hasAttribute('data-selected-columns') || /^(?:selected (?:columns|metrics)|(?:columns|metrics) selected)$/i.test(label(node))));
+  if (explicit.length > 1) return null;
+  if (explicit.length === 1) {
+    const [list] = explicit;
+    const row = list.firstElementChild;
+    const declared = Number(list.getAttribute('aria-rowcount') || row?.getAttribute('aria-setsize'));
+    const counted = heading ? Number.parseInt(label(heading), 10) : 0;
+    if (declared > 0 && counted && declared !== counted) return null;
+    if (declared > 0 || counted) return { list, count: declared > 0 ? declared : counted };
+    if ([...list.children].some((entry) => entry.matches('[aria-posinset],[aria-rowindex]'))) return null;
+    return { list, count: list.children.length };
+  }
   if (!heading) return null;
   const count = Number.parseInt(label(heading), 10);
-  const matches = [...dialog.querySelectorAll('ul,ol')].filter((list) => visible(list) && list.children.length === count &&
+  const matches = [...dialog.querySelectorAll('ul,ol')].filter((list) => visible(list) && (list.children.length === count ||
+    [...list.children].some((row) => row.hasAttribute('aria-posinset') || row.hasAttribute('aria-rowindex'))) &&
     Boolean(heading.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING) &&
     [...list.children].every((entry) => entry.querySelector('li ul li')));
   return matches.length === 1 ? { list: matches[0], count } : null;
 }
 
-function selectedVerification(dialog) {
-  const selected = selectedList(dialog);
-  if (!selected || selected.list.closest('[aria-busy="true"]')) return null;
-  const rows = [...selected.list.children].map((row) => {
+function selectedRows(list) {
+  return [...list.children].filter(visible).map((row) => {
     const primary = row.querySelector('li ul li') || row;
     const names = [...primary.querySelectorAll(BUTTON)].map(label).filter((value) => /^remove\b/i.test(value));
     let name = text(primary.getAttribute('data-column-name') || primary.getAttribute('data-metric-name') || primary.textContent);
     if (names.length === 1 && name.endsWith(names[0])) name = name.slice(0, -names[0].length).trim();
     const options = [...row.querySelectorAll('input[type="checkbox"][aria-label="Sub category checkbox" i]')].map((node) =>
       [text(node.closest('li')?.textContent), Boolean(node.checked || node.getAttribute('aria-checked') === 'true')]);
-    return { id: exposedId(primary) || exposedId(row), label: name, configuration: options.length ? JSON.stringify(options) : '' };
+    const formula = exposedFormula(row);
+    return { id: exposedId(primary) || exposedId(row), label: name, configuration: options.length ? JSON.stringify(options) : '',
+      formula, position: Number(row.getAttribute('aria-posinset') || row.getAttribute('aria-rowindex')) };
   });
-  return rows.length === selected.count && rows.every((row) => row.label) ? rows : null;
 }
 
-export async function inspectSelectedForVerification(guard) {
+async function readVirtualSelection(dialog, selected, guard) {
+  const { list, count } = selected;
+  let pane = list;
+  while (pane && pane !== dialog && !(pane.scrollHeight > pane.clientHeight && /^(auto|scroll)$/.test(getComputedStyle(pane).overflowY))) pane = pane.parentElement;
+  if (!pane || pane === dialog || count > 1000) return null;
+  const originalScroll = pane.scrollTop;
+  const entries = new Map();
+  const geometry = () => {
+    const current = selectedList(dialog);
+    if (current?.list !== list || current.count !== count || list.closest('[aria-busy="true"]')) return [];
+    return selectedRows(list);
+  };
+  const signature = () => geometry().map(({ position }) => position).join(',');
+  try {
+    for (let step = 0; step < 96; step++) {
+      guard();
+      if (!list.isConnected || columnsDialog() !== dialog) return null;
+      const before = signature();
+      const original = pane.scrollTop;
+      pane.scrollTop = step ? original + Math.max(1, Math.floor(pane.clientHeight * 0.75)) : 0;
+      if (pane.scrollTop !== original) await untilDom(() => signature() !== before, guard, 180, dialog);
+      const batch = geometry();
+      if (!batch.length || batch.some(({ label: name, position }) => !name || !Number.isInteger(position) || position < 1 || position > count) ||
+          new Set(batch.map(({ position }) => position)).size !== batch.length) return null;
+      for (const row of batch) {
+        const previous = entries.get(row.position);
+        if (previous && JSON.stringify(previous) !== JSON.stringify(row)) return null;
+        entries.set(row.position, row);
+      }
+      if (entries.size === count) return [...entries.values()].sort((a, b) => a.position - b.position);
+      if (step && pane.scrollTop === original) return null;
+    }
+    return null;
+  } finally { if (pane.isConnected) pane.scrollTop = originalScroll; }
+}
+
+export async function inspectSelectedForVerification(guard, { capture = false } = {}) {
   const { dialog, opened } = await openDialog(guard);
-  try { return await untilDom(() => selectedVerification(dialog), guard, 3200, dialog); }
+  try {
+    const result = await untilDom(() => {
+      const selected = selectedList(dialog);
+      if (!selected || selected.list.closest('[aria-busy="true"]')) return null;
+      const rows = selectedRows(selected.list);
+      if (!rows.length || rows.some(({ label }) => !label)) return null;
+      if (rows.length === selected.count && (!rows.some(({ position }) => position) ||
+          rows.every(({ position }, index) => position === index + 1))) return { rows };
+      return capture && rows.every(({ position }) => position > 0) ? { selected } : null;
+    }, guard, 3200, dialog);
+    return result?.rows || (result?.selected ? await readVirtualSelection(dialog, result.selected, guard) : null);
+  }
   finally { if (opened) closeDialog(dialog); }
+}
+
+export async function selectNativeCustomMetrics(names, guard) {
+  if (customizeIsOpen()) throw new Error('Close Meta’s current Customize Columns dialog before staging metrics.');
+  const { dialog, opened } = await openDialog(guard);
+  let staged = false;
+  try {
+    const custom = find(dialog, '[role="tab"]', /^custom(?: metrics)?$/i);
+    if (!custom || disabled(custom)) throw new Error('Meta’s Custom metrics tab is unavailable.');
+    if (custom.getAttribute('aria-selected') !== 'true') custom.click();
+    const choices = await untilDom(() => {
+      if (custom.getAttribute('aria-selected') !== 'true') return null;
+      const options = [...dialog.querySelectorAll('[role="listitem"],label')].filter(visible);
+      const matches = names.map((name) => {
+        const rows = options.filter((row) => normalized(label(row)) === normalized(name));
+        const controls = rows.length === 1 ? [...rows[0].querySelectorAll(CHECKBOX)].filter(visible) : [];
+        return controls.length === 1 && !disabled(controls[0]) ? controls[0] : null;
+      });
+      return matches.every(Boolean) ? matches : null;
+    }, guard, 2400, dialog);
+    if (!choices) throw new Error('One or more custom metrics could not be uniquely matched in Meta’s picker.');
+    const checked = (control) => control.checked || control.getAttribute('aria-checked') === 'true';
+    for (const control of choices) {
+      guard();
+      if (!control.isConnected || disabled(control)) throw new Error('Meta changed the custom metrics list. Review the preset again.');
+      if (!checked(control)) control.click();
+    }
+    if (!await untilDom(() => choices.every((control) => control.isConnected && checked(control)), guard, 1600, dialog)) {
+      throw new Error('Meta did not confirm the custom metric selections.');
+    }
+    staged = true;
+  } finally { if (!staged && opened) closeDialog(dialog); }
 }
 
 function catalogRows(dialog, context) {
@@ -172,8 +273,9 @@ function catalogRows(dialog, context) {
     const type = metricType(id);
     const source = type === 'conversion' || /custom conversions/i.test(category) ? 'conversion' :
       type === 'custom' || /^(?:custom|custom metrics)$/i.test(category) ? 'custom' : 'account';
+    const formula = source === 'custom' ? exposedFormula(row) : '';
     metrics.push({ id, label: name.slice(0, 240), category, source,
-      accountId: context.accountId, level: context.level, disabled: disabled(check) });
+      accountId: context.accountId, level: context.level, disabled: disabled(check), ...(formula ? { formula } : {}) });
   }
   return metrics;
 }
@@ -222,11 +324,17 @@ export async function discoverMetrics(context, guard) {
   try {
     await untilDom(collect, guard, 2300, dialog);
     if (opened) {
+      const all = find(dialog, BUTTON + ',a', /^show all metrics$/i);
+      if (all && !disabled(all)) {
+        const before = signature();
+        guard();
+        all.click();
+        await untilDom(() => signature() !== before && collect(), guard, 1250, dialog);
+        collect();
+      }
       await collectScrollableMetrics();
-      const all = find(dialog, BUTTON + ',a,[role="tab"]', /^(?:show all metrics|all metrics)$/i);
       const tabs = [...dialog.querySelectorAll('[role="tablist"] [role="tab"]')].filter(visible);
-      const controls = tabs.length ? tabs : all ? [all] : [];
-      for (const control of controls) {
+      for (const control of tabs) {
         if (!visible(control) || disabled(control) || control.getAttribute('aria-selected') === 'true') continue;
         const before = signature();
         guard();

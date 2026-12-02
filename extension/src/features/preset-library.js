@@ -3,9 +3,12 @@ import { LEVELS, columnBase, metricType, migrationMetric, normalized } from './c
 
 export const LIBRARY_KEY = 'adopsColumnLibraryV2';
 export const DISCOVERY_KEY = 'adopsColumnCatalogV1';
+export const DESK_PREFS = 'adopsReportingDesk';
+export const DESK_DEFAULTS = { launcher: true, dragTable: true };
 const LEGACY_KEY = 'accountColumnPresetsV1';
 const BACKUP_KEY = 'adopsColumnLegacyBackupV1';
 const VERSION = 2;
+const currentDefaults = (preset) => preset?.id !== 'default-15' || preset.origin !== 'default';
 export const ICONS = ['chart', 'layout', 'target', 'trend', 'video', 'activity', 'clock', 'budget'];
 
 const cleanText = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
@@ -23,6 +26,7 @@ function cleanColumn(entry) {
   const label = cleanText(item?.label, 240);
   if (!id && !label) throw new Error('Every column needs an identifier or a label.');
   return { id, ...(label ? { label } : {}), ...(item?.type === 'custom' ? { type: 'custom' } : {}),
+    ...(item?.formula ? { formula: cleanText(item.formula, 2048) } : {}),
     ...(item?.configuration ? { configuration: cleanText(item.configuration, 8192) } : {}) };
 }
 
@@ -80,7 +84,9 @@ export async function readLibrary({ persist = false } = {}) {
     const store = await chrome.storage.local.get([LIBRARY_KEY, LEGACY_KEY, BACKUP_KEY]);
     if (store[LIBRARY_KEY]) {
       if (store[LIBRARY_KEY].version !== VERSION) throw new Error('Update the extension to open this preset library.');
-      return store[LIBRARY_KEY];
+      const library = store[LIBRARY_KEY];
+      if (library.presets.every(currentDefaults)) return library;
+      return { ...library, presets: library.presets.filter(currentDefaults) };
     }
     const library = migrateLegacy(store[LEGACY_KEY]);
     if (persist) {
@@ -131,7 +137,7 @@ export function importLibrary(input) {
   if (new Set(categories.map(({ id }) => id)).size !== categories.length) throw new Error('Duplicate category identifier.');
   const ids = new Set();
   const warnings = [];
-  const presets = input.presets.map((entry) => {
+  const presets = input.presets.filter(currentDefaults).map((entry) => {
     const preset = cleanPreset(entry, categories);
     if (ids.has(preset.id)) throw new Error('Duplicate preset identifier.');
     ids.add(preset.id);

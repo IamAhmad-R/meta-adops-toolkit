@@ -37,6 +37,12 @@
 .cp-metrics { padding: 0; list-style: none; margin: 0; overflow: auto; max-height: min(38dvh, 440px); min-height: 100px; }
 .cp-metrics li { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 2px; border-top: 1px solid var(--border); }
 .cp-metrics small { display: block; overflow-wrap: anywhere; }
+.metric-custom { display: inline-block; padding: 1px 6px; margin-inline-start: 6px; border: 1px solid var(--border); border-radius: 999px;
+  color: var(--accent); background: var(--raised); font-size: .69rem; font-weight: 700; text-transform: uppercase; }
+.metric-formula { display: inline; }
+.metric-formula summary { cursor: pointer; list-style: none; }
+.metric-formula summary::-webkit-details-marker { display: none; }
+.cp-launcher-setting { display: inline-flex; align-items: center; gap: 6px; }
 .cp-metrics .cp-controls { flex-shrink: 0; }
 .cp-levels { border: 1px solid var(--border); border-radius: 6px; margin: 0; }
 .cp-levels label { margin-right: 10px; }

@@ -23,7 +23,6 @@ export const DEFAULT_PRESETS = [
   {"id":"default-12","name":"Meta's setup view","description":"A baseline for reviewing campaign and ad settings.","category":"setup","icon":"clock","columns":["name","preview_link","link_url","url_tags","conversion_tracking_pixel","app_tracking_event","offline_tracking_event","bid","budget","objective","adgroup_id","campaign_id","campaign_group_id","related_page","body","destination","title"],"enabled":true,"origin":"default"},
   {"id":"default-13","name":"Just spend","description":"Reporting name and amount spent.","category":"bare","icon":"budget","columns":["name","spend"],"enabled":true,"origin":"default"},
   {"id":"default-14","name":"Setup Audit","description":"Audit settings, audience, creative and tracking.","category":"extended","icon":"layout","columns":["name","delivery","budget","bid","start_time","stop_time","created_time","attribution_setting","objective","age_targeting","gender_targeting","location","custom_audiences","excluded_custom_audiences","related_page","title","body","link_url","destination","preview_link","url_tags","conversion_tracking_pixel","app_tracking_event","offline_tracking_event","adgroup_id","campaign_id","campaign_group_id"],"enabled":true,"origin":"default"},
-  {"id":"default-15","name":"Barry's everyday view","description":"Daily performance review with conversion and creative details.","category":"extended","icon":"chart","columns":["name","created_time","delivery","budget","spend","cost_per_action_type:omni_purchase","cost_per_result","actions:omni_purchase","results","purchase_roas:omni_purchase","action_values:omni_purchase","average_purchases_conversion_value:omni_purchase","cost_per_action_type:omni_initiated_checkout","cost_per_action_type:omni_add_to_cart","cost_per_action_type:omni_view_content","cost_per_action_type:lead","actions:omni_initiated_checkout","actions:omni_add_to_cart","actions:omni_view_content","actions:lead","cost_per_action_type:link_click","cpc","website_ctr:link_click","cpm","clicks","reach","impressions","frequency","actions:link_click","actions:comment","actions:post","actions:onsite_conversion.post_save","cost_per_action_type:video_view","cost_per_thruplay:video_view","video_thruplay_watched_actions:video_view","video_avg_time_watched_actions:video_view"],"enabled":true,"origin":"default"},
   {"id":"default-16","name":"The kitchen sink","description":"A broad view of performance, delivery and ad setup.","category":"extended","icon":"layout","columns":["name","delivery","status","spend","cost_per_action_type:omni_purchase","cost_per_result","actions:omni_purchase","results","purchase_roas:omni_purchase","result_roas","action_values:omni_purchase","result_values","average_purchases_conversion_value:omni_purchase","result_rate","cost_per_action_type:omni_initiated_checkout","cost_per_action_type:omni_add_to_cart","cost_per_action_type:omni_view_content","cost_per_action_type:lead","cost_per_action_type:link_click","actions:omni_initiated_checkout","actions:omni_add_to_cart","actions:omni_view_content","actions:lead","actions:link_click","clicks","cpc","website_ctr:link_click","cpm","actions:comment","actions:post","actions:onsite_conversion.post_save","reach","frequency","impressions","actions:video_view","cost_per_action_type:video_view","cost_per_thruplay:video_view","video_thruplay_watched_actions:video_view","video_avg_time_watched_actions:video_view","budget","bid","attribution_setting","objective","start_time","stop_time","created_time","updated_time","age_targeting","gender_targeting","location","custom_audiences","excluded_custom_audiences","related_page","title","body","link_url","destination","preview_link","url_tags","conversion_tracking_pixel","app_tracking_event","offline_tracking_event","campaign_group_id","campaign_id","adset_id","ad_id","adgroup_id"],"enabled":true,"origin":"default"},
 ];
 
@@ -35,6 +34,8 @@ export const NATIVE_METRICS = [
   ["related_page","Page","Ad creative"],
   ["preview_link","Preview link","Ad creative"],
   ["attribution_setting","Attribution setting","Attribution"],
+  ["campaign_name","Ad set name","Basics"],
+  ["recommendations_guidance","Actions","Basics"],
   ["bid_strategy","Bid strategy","Basics"],
   ["budget","Budget","Basics"],
   ["buying_type","Buying type","Basics"],
@@ -84,6 +85,7 @@ export const NATIVE_METRICS = [
   ["cpc","CPC (all)","Performance and cost"],
   ["cost_per_action_type:link_click","CPC (link)","Performance and cost"],
   ["cpm","CPM","Performance and cost"],
+  ["cpp","Cost per 1,000 Meta Accounts reached","Reach and frequency"],
   ["ctr","CTR (all)","Performance and cost"],
   ["website_ctr:link_click","CTR (link)","Performance and cost"],
   ["link_clicks_per_results","Link clicks per result","Performance and cost"],
@@ -92,6 +94,7 @@ export const NATIVE_METRICS = [
   ["result_roas","Results ROAS","Performance and cost"],
   ["result_values","Results value","Performance and cost"],
   ["conversion_rate_ranking","Conversion rate ranking","Quality and relevance"],
+  ["creative_diversity_label","Creative diversity","Quality and relevance"],
   ["engagement_rate_ranking","Engagement rate ranking","Quality and relevance"],
   ["quality_ranking","Quality ranking","Quality and relevance"],
   ["estimated_ad_recallers","Est. ad recall lift (people)","Reach and frequency"],

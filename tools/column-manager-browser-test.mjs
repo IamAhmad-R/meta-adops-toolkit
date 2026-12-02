@@ -24,8 +24,9 @@ export async function columnManagerBrowserTests({ run, withBrowser, startExtensi
       const trigger = await page.waitForSelector('#adops-column-presets >>> .trigger');
       await trigger.press('Enter');
       await page.waitForSelector('#adops-column-presets >>> .preset');
-      assert.equal(await page.$$eval('#adops-column-presets >>> .preset', (rows) => rows.length), 16);
+      assert.equal(await page.$$eval('#adops-column-presets >>> .preset', (rows) => rows.length), 15);
       assert.match(await page.$eval('#adops-column-presets >>> .rows', (element) => element.textContent), /Just spend.*2 cols/);
+      await page.keyboard.press('ArrowDown');
       await page.keyboard.press('ArrowDown');
       assert.match(await page.$eval('#adops-column-presets', (host) => host.shadowRoot.activeElement.textContent), /Performance Core \+ Settings/);
       if (process.argv.includes('--column-screenshots')) await page.screenshot({ path: join(root, 'docs/screenshots/column-toolbar.png') });
@@ -113,6 +114,19 @@ export async function columnManagerBrowserTests({ run, withBrowser, startExtensi
       await manager.waitForSelector('#adops-column-presets');
       await manager.$eval('[data-metric-category]', (catalog) => {
         catalog.style.cssText = 'height:80px;overflow-y:auto';
+        const tabs = document.createElement('div');
+        tabs.innerHTML = '<button role="tab" aria-selected="true">Key metrics</button>';
+        tabs.setAttribute('role', 'tablist');
+        const showAll = document.createElement('button');
+        showAll.textContent = 'Show all metrics';
+        showAll.onclick = () => {
+          const expanded = document.createElement('label');
+          expanded.dataset.metricId = 'fixture_expanded';
+          expanded.innerHTML = '<input type="checkbox">Expanded catalog metric';
+          catalog.prepend(expanded);
+          showAll.remove();
+        };
+        catalog.before(tabs, showAll);
         const spacer = document.createElement('div');
         spacer.style.height = '260px';
         catalog.append(spacer);
@@ -127,14 +141,22 @@ export async function columnManagerBrowserTests({ run, withBrowser, startExtensi
       const settings = await browser.newPage();
       await settings.goto(`chrome-extension://${id}/ui/options.html#column-presets`);
       await settings.waitForFunction(() => document.querySelector('#column-settings [aria-label="Ads Manager tab"]')?.value);
-      assert.equal(await settings.$$eval('#column-settings tbody td:nth-child(2) strong', (rows) => rows.length), 16);
+      assert.equal(await settings.$$eval('#column-settings tbody td:nth-child(2) strong', (rows) => rows.length), 15);
+      const launcherSetting = await settings.waitForSelector('.cp-launcher-setting input');
+      await launcherSetting.click();
+      await manager.waitForFunction(() => document.querySelector('#adops-column-presets').shadowRoot.querySelector('.desk-launch').hidden,
+        { polling: 100 });
+      await launcherSetting.click();
+      await manager.waitForFunction(() => !document.querySelector('#adops-column-presets').shadowRoot.querySelector('.desk-launch').hidden,
+        { polling: 100 });
       if (process.argv.includes('--column-screenshots')) await settings.screenshot({ path: join(root, 'docs/screenshots/column-presets.png'), fullPage: true });
       await manager.bringToFront();
       await click(settings, 'Discover Account Metrics', '#column-settings');
       await settings.waitForFunction(() => document.querySelector('#column-settings [role="status"]').textContent.includes('picker entries found'), { polling: 100 });
       assert.ok(await worker.evaluate(async () => {
         const { adopsColumnCatalogV1 } = await chrome.storage.local.get('adopsColumnCatalogV1');
-        return adopsColumnCatalogV1?.['300:campaigns']?.metrics.some(({ id }) => id === 'custom_derived_metrics:88');
+        const ids = new Set(adopsColumnCatalogV1?.['300:campaigns']?.metrics.map(({ id }) => id));
+        return ids.has('custom_derived_metrics:88') && ids.has('fixture_expanded');
       }));
       assert.equal(await manager.$eval('#dialog', (node) => node.hidden), true);
       assert.equal(await manager.evaluate(() => window.nativeApplies()), 0);
@@ -166,11 +188,41 @@ export async function columnManagerBrowserTests({ run, withBrowser, startExtensi
     });
   });
 
-  await run('reporting desk captures a reviewed draft and saves it without changing Meta', async () => {
+  await run('reporting desk scrolls saved views and captures all 163 virtualized columns without changing Meta', async () => {
     await withBrowser(async (browser) => {
       const { worker } = await startExtension(browser);
       const page = await browser.newPage();
       await serveFixture(page, fixture, base);
+      await page.$eval('[data-selected-columns]', (list) => {
+        const pane = document.createElement('div');
+        pane.style.cssText = 'overflow-y:auto;height:220px';
+        list.before(pane);
+        pane.append(list);
+        list.style.cssText = 'margin:0;list-style:none';
+        list.setAttribute('aria-rowcount', '163');
+        const render = () => {
+          const start = Math.min(151, Math.floor(pane.scrollTop / 24));
+          list.style.paddingTop = `${start * 24}px`;
+          list.style.paddingBottom = `${(151 - start) * 24}px`;
+          list.replaceChildren(...Array.from({ length: 12 }, (_, offset) => {
+            const index = start + offset;
+            const row = document.createElement('li');
+            row.style.height = '24px';
+            row.setAttribute('aria-posinset', index + 1);
+            row.dataset.columnId = index === 0 ? 'name' : index === 162 ? 'custom_derived_metrics:77' : `fixture_${index}`;
+            row.textContent = index === 0 ? 'Campaign' : index === 162 ? 'Hook Rate' : `Metric ${index + 1}`;
+            if (index === 162) row.dataset.formula = '3-second video plays / Impressions';
+            return row;
+          }));
+        };
+        pane.addEventListener('scroll', render);
+        render();
+      });
+      await worker.evaluate(() => chrome.storage.local.set({ adopsColumnLibraryV2: { version: 2, revision: 1, migration: [],
+        categories: [{ id: 'test', name: 'Saved views' }], presets: Array.from({ length: 32 }, (_, index) => ({
+          id: `preset-${index}`, category: 'test', name: `Saved view ${index + 1}`, enabled: true,
+          columns: [{ id: 'name' }], origin: 'custom', levels: [],
+        })) } }));
       const launcher = await page.waitForSelector('#adops-column-presets >>> .desk-launch');
       await launcher.press('Enter');
       await page.waitForSelector('#adops-column-presets >>> .reporting-desk:popover-open');
@@ -179,13 +231,46 @@ export async function columnManagerBrowserTests({ run, withBrowser, startExtensi
         if (!button) throw new Error('No desk action ' + name);
         button.click();
       }, label);
-      await panelAction('Capture current column view');
-      await page.waitForFunction(() => document.querySelector('#adops-column-presets')?.shadowRoot.querySelector('.desk-status').textContent.includes('3 columns captured'));
-      if (process.argv.includes('--column-screenshots')) await page.screenshot({ path: join(root, 'docs/screenshots/reporting-desk.png') });
+      await panelAction('Saved');
+      await page.evaluate(() => document.addEventListener('wheel', (event) => event.preventDefault(), { capture: true, passive: false }));
+      const scrollRegion = await page.waitForSelector('#adops-column-presets >>> .desk-main');
+      const bounds = await scrollRegion.boundingBox();
+      await page.mouse.move(bounds.x + 45, bounds.y + 130);
+      await page.mouse.wheel({ deltaY: 540 });
+      await page.waitForFunction(() => document.querySelector('#adops-column-presets').shadowRoot.querySelector('.desk-main').scrollTop > 400);
+      await scrollRegion.focus();
+      await page.keyboard.press('End');
+      await page.waitForFunction(() => {
+        const body = document.querySelector('#adops-column-presets').shadowRoot.querySelector('.desk-main');
+        return body.scrollTop + body.clientHeight >= body.scrollHeight - 2;
+      });
+      if (process.argv.includes('--reporting-desk-screenshots')) {
+        await scrollRegion.evaluate((element) => element.blur());
+        await page.screenshot({ path: join(root, 'docs/screenshots/reporting-desk-saved.png') });
+      }
+      await page.click('#create');
+      await page.waitForFunction(() => !document.querySelector('#adops-column-presets').shadowRoot.querySelector('.reporting-desk').matches(':popover-open'));
+      const trigger = await page.waitForSelector('#adops-column-presets >>> .trigger');
+      await trigger.press('Enter');
+      const quick = await page.waitForSelector('#adops-column-presets >>> .capture-quick');
+      assert.deepEqual(await page.$eval('#adops-column-presets >>> .rows', (element) => [
+        element.firstElementChild.textContent, element.querySelector('h2').textContent,
+      ]), ['Capture current column view', 'Saved views']);
+      await quick.press('Enter');
+      await page.waitForFunction(() => document.querySelector('#adops-column-presets')?.shadowRoot.querySelector('.desk-status').textContent.includes('163 columns captured'));
+      const formula = await page.waitForSelector('#adops-column-presets >>> .metric-formula summary');
+      assert.equal(await formula.evaluate((node) => node.title), '3-second video plays / Impressions');
+      assert.equal(await formula.evaluate((node) => node.textContent), 'Custom');
+      if (process.argv.includes('--column-screenshots') || process.argv.includes('--reporting-desk-screenshots')) {
+        await page.screenshot({ path: join(root, 'docs/screenshots/reporting-desk.png') });
+      }
       await panelAction('Save preset');
       await page.waitForFunction(() => document.querySelector('#adops-column-presets')?.shadowRoot.querySelector('.desk-status').textContent.includes('Captured view saved'));
       const saved = await worker.evaluate(async () => (await chrome.storage.local.get('adopsColumnLibraryV2')).adopsColumnLibraryV2.presets.at(-1));
-      assert.deepEqual(saved.columns.map(({ id }) => id), ['name', 'delivery', 'impressions']);
+      assert.equal(saved.columns.length, 163);
+      assert.deepEqual(saved.columns.slice(0, 3).map(({ id }) => id), ['name', 'fixture_1', 'fixture_2']);
+      assert.equal(saved.columns.at(-1).formula, '3-second video plays / Impressions');
+      assert.equal(saved.columns.at(-1).id, 'custom_derived_metrics:77');
       assert.equal(await page.evaluate(() => window.nativeApplies()), 0);
       assert.equal(page.url(), base);
     });

@@ -1,8 +1,9 @@
 import { element as el } from './research-panel.js';
 import { options } from './analytics-views.js';
+import { customMetricBadge } from './custom-metric-badge.js';
 import { saveFile } from '../src/analytics/exports.js';
-import { LEVELS, LEVEL_NAMES, metricLabels, nativeCatalog, normalized, reportingContext, sameReportingContext } from '../src/features/column-engine.js';
-import { DISCOVERY_KEY, ICONS, LIBRARY_KEY, cleanPreset, editLibrary, exportLibrary, importLibrary, readLibrary,
+import { LEVELS, LEVEL_NAMES, isCustomMetric, metricLabels, nativeCatalog, normalized, reportingContext, sameReportingContext } from '../src/features/column-engine.js';
+import { DESK_DEFAULTS, DESK_PREFS, DISCOVERY_KEY, ICONS, LIBRARY_KEY, cleanPreset, editLibrary, exportLibrary, importLibrary, readLibrary,
   restoreDefaults, saveDiscovery } from '../src/features/preset-library.js';
 
 const root = document.getElementById('column-settings');
@@ -11,6 +12,7 @@ const account = el('select', null, { 'aria-label': 'Ads Manager tab' });
 const update = el('span', '', { class: 'sub' });
 const search = el('input', null, { type: 'search', placeholder: 'Search presets', 'aria-label': 'Search presets' });
 const category = el('select', null, { 'aria-label': 'Preset category' });
+const launcher = el('input', null, { type: 'checkbox' });
 const tally = el('dl', null, { class: 'cp-summary' });
 const list = el('div', null, { class: 'cp-table-wrap' });
 const migration = el('details');
@@ -22,6 +24,7 @@ let library;
 let catalogs = {};
 let tabs = [];
 let editing;
+
 let dragging;
 let busy = false;
 
@@ -354,9 +357,11 @@ function openBuilder(preset, duplicate = false) {
     metricList.replaceChildren(...filtered.map((metric) => {
       const line = el('li');
       const info = el('span');
-      info.append(el('strong', metricName(metric)), el('small', `${metric.id || 'Identifier unavailable'} · ${metric.source}`, { class: 'sub' }));
+      info.append(el('strong', metricName(metric)));
+      if (isCustomMetric(metric)) info.append(customMetricBadge(metric.formula));
+      info.append(el('small', `${metric.id || 'Identifier unavailable'} · ${metric.source}`, { class: 'sub' }));
       line.append(info, button('Add', () => changed(() => draft.columns.push({ id: metric.id, label: metric.label,
-        ...(metric.source === 'custom' ? { type: 'custom' } : {}) })), 'secondary', metric.id && !metric.disabled && !chosen.has(columnKey(metric)) ?
+        ...(isCustomMetric(metric) ? { type: 'custom' } : {}), ...(metric.formula ? { formula: metric.formula } : {}) })), 'secondary', metric.id && !metric.disabled && !chosen.has(columnKey(metric)) ?
         { 'aria-label': `Add ${metric.label}` } : { disabled: '', 'aria-label': `Add ${metric.label}` }));
       return line;
     }));
@@ -374,7 +379,9 @@ function openBuilder(preset, duplicate = false) {
       line.dataset.columnKey = key;
       draggable(line, 'metric', key, (from) => move(from, index));
       const info = el('span');
-      info.append(el('strong', `${index + 1}. ${metricName(metric)}`), el('small',
+      info.append(el('strong', `${index + 1}. ${metricName(metric)}`));
+      if (isCustomMetric(metric)) info.append(customMetricBadge(metric.formula));
+      info.append(el('small',
         !metric.id ? 'Needs an identifier before it can apply' : metric.configuration ? 'Verify breakdown settings after applying' : '', { class: 'sub' }));
       line.append(info, controls(button('↑', () => move(key, index - 1), 'secondary', { 'aria-label': 'Move up', ...(index ? {} : { disabled: '' }) }),
         button('↓', () => move(key, index + 1), 'secondary', { 'aria-label': 'Move down', ...(index < draft.columns.length - 1 ? {} : { disabled: '' }) }),
@@ -503,18 +510,31 @@ file.onchange = async () => {
 search.oninput = render;
 category.onchange = render;
 account.onchange = render;
+launcher.onchange = async () => {
+  launcher.disabled = true;
+  try {
+    const preferences = await chrome.storage.local.get({ [DESK_PREFS]: DESK_DEFAULTS });
+    await chrome.storage.local.set({ [DESK_PREFS]: { ...DESK_DEFAULTS, ...preferences[DESK_PREFS], launcher: launcher.checked } });
+  } catch (error) {
+    launcher.checked = !launcher.checked;
+    announce(error.message, true);
+  } finally { launcher.disabled = false; }
+};
+const launcherSetting = el('label', null, { class: 'cp-launcher-setting' });
+launcherSetting.append(launcher, 'Show floating Reporting Desk button');
 root.append(el('h2', 'Column Preset Manager'), el('p', 'Create, organize and manage the reporting views available directly inside Meta Ads Manager.', { class: 'sub' }),
   controls(button('Create Preset', () => openBuilder(), 'primary'), button('Discover Account Metrics', discover), button('Import', () => file.click()),
     button('Export', () => output(selectedIds.size ? selectedIds : undefined)), button('Restore Default Presets', async () => {
       await change(restoreDefaults); announce('Missing default presets restored.');
     })),
-  controls(field('Ads Manager tab', account), button('Refresh tabs', refreshTabs), update), state, tally, migration,
+  controls(field('Ads Manager tab', account), button('Refresh tabs', refreshTabs), update, launcherSetting), state, tally, migration,
   controls(search, category, button('Manage categories', openCategories)), list, file, builder, importDialog, categoriesDialog);
 
 try {
-  const [store, cache] = await Promise.all([readLibrary({ persist: true }), chrome.storage.local.get(DISCOVERY_KEY)]);
+  const [store, cache] = await Promise.all([readLibrary({ persist: true }), chrome.storage.local.get([DISCOVERY_KEY, DESK_PREFS])]);
   library = store;
   catalogs = cache[DISCOVERY_KEY] || {};
+  launcher.checked = cache[DESK_PREFS]?.launcher ?? DESK_DEFAULTS.launcher;
   render();
   await refreshTabs();
 } catch (error) { announce(error.message, true); }
@@ -523,5 +543,6 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
   if (changes[LIBRARY_KEY]?.newValue) library = changes[LIBRARY_KEY].newValue;
   if (changes[DISCOVERY_KEY]) catalogs = changes[DISCOVERY_KEY].newValue || {};
+  if (changes[DESK_PREFS]) launcher.checked = changes[DESK_PREFS].newValue?.launcher ?? DESK_DEFAULTS.launcher;
   if (changes[LIBRARY_KEY] || changes[DISCOVERY_KEY]) render();
 });

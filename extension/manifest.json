@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Meta AdOps Toolkit",
   "short_name": "AdOps Toolkit",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Creative Operations, Account Utilities & Ad Intelligence. Independent tools for Meta advertising workflows.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -142,7 +142,8 @@
         "src/features/column-engine.js",
         "src/features/preset-library.js",
         "src/core/context.js",
-        "ui/column-toolbar.css"
+        "ui/column-toolbar.css",
+        "ui/custom-metric-badge.js"
       ],
       "matches": [
         "https://adsmanager.facebook.com/*",

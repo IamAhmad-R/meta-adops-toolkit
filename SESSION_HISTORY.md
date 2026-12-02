@@ -6,6 +6,64 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-02 — Campaigns preset mapping for legacy labels
+
+**Date:** 2026-12-02
+
+**Task:** Investigate nine skipped columns from a saved 39-column preset on Campaigns.
+
+**Problem:** The preview omitted known standard columns along with picker-only metrics and custom columns.
+
+**Root Cause:** Legacy entries lacked identifiers. Meta's Campaigns picker distinguishes `campaign_group_id` (Campaign ID) from `campaign_id` (Ad set ID). Actions uses an identifier that was previously treated only as a system column.
+
+**Solution:** Resolve six verified Campaigns labels. For uniquely matched custom metrics without a verified identifier, allow the user to stage them in Meta’s picker for review and saving.
+
+**Files Modified:** Column catalog, reporting engine, controller, column manager tests, and account utilities documentation.
+
+**Verification:** Native Campaigns picker read-back confirmed Actions, Bid strategy, Campaign ID, Ad set name, Creative diversity, and Cost per 1,000 Meta Accounts reached. The live Toolkit preview offered 36 of 39 columns. A separate live check staged two custom metrics without saving.
+
+**Lessons Learned:** Campaigns can expose settings associated with lower reporting levels. The visible label and verified routing identifier matter more than the metric’s usual level.
+
+**Future Notes:** Last significant edit is selectable in Meta’s picker. Its reporting URL identifier remains unverified.
+
+## 2026-12-02 — Live picker expansion and Reporting Desk wheel input
+
+**Date:** 2026-12-02
+
+**Task:** Verify the available metric catalog and scroll behavior in a live Ads Manager account.
+
+**Problem:** The account catalog contained 159 discovered entries. Wheel gestures over the desk left the scroll position unchanged even when the list overflowed.
+
+**Root Cause:** Discovery skipped Meta’s **Show all metrics** link whenever category tabs existed. On the live page, wheel input did not reach the panel’s native scroller.
+
+**Solution:** Expand the picker before scanning its tabs. Handle vertical wheel input locally when an extension panel can scroll in that direction.
+
+**Files Modified:** Column DOM discovery, toolbar wheel routing, browser fixtures, and account utilities documentation.
+
+**Verification:** A fresh live scan found 214 entries. A live wheel gesture moved the account list by more than 1,200 pixels. The browser regression exercises wheel scrolling with the host document canceling wheel events and verifies discovery through the expansion control alongside category tabs.
+
+**Lessons Learned:** Available picker entries and selected report columns have different counts. Coverage also varies with the picker’s expansion state and whether Meta exposes stable identifiers.
+
+## 2026-12-02 — Reporting Desk scrolling and long column capture
+
+**Date:** 2026-12-02
+
+**Task:** Restore scrolling in Reporting Desk and Saved views and capture long selected-column lists.
+
+**Problem:** Long lists could expand the desk beyond the viewport. Capture required every selected row to be mounted at once and discarded displayed formula metadata.
+
+**Root Cause:** The popover lacked an explicit viewport height, and the selected-list reader treated virtualization as an incomplete read without a way to collect verified row positions.
+
+**Solution:** Bound the desk to the viewport, separate Saved views, group metrics, and compact the builder controls. Read bounded batches of indexed rows and require full coverage. Store explicitly exposed formulas as display text.
+
+**Files Modified:** Reporting Desk and column capture modules, preset storage, settings builder, desk stylesheet, browser tests, and account utilities documentation.
+
+**Verification:** The Chromium fixture checks wheel and keyboard scrolling through Saved views, capture of 163 ordered virtual rows, persistence of the final custom metric and its formula, and zero native Apply actions.
+
+**Lessons Learned:** A virtualized list requires a trusted count and row indexes to establish completeness. A visible formula can be preserved for reference independently of whether the corresponding metric can be transferred.
+
+**Future Notes:** Live checks confirmed capture of the selected columns and their custom metric names. The tested picker did not expose custom formula text.
+
 ## 2026-12-02 — Virtual picker discovery and configuration evidence
 
 **Date:** 2026-12-02
@@ -24,7 +82,7 @@ rules live in `MASTER_CLAUDE.md`.
 
 **Lessons Learned:** Virtual pickers may require the reporting tab to be visible. A matching table header cannot establish the saved breakdown configuration.
 
-**Future Notes:** Recheck the updated review on the live `ahmad` preset after reloading the development build.
+**Future Notes:** Verify the exact conversion breakdown configuration when Meta exposes it.
 
 ## 2026-12-02 — Preset identity and virtual table scrolling
 

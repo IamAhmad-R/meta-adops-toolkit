@@ -1,8 +1,8 @@
 import { reportingContext } from '../features/column-engine.js';
-import { LIBRARY_KEY, cleanPreset, readLibrary } from '../features/preset-library.js';
+import { DESK_DEFAULTS, DESK_PREFS, LIBRARY_KEY, cleanPreset, readLibrary } from '../features/preset-library.js';
 import { accountLabel, nativePresetLabel, toolbarAnchors } from './column-dom.js';
 import { createColumnController } from './column-controller.js';
-import { createReportingDesk, DESK_DEFAULTS, DESK_PREFS } from './column-desk.js';
+import { createReportingDesk } from './column-desk.js';
 import { enableMousePan, reportingScroller } from './reporting-scroll.js';
 
 const ID = 'adops-column-presets';
@@ -11,7 +11,9 @@ const SETTINGS = chrome.runtime.getURL('ui/options.html');
 const BUDGET = chrome.runtime.getURL('ui/account-tools.html');
 const glyphs = { chart: 'M4 19V9m8 10V4m8 15v-7', layout: 'M3 4h18v16H3zM9 4v16', target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   trend: 'm3 17 6-6 4 4 8-9m-5 0h5v5', video: 'M3 5h18v14H3zM10 9l5 3-5 3z', activity: 'M3 12h4l3-7 4 14 3-7h4',
-  clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 4v5l3 2', budget: 'M3 6h18v12H3zM7 12h10' };
+  clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 4v5l3 2', budget: 'M3 6h18v12H3zM7 12h10',
+  chevron: 'm6 9 6 6 6-6', saved: 'm12 3 2.6 5.6 6.2.8-4.5 4.4 1.1 6.2-5.4-3-5.4 3 1.1-6.2-4.5-4.4 6.2-.8z',
+  capture: 'M5 8V5h3m8 0h3v3m0 8v3h-3m-8 0H5v-3m3-4h8' };
 
 function node(tag, text, className) {
   const element = document.createElement(tag);
@@ -153,6 +155,16 @@ export function startColumnToolbar() {
     detail.append(...result.skipped.map(({ label, reason }) => node('li', `${label} — ${reason}`)));
     const actions = node('div', '', 'review-actions');
     if (result.ready.length) actions.append(button(`Apply ${result.ready.length} compatible columns`, 'small', () => apply(result, true)));
+    const nativeCount = result.skipped.filter(({ nativeSelection }) => nativeSelection).length;
+    if (nativeCount) actions.append(button(`Select ${nativeCount} in Meta’s picker`, 'small', async () => {
+      if (pending) return;
+      pending = true;
+      setProgress('Selecting custom metrics…');
+      closeMenu();
+      try { await controller.stageCustom(result.token); }
+      catch (error) { fail(error); }
+      finally { pending = false; setProgress(''); }
+    }));
     actions.append(button('Cancel', 'small', () => {
       setProgress('');
       rows.scrollTop = scroll;
@@ -168,23 +180,38 @@ export function startColumnToolbar() {
     const active = controller.activePreset(library, current());
     const scroll = rows.scrollTop;
     const layout = [];
-    for (const category of library.categories) {
-      const visible = library.presets.filter((preset) => preset.enabled && preset.category === category.id);
-      if (!visible.length) continue;
+    const capture = button('', 'capture-quick', async () => {
+      if (pending) return;
+      pending = true;
+      closeMenu();
+      try { await desk?.open(); await desk?.capture(); }
+      catch (error) { desk?.progress(error.message); }
+      finally { pending = false; setProgress(''); }
+    });
+    capture.disabled = Boolean(pending);
+    capture.append(icon('capture'), node('span', 'Capture current column view'));
+    layout.push(capture);
+    function appendGroup(title, presets, saved = false) {
+      if (!presets.length) return;
       const group = node('section', '', 'group');
-      group.append(node('h2', category.name));
-      for (const preset of visible) {
+      group.append(node('h2', title));
+      for (const preset of presets) {
         const item = button('', 'preset', (event) => selectPreset(preset, false, event.currentTarget));
         const name = node('span', '', 'info');
         name.append(node('strong', preset.name), node('span', preset.description, 'description'));
-        item.append(icon(preset.icon), name, node('span', `${preset.columns.length} cols`, 'count'));
+        item.append(icon(saved ? 'saved' : preset.icon), name, node('span', `${preset.columns.length} cols`, 'count'));
         item.disabled = Boolean(pending);
         if (active === preset.id) item.setAttribute('aria-current', 'true');
         group.append(item);
       }
       layout.push(group);
     }
-    rows.replaceChildren(...(layout.length ? layout : [node('p', 'Enable or create a preset in settings.', 'message')]));
+    const enabledPresets = library.presets.filter((preset) => preset.enabled);
+    appendGroup('Saved views', enabledPresets.filter((preset) => preset.origin !== 'default'), true);
+    for (const category of library.categories) {
+      appendGroup(category.name, enabledPresets.filter((preset) => preset.origin === 'default' && preset.category === category.id));
+    }
+    rows.replaceChildren(...layout);
     rows.scrollTop = scroll;
   }
 
@@ -196,7 +223,7 @@ export function startColumnToolbar() {
     positionMenu();
     const native = nativePresetLabel();
     menu.querySelector('.current').textContent = native ? `Meta view: ${native}` : '';
-    rows.querySelector('button[aria-current],button')?.focus();
+    rows.querySelector('button[aria-current],.preset,.capture-quick')?.focus({ preventScroll: true });
   }
 
   function mount(found) {
@@ -217,7 +244,9 @@ export function startColumnToolbar() {
     trigger.style.height = `${Math.round(found.columns.getBoundingClientRect().height)}px`;
     trigger.setAttribute('aria-controls', 'preset-menu');
     trigger.setAttribute('aria-expanded', 'false');
-    trigger.append(icon('chart'), node('span', 'Column Presets'), node('span', '⌄', 'chevron'));
+    const chevron = icon('chevron');
+    chevron.classList.add('chevron');
+    trigger.append(icon('chart'), node('span', 'Column Presets'), chevron);
     menu = node('section', '', 'menu');
     menu.id = 'preset-menu';
     menu.setAttribute('popover', 'manual');
@@ -247,6 +276,9 @@ export function startColumnToolbar() {
     shadow.append(style, trigger, menu, notification);
     desk = createReportingDesk({ shadow, controller, context: current, getLibrary: () => library,
       selectPreset: (preset) => selectPreset(preset, true), report: showResult });
+    desk.launcher.setAttribute('aria-label', 'Reporting desk');
+    desk.launcher.title = 'Reporting desk';
+    desk.launcher.replaceChildren(icon('chart'));
     desk.preferences(preferences);
     enableMousePan(rows, () => rows, 'y');
     found.right.before(host);
@@ -303,7 +335,29 @@ export function startColumnToolbar() {
   }
 
   function route() { closeMenu(); schedule(); }
-  function outside(event) { if (host && !event.composedPath().includes(host)) closeMenu(); }
+  function outside(event) {
+    if (!host) return;
+    const path = event.composedPath();
+    if (!path.includes(host)) closeMenu();
+    if (desk?.panel.matches(':popover-open') && !path.includes(desk.panel) && !path.includes(desk.launcher)) desk.close(false);
+  }
+  function scrollPanel(event) {
+    if (!host || event.ctrlKey || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    const path = event.composedPath();
+    if (!path.includes(host)) return;
+    const pane = path.find((node) => node instanceof Element &&
+      node.matches('.desk-main,.desk-picker .desk-groups,.rows,.omissions,.notice ul') &&
+      node.scrollHeight > node.clientHeight &&
+      (event.deltaY < 0 ? node.scrollTop > 0 : node.scrollTop + node.clientHeight < node.scrollHeight - 1));
+    if (!pane) return;
+    // Ads Manager handles wheel input on the document. Keep input over our own panels here.
+    event.stopPropagation();
+    if (!event.cancelable) return;
+    event.preventDefault();
+    const unit = event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? pane.clientHeight :
+      event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
+    pane.scrollTop += event.deltaY * unit;
+  }
   function escape(event) {
     if (event.key !== 'Escape') return;
     if (menu?.matches(':popover-open')) { event.stopPropagation(); closeMenu(true); }
@@ -354,6 +408,7 @@ export function startColumnToolbar() {
   document.addEventListener('pointerdown', outside, true);
   document.addEventListener('keydown', escape, true);
   window.addEventListener('resize', positionMenu);
+  window.addEventListener('wheel', scrollPanel, { capture: true, passive: false });
   window.addEventListener('scroll', positionMenu, true);
   window.addEventListener('popstate', route);
   window.navigation?.addEventListener('currententrychange', route);
@@ -367,6 +422,7 @@ export function startColumnToolbar() {
     document.removeEventListener('pointerdown', outside, true);
     document.removeEventListener('keydown', escape, true);
     window.removeEventListener('resize', positionMenu);
+    window.removeEventListener('wheel', scrollPanel, true);
     window.removeEventListener('scroll', positionMenu, true);
     window.removeEventListener('popstate', route);
     window.navigation?.removeEventListener('currententrychange', route);

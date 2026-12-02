@@ -1,6 +1,6 @@
 import { draftColumns, parseColumnList, metricType, reportingContext, reportingUrl, resolveColumns, sameReportingContext, verifyColumns } from '../features/column-engine.js';
 import { DISCOVERY_KEY, readLibrary } from '../features/preset-library.js';
-import { customizeIsOpen, discoverMetrics, inspectSelectedForVerification, renderedHeaders, untilDom } from './column-dom.js';
+import { customizeIsOpen, discoverMetrics, inspectSelectedForVerification, renderedHeaders, selectNativeCustomMetrics, untilDom } from './column-dom.js';
 
 const COLUMN_STORAGE = 'ads_manager_custom_column_preset';
 
@@ -119,7 +119,7 @@ export function createColumnController(report) {
       try {
         // Account-specific identifiers stay in the guarded URL. The origin-wide mirror is for standard columns.
         if (ready.every(({ id }) => metricType(id) === 'native')) mirror = {
-          before: localStorage.getItem(COLUMN_STORAGE), after: JSON.stringify([...ready.map(({ id }) => id), 'recommendations_guidance']),
+          before: localStorage.getItem(COLUMN_STORAGE), after: JSON.stringify([...new Set([...ready.map(({ id }) => id), 'recommendations_guidance'])]),
         };
       } catch { /* The URL still works when Meta origin storage is unavailable. */ }
       const record = { phase: 'navigating', presetId: proposal.preset.id, name: proposal.preset.name,
@@ -138,6 +138,19 @@ export function createColumnController(report) {
       }
       const result = await check(ready, guard);
       return finalize(record, guard, result);
+    });
+  }
+
+  async function stageCustom(token) {
+    const proposal = reviewed;
+    if (!proposal || proposal.token !== token || Date.now() > proposal.expires || proposal.href !== location.href) {
+      throw new Error('Review this preset again before selecting its custom metrics.');
+    }
+    return run(proposal.context, async (guard) => {
+      const names = proposal.plan.skipped.filter(({ nativeSelection }) => nativeSelection).map(({ label }) => label);
+      if (!names.length) throw new Error('There are no uniquely matched custom metrics to select.');
+      await selectNativeCustomMetrics(names, guard);
+      reviewed = null;
     });
   }
 
@@ -189,13 +202,13 @@ export function createColumnController(report) {
     return matches.length === 1 ? matches[0].id : '';
   }
 
-  return { prepare, apply, resume, undo, activePreset, enabled(value) { disabled = !value; },
+  return { prepare, apply, stageCustom, resume, undo, activePreset, enabled(value) { disabled = !value; },
     discover: (context) => run(context, (guard) => discoverMetrics(context, guard)),
     capture: (context) => run(context, async (guard) => {
       const href = location.href;
-      const rows = await inspectSelectedForVerification(guard);
+      const rows = await inspectSelectedForVerification(guard, { capture: true });
       guard();
-      if (!rows?.length || location.href !== href) throw new Error('The complete ordered columns could not be verified.');
+      if (!rows?.length || location.href !== href) throw new Error('The full column order could not be verified. Open Customize Columns and retry once the selected list has loaded.');
       return draftColumns(rows, context.level, href);
     }),
     async prepareSaved(id, context) {

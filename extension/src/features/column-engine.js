@@ -4,7 +4,16 @@ import { NATIVE_METRICS } from './column-catalog.js';
 export const LEVELS = ['campaigns', 'adsets', 'ads'];
 export const LEVEL_NAMES = { campaigns: 'Campaigns', adsets: 'Ad sets', ads: 'Ads' };
 const identityLabels = { campaigns: ['Campaign', 'Campaign name'], adsets: ['Ad set', 'Ad set name'], ads: ['Ad', 'Ad name'] };
-const system = new Set(['row_selector', 'toggle', 'recommendations_guidance', 'suggestions_toggle']);
+const system = new Set(['row_selector', 'toggle', 'suggestions_toggle']);
+// These exact labels were checked against the native Campaigns picker after opening the URL.
+const campaignColumnIds = new Map([
+  ['actions', 'recommendations_guidance'],
+  ['ad set name', 'campaign_name'],
+  ['bid strategy', 'bid'],
+  ['campaign id', 'campaign_group_id'],
+  ['cost per 1,000 meta accounts reached', 'cpp'],
+  ['creative diversity', 'creative_diversity_label'],
+]);
 const headOnly = new Set(['off / on', 'select', 'checkbox to select all the ads']);
 const wrappers = new Set(['forObjectType', 'forAttributionWindowType']);
 const queryColumns = new Set(['act', 'columns', '$columns', 'column_preset', 'quick_view_id']);
@@ -76,6 +85,11 @@ export function metricType(id) {
   return 'native';
 }
 
+export function isCustomMetric(metric) {
+  return metric?.type === 'custom' || metric?.source === 'custom' || metricType(metric?.id) === 'custom' ||
+    (!metric?.id && /^(?:hook|hold) rate$/i.test(metric?.label || ''));
+}
+
 export function reportingContext(value) {
   const context = managerAccount(value);
   if (!context?.level) return null;
@@ -108,7 +122,8 @@ export function migrationMetric(metric) {
   const label = String(metric?.name || '').trim();
   if (!label) return null;
   const custom = metric.custom || metric.formula || /^(?:hook|hold) rate$/i.test(label);
-  if (custom) return { id: metricType(metric.id) === 'custom' ? metric.id : '', label, type: 'custom', configuration: metric.configuration || '' };
+  if (custom) return { id: metricType(metric.id) === 'custom' ? metric.id : '', label, type: 'custom', configuration: metric.configuration || '',
+    ...(typeof metric.formula === 'string' ? { formula: metric.formula } : {}) };
   if (Object.values(identityLabels).some((names) => names.some((name) => normalized(name) === normalized(label))) && metric.mandatory) {
     return { id: 'name', label, configuration: metric.configuration || '' };
   }
@@ -129,6 +144,7 @@ export function resolveColumns(preset, context, discovered = []) {
     const { configuration } = metric;
     let { id } = metric;
     if (!id && metric.type !== 'custom' && metricLabels('name', context.level).some((label) => normalized(label) === normalized(metric.label))) id = 'name';
+    if (!id && metric.type !== 'custom' && context.level === 'campaigns') id = campaignColumnIds.get(normalized(metric.label)) || id;
     if (id === 'name') {
       if (seen.has(id)) continue;
       seen.add(id);
@@ -147,14 +163,20 @@ export function resolveColumns(preset, context, discovered = []) {
     const match = exact.length ? exact : inView.filter((entry) => normalized(entry.label) === normalized(label) ||
       displayNames.includes(normalized(entry.label)));
     let reason = '';
-    if (type === 'unsupported' && !id) reason = match.length === 1 ? 'Visible in Meta’s picker without a verified URL identifier.' :
+    if (type === 'custom' && !id) reason = match.length === 1 ? 'Visible in the destination picker, but Meta does not expose a verified account-specific identifier.' :
+      'Account-specific metric could not be verified in the destination.';
+    else if (type === 'unsupported' && !id) reason = match.length === 1 ? 'Visible in Meta’s picker without a verified URL identifier.' :
       match.length > 1 ? 'Multiple matching entries in Meta’s picker.' : 'No verified URL identifier.';
     else if (type === 'unsupported') reason = 'Meta cannot apply this identifier.';
     else if (seen.has(id)) reason = 'Duplicate column identifier.';
     else if (match.length === 1 && match[0].disabled) reason = 'Meta’s picker disables this column in the current view.';
     else if (type !== 'native' && exact.length !== 1) reason = 'Account-specific metric could not be verified in the destination.';
     else if (!catalog && exact.length !== 1) reason = 'No verified standard identifier or unique destination match.';
-    if (reason) skipped.push({ label, reason, index });
+    if (reason) {
+      const nativeSelection = match.length === 1 && match[0].source === 'custom' && !match[0].disabled && !exact.length;
+      skipped.push({ label, reason: nativeSelection ? 'Select the destination metric by name in Meta’s picker.' : reason, index,
+        ...(nativeSelection ? { nativeSelection: true } : {}) });
+    }
     else {
       seen.add(id);
       ready.push({ id, label, configuration, displayNames: metricLabels(id, context.level, match[0]?.label || metric.label) });
@@ -165,7 +187,9 @@ export function resolveColumns(preset, context, discovered = []) {
 }
 
 export function verifyColumns(ready, observed, headers = observed) {
-  const actual = observed.filter((row) => !system.has(row.id) && !headOnly.has(normalized(row.label)));
+  const requestsActions = ready.some(({ id }) => id === 'recommendations_guidance');
+  const actual = observed.filter((row) => !system.has(row.id) && !headOnly.has(normalized(row.label)) &&
+    (requestsActions || !(row.id === 'recommendations_guidance' || !row.id && normalized(row.label) === 'actions')));
   const usage = new Map();
   for (const item of ready) for (const label of new Set(item.displayNames.map(normalized))) usage.set(label, (usage.get(label) || 0) + 1);
   const identifies = (row, expected) => {
@@ -191,6 +215,7 @@ export function draftColumns(rows, level, url) {
     const known = [...nativeCatalog.keys()].filter((id) => metricLabels(id, level).some((name) => normalized(name) === normalized(row.label)));
     const token = tokens.length === rows.length ? tokens[index] : '';
     const id = row.id || (known.length === 1 && columnBase(token) === known[0] ? token : known.length === 1 ? known[0] : '');
-    return { id, label: row.label, ...(row.configuration ? { configuration: row.configuration } : {}) };
+    return { id, label: row.label, ...(row.configuration ? { configuration: row.configuration } : {}),
+      ...(row.formula ? { ...(!id || metricType(id) === 'custom' ? { type: 'custom' } : {}), formula: row.formula } : {}) };
   });
 }

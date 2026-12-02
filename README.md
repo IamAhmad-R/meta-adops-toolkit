@@ -23,6 +23,8 @@ Runs in your browser. Ads Manager tools use your existing Meta session. Research
 | **Ads Library brand → brand ads** | In Meta Ads Library search results, clicking a brand name — or opening it in a new tab via middle-click, Ctrl/Cmd-click, or right-click — goes to that brand’s Ads Library instead of its Facebook Page, without switching away from the results. Recovers the exact page ID from Ads Library’s embedded data. Toggle in Settings. |
 | **Ads Library media downloads** | Adds a compact Download control to every image, video and carousel card in Meta Ads Library. Saves original/displayed images, HD/SD videos and stitched WebP carousels under `Downloads/AdLibrary/ad-&lt;LibraryID&gt;/`. Quality and carousel output are configured in Settings. |
 | **Ad Library Intelligence** | Analyze 100, 500 or 1,000 unique ads per saved sample. Explore creatives, advertiser activity, ad copy, headlines, landing pages and launch trends. |
+| **Column Preset Manager** | Capture reporting columns into a draft, keep saved views at the top of the dropdown, discover metrics for the open account, and preview what can be transferred before applying. |
+| **Active Budget Calculator** | Review configured campaign and ad set budgets by day, lifetime, and budget type, then export the breakdown. |
 | **Update from GitHub** | Settings → Updates checks the latest GitHub release. **Update now** downloads the release ZIP, asks you to select the extension folder, verifies the folder and ZIP `manifest.json`, writes the new files and reloads. A manual **Download ZIP** path remains when the folder picker is unavailable. |
 
 **API duplication creates real PAUSED ads**, regardless of the source's status.
@@ -38,7 +40,7 @@ Creative-editing features modify existing ads without changing their status.
 4. Click **Load unpacked** and select the folder containing `manifest.json`. In a checkout, this is the **`extension`** folder.
 5. Pin the extension from the puzzle-piece menu.
 
-No build step is required. If you already use v1.x, follow the [one-time in-place migration](docs/update-migration.md) before installing v2.0.0.
+No build step is required. For an existing v1.x installation, use the [one-time in-place update](docs/update-migration.md) to install the current release and keep the same Chrome extension ID.
 
 > Use Chrome **116 or newer**. Creative Operations require a signed-in Ads Manager tab.
 
@@ -72,9 +74,15 @@ Open **Top Ads** to rank reported-active creatives by elapsed days since their M
 ## Ads Manager account utilities
 
 - **Calculate Active Budgets** reads the current account's configured budgets without an ad selection. Compare ABO and CBO daily budgets, review lifetime budgets and exclusions, and export the campaign breakdown.
-- **Column Preset Manager** adds a compact reporting preset menu beside Meta’s Columns control. Build presets in Settings, discover account metrics, and apply a verified view with undo.
+- **Column Preset Manager** puts **Capture current column view** and saved views above the built-in presets beside Meta’s Columns control. Use the Reporting Desk to build presets, search the account’s metric catalog, or review captured columns. Apply compatible columns in the same tab and use **Undo** to restore the previous view.
+- **Custom metrics** show a **Custom** badge with a formula when Meta exposes one. If a matching destination metric lacks a verified URL identifier, use **Select in Meta’s picker**, review the selection, and save it in Meta.
+- **Reporting Desk** scrolls independently of the report and closes when you click outside. You can hide its floating button in Column Preset Manager and still open the desk from the toolbar.
 
-[Account utilities guide](docs/account-utilities.md)
+| Reporting toolbar | Saved views |
+| --- | --- |
+| [![Column Presets dropdown with quick capture](docs/screenshots/column-toolbar.png)](docs/screenshots/column-toolbar.png) | [![Reporting Desk scrolled through saved views](docs/screenshots/reporting-desk-saved.png)](docs/screenshots/reporting-desk-saved.png) |
+
+The screenshots use synthetic Ads Manager data. [Reporting Desk builder](docs/screenshots/reporting-desk.png) · [Column Preset Manager settings](docs/screenshots/column-presets.png) · [Account utilities guide](docs/account-utilities.md)
 
 Use automated collection only where authorized. Ad Library Intelligence reads rendered ad cards on explicit request and keeps historical reports in IndexedDB. [Meta collection policy](https://about.fb.com/news/2021/04/how-we-combat-scraping/)
 
@@ -207,6 +215,7 @@ folder. Nothing is uploaded. It is adapted from the MIT-licensed
 **Updates**
 - **Check for updates** reads the latest release from
   `github.com/IamAhmad-R/meta-adops-toolkit`.
+- If v1.x reports **“The release page is not from the configured repository,”** follow the [one-time in-place update](docs/update-migration.md).
 - Chrome does not let an unpacked extension replace its own files silently. **Update
   now** downloads the release ZIP, asks you to select this extension’s folder, verifies
   the folder and ZIP `manifest.json`, writes the new files and reloads the extension.

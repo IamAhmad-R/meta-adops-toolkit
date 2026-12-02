@@ -1,8 +1,7 @@
-import { metricLabels, nativeCatalog, normalized, sameReportingContext } from '../features/column-engine.js';
-import { DISCOVERY_KEY } from '../features/preset-library.js';
-
-export const DESK_PREFS = 'adopsReportingDesk';
-export const DESK_DEFAULTS = { launcher: true, dragTable: true };
+import { isCustomMetric, metricLabels, nativeCatalog, normalized, sameReportingContext } from '../features/column-engine.js';
+import { DESK_DEFAULTS, DESK_PREFS, DISCOVERY_KEY } from '../features/preset-library.js';
+import { enableMousePan } from './reporting-scroll.js';
+import { customMetricBadge } from '../../ui/custom-metric-badge.js';
 
 export function createReportingDesk({ shadow, controller, context, getLibrary, selectPreset, report }) {
   const make = (tag, value, className) => {
@@ -27,7 +26,10 @@ export function createReportingDesk({ shadow, controller, context, getLibrary, s
   const status = make('p', '', 'desk-status');
   status.setAttribute('role', 'status');
   const body = make('div', '', 'desk-main');
-  const header = make('header', 'Reporting desk', 'desk-head');
+  body.tabIndex = 0;
+  body.setAttribute('role', 'region');
+  const header = make('header', '', 'desk-head');
+  header.append(make('strong', 'Reporting Desk'));
   const nav = make('nav', '', 'desk-nav');
   let view = 'Presets';
   let columns = [];
@@ -36,14 +38,18 @@ export function createReportingDesk({ shadow, controller, context, getLibrary, s
   let lastDiscovery;
   let scope;
   let preferences = DESK_DEFAULTS;
-  const sections = ['Presets', 'Builder', 'Account metrics', 'Preferences'];
+  const sections = ['Presets', 'Saved', 'Builder', 'Account metrics', 'Preferences'];
   const launcher = action('Reporting desk', () => panel.matches(':popover-open') ? close() : open(), 'desk-launch');
   launcher.setAttribute('aria-expanded', 'false');
   const closeButton = action('Close', close);
   header.append(closeButton);
-  for (const title of sections) nav.append(action(title, () => { view = title; status.textContent = ''; render(); }));
+  for (const title of sections) nav.append(action(title, () => { view = title; status.textContent = ''; render(); }, 'desk-tab'));
   panel.append(header, nav, status, body);
   shadow.append(launcher, panel);
+  enableMousePan(body, ({ target }) => {
+    if (!(target instanceof Element) || target.closest('button,input,label,summary,a')) return null;
+    return target.closest('.desk-picker .desk-groups') || body;
+  }, 'y');
 
   async function runtime(message) {
     const response = await chrome.runtime.sendMessage(message);
@@ -51,11 +57,11 @@ export function createReportingDesk({ shadow, controller, context, getLibrary, s
     return response.result;
   }
 
-  function close() {
+  function close(restoreFocus = true) {
     if (!panel.matches(':popover-open')) return;
     panel.hidePopover();
     launcher.setAttribute('aria-expanded', 'false');
-    if (!launcher.hidden) launcher.focus();
+    if (restoreFocus && !launcher.hidden) launcher.focus();
   }
 
   function confirmPreview(result, onApply) {
@@ -84,6 +90,7 @@ export function createReportingDesk({ shadow, controller, context, getLibrary, s
     view = 'Builder';
     status.textContent = `${columns.length} columns captured for review. Save to keep the draft.`;
     render();
+    body.querySelector('input[type=text]')?.focus({ preventScroll: true });
   }
 
   async function discover() {
@@ -100,6 +107,7 @@ export function createReportingDesk({ shadow, controller, context, getLibrary, s
 
   function label(column) { return column.label || metricLabels(column.id, context()?.level)[0] || column.id; }
 
+
   function builder() {
     const field = make('input'); field.type = 'text'; field.value = name; field.maxLength = 120; field.placeholder = 'Preset name';
     field.setAttribute('aria-label', 'Preset name'); field.oninput = () => { name = field.value; };
@@ -113,10 +121,18 @@ export function createReportingDesk({ shadow, controller, context, getLibrary, s
       const item = make('li');
       const metric = make('span', label(column));
       const operations = make('span', '', 'desk-row-actions');
-      if (!column.id) metric.append(make('small', 'Identifier unavailable'));
-      if (index) operations.append(action('Move up', () => move(index, index - 1)));
-      if (index < columns.length - 1) operations.append(action('Move down', () => move(index, index + 1)));
-      operations.append(action('Remove', () => { columns.splice(index, 1); render(); }));
+      if (isCustomMetric(column)) metric.append(customMetricBadge(column.formula));
+      for (const [symbol, title, work, disabled] of [
+        ['↑', 'Move up', () => move(index, index - 1), index === 0],
+        ['↓', 'Move down', () => move(index, index + 1), index === columns.length - 1],
+        ['×', 'Remove', () => { columns.splice(index, 1); render(); }, false],
+      ]) {
+        const control = action(symbol, work, 'desk-icon-action');
+        control.title = title;
+        control.setAttribute('aria-label', title);
+        control.disabled = disabled;
+        operations.append(control);
+      }
       item.append(metric, operations);
       list.append(item);
     });
@@ -124,46 +140,62 @@ export function createReportingDesk({ shadow, controller, context, getLibrary, s
     controls.append(action('Save preset', async () => {
       const preset = await runtime({ action: 'saveColumnDraft', preset: presetFromDraft() });
       status.textContent = `${preset.name} saved.`;
-    }), action('Review and apply', async () => {
+    }, 'small desk-primary'), action('Review and apply', async () => {
       const result = await controller.prepare(presetFromDraft(), context());
       render();
       confirmPreview(result, async () => report(await controller.apply(result.token, result.skipped.length > 0)));
     }), action('Full preset manager', () => runtime({ action: 'openColumnSettings' })));
     list.className = 'desk-selection';
-    body.append(field, heading, list, controls);
-    searchable([...nativeCatalog.values(), ...available.filter(({ id }) => id && !nativeCatalog.has(id))]);
+    const catalog = make('details', '', 'desk-picker');
+    catalog.append(make('summary', 'Add metrics'));
+    searchable([...nativeCatalog.values(), ...available.filter(({ id }) => id && !nativeCatalog.has(id))], catalog);
+    body.append(field, controls, catalog, heading, list);
   }
 
-  function searchable(metrics) {
+  function searchable(metrics, target = body) {
     const input = make('input'); input.type = 'search'; input.placeholder = 'Find a metric'; input.setAttribute('aria-label', 'Find a metric');
-    const results = make('div');
+    const results = make('div', '', 'desk-groups');
     function filter() {
       const query = normalized(input.value);
       results.replaceChildren();
       const used = new Set(columns.map(({ id }) => id));
+      const groups = new Map();
       for (const metric of metrics.filter((entry) => normalized(`${entry.label} ${entry.id}`).includes(query))) {
+        const category = metric.category || 'Metrics';
+        if (!groups.has(category)) {
+          const group = make('section', '', 'desk-group');
+          group.append(make('h2', category));
+          groups.set(category, group);
+          results.append(group);
+        }
         const row = make('div', '', 'desk-row');
         const caption = make('span', metric.label);
-        if (!metric.id) caption.append(make('small', 'Identifier unavailable'));
+        if (isCustomMetric(metric)) caption.append(customMetricBadge(metric.formula));
         row.append(caption);
         if (metric.id && !metric.disabled && !metric.previous && !used.has(metric.id)) row.append(action('Add', () => {
-          columns.push({ id: metric.id, label: metric.label }); view = 'Builder'; render();
+          columns.push({ id: metric.id, label: metric.label, ...(isCustomMetric(metric) ? { type: 'custom' } : {}),
+            ...(metric.formula ? { formula: metric.formula } : {}) }); view = 'Builder'; render();
         }));
-        results.append(row);
+        groups.get(category).append(row);
       }
+      if (!groups.size) results.append(make('p', metrics.length ? 'No matching metrics.' : 'Discover metrics to populate this list.', 'desk-muted'));
     }
     input.oninput = filter;
     filter();
-    body.append(input, results);
+    target.append(input, results);
   }
 
   function render() {
     if (!panel.matches(':popover-open')) return;
     for (const button of nav.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.textContent === view));
+    if (body.getAttribute('aria-label') !== view) {
+      body.setAttribute('aria-label', view);
+      body.scrollTop = 0;
+    }
     body.replaceChildren();
     if (view === 'Builder') return builder();
     if (view === 'Account metrics') {
-      body.append(action('Discover account metrics', discover), make('p', lastDiscovery ? `Last discovery ${new Date(lastDiscovery).toLocaleString()}` : 'Read the metric choices available in Meta’s picker.'));
+      body.append(action('Discover account metrics', discover, 'small desk-primary'), make('p', lastDiscovery ? `${available.length} entries · Updated ${new Date(lastDiscovery).toLocaleString()}` : 'Browse metrics available at this reporting level.', 'desk-muted'));
       return searchable(available);
     }
     if (view === 'Preferences') {
@@ -176,16 +208,29 @@ export function createReportingDesk({ shadow, controller, context, getLibrary, s
       body.append(action('Open extension settings', () => runtime({ action: 'openColumnSettings' })));
       return;
     }
-    body.append(action('Capture current column view', capture));
-    for (const preset of getLibrary().presets.filter(({ enabled }) => enabled)) {
-      const row = make('div', '', 'desk-row desk-preset-row');
-      row.append(action(`${preset.name} · ${preset.columns.length}`, () => selectPreset(preset)),
-        action('Edit copy', () => {
+    const saved = view === 'Saved';
+    if (!saved) body.append(action('Capture current column view', capture, 'small desk-primary'));
+    const library = getLibrary();
+    const presets = library.presets.filter(({ enabled, origin }) => enabled && (saved ? origin === 'custom' : origin === 'default'));
+    const groups = make('div', '', 'desk-groups');
+    for (const category of library.categories) {
+      const entries = presets.filter((preset) => preset.category === category.id);
+      if (!entries.length) continue;
+      const group = make('section', '', 'desk-group');
+      group.append(make('h2', category.name));
+      for (const preset of entries) {
+        const row = make('div', '', 'desk-row desk-preset-row');
+        const apply = action(preset.name, () => selectPreset(preset), 'desk-preset-name');
+        apply.append(make('small', `${preset.columns.length} ${preset.columns.length === 1 ? 'column' : 'columns'}`));
+        row.append(apply, action('Edit copy', () => {
           if (columns.length && !confirm('Replace the unsaved builder columns?')) return;
           columns = structuredClone(preset.columns); name = `${preset.name} copy`; view = 'Builder'; render();
         }));
-      body.append(row);
+        group.append(row);
+      }
+      groups.append(group);
     }
+    body.append(presets.length ? groups : make('p', 'No saved views yet. Capture the current view or build a preset to get started.', 'desk-muted'));
   }
 
   async function open() {
@@ -203,7 +248,7 @@ export function createReportingDesk({ shadow, controller, context, getLibrary, s
     closeButton.focus();
   }
 
-  return { open, close, render, panel, confirmPreview, progress(message) { status.textContent = message; }, preferences(value) {
+  return { open, close, capture, render, panel, launcher, confirmPreview, progress(message) { status.textContent = message; }, preferences(value) {
     preferences = value; launcher.hidden = !preferences.launcher;
   } };
 }

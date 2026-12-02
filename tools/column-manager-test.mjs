@@ -27,7 +27,7 @@ test('retains nested wrappers, distinct variants, and repeated reporting paramet
 });
 
 test('retains the exact default metric order and deduplicates catalog rows', () => {
-  assert.deepEqual(DEFAULT_PRESETS.map(({ columns }) => columns.length), [38, 53, 10, 10, 10, 8, 8, 5, 5, 16, 8, 17, 2, 27, 36, 67]);
+  assert.deepEqual(DEFAULT_PRESETS.map(({ columns }) => columns.length), [38, 53, 10, 10, 10, 8, 8, 5, 5, 16, 8, 17, 2, 27, 67]);
   assert.deepEqual(DEFAULT_PRESETS.find(({ name }) => name === 'Just spend').columns, ['name', 'spend']);
   assert.equal(new Set(NATIVE_METRICS.map(([id]) => id)).size, NATIVE_METRICS.length);
   assert.ok(NATIVE_METRICS.every(([id]) => !id.startsWith('_custom:')));
@@ -58,6 +58,38 @@ test('requires read-back of the exact order and exposed conversion configuration
   assert.deepEqual(result.missing, ['Purchases']);
   assert.deepEqual(result.configurationUnverified, ['Purchases']);
   assert.deepEqual(verifyColumns(ready, unconfigured.filter(({ label }) => label !== 'Purchases')).configurationUnverified, []);
+});
+
+test('recovers live Campaigns identifiers for legacy labels without guessing custom metrics', () => {
+  const columns = [
+    { label: 'Actions' }, { label: 'Ad set name' }, { label: 'Last significant edit' },
+    { label: 'Bid strategy' }, { label: 'Campaign ID' }, { label: 'Creative diversity' },
+    { label: 'Cost per 1,000 Meta Accounts reached' },
+    { label: 'Hook Rate', type: 'custom' },
+  ];
+  const discovered = columns.map(({ label }) => ({ label, id: '', accountId: context.accountId, level: context.level }));
+  const plan = resolveColumns({ columns }, context, discovered);
+  assert.deepEqual(plan.ready.map(({ id }) => id), ['name', 'recommendations_guidance', 'campaign_name', 'bid', 'campaign_group_id',
+    'creative_diversity_label', 'cpp']);
+  assert.deepEqual(plan.skipped.map(({ label }) => label), ['Last significant edit', 'Hook Rate']);
+  assert.match(plan.skipped[1].reason, /visible in the destination picker/i);
+  const rendered = ['Campaign', 'Actions', 'Ad set name', 'Bid strategy', 'Campaign ID', 'Creative diversity',
+    'Cost per 1,000 Meta Accounts reached'].map((label) => ({ label }));
+  assert.equal(verifyColumns(plan.ready, rendered).verified, true);
+  assert.equal(verifyColumns(plan.ready, rendered.filter(({ label }) => label !== 'Actions')).verified, false);
+  assert.equal(verifyColumns([plan.ready[0], ...plan.ready.slice(2)], rendered).verified, true);
+});
+
+test('offers native selection only for a unique enabled destination custom metric', () => {
+  const columns = [{ label: 'Hook Rate' }, { label: 'Hold Rate', type: 'custom' }, { label: 'Ad set name' }];
+  const discovered = [
+    { label: 'Hook Rate', source: 'custom' },
+    { label: 'Hold Rate', source: 'custom', disabled: true },
+    { label: 'Ad set name', source: 'account' },
+  ].map((row) => ({ ...row, id: '', accountId: context.accountId, level: context.level }));
+  const plan = resolveColumns({ columns }, context, discovered);
+  assert.deepEqual(plan.skipped.filter(({ nativeSelection }) => nativeSelection).map(({ label }) => label), ['Hook Rate']);
+  assert.equal(resolveColumns({ columns }, context, [...discovered, discovered[0]]).skipped.some(({ nativeSelection }) => nativeSelection), false);
 });
 
 test('verifies the four live video labels while retaining unresolved capture rows', () => {
@@ -96,7 +128,7 @@ test('versions imports, rejects malformed schemas, and restores missing defaults
   state.presets.pop();
   restoreDefaults(state);
   assert.equal(state.presets[0].name, 'Edited default');
-  assert.equal(state.presets.length, 16);
+  assert.equal(state.presets.length, 15);
   assert.throws(() => importLibrary({ ...exportLibrary(state), version: 100 }));
   assert.throws(() => importLibrary({ ...exportLibrary(state), presets: [{ ...state.presets[0], columns: ['name', 'name'] }] }), /duplicate/i);
   assert.throws(() => importLibrary({ ...exportLibrary(state), presets: [{ ...state.presets[0], category: 'missing' }] }), /category/);
@@ -119,7 +151,11 @@ test('serializes storage changes, declines stale edits, and merges partial catal
   try {
     await Promise.all([readLibrary({ persist: true }), readLibrary({ persist: true })]);
     assert.deepEqual(cache.adopsColumnLegacyBackupV1, cache.accountColumnPresetsV1);
-    assert.equal(cache[LIBRARY_KEY].presets.length, 17);
+    assert.equal(cache[LIBRARY_KEY].presets.length, 16);
+    cache[LIBRARY_KEY].presets.push({ id: 'default-15', origin: 'default' }, { id: 'saved-copy', origin: 'custom' });
+    const current = await readLibrary();
+    assert.ok(!current.presets.some(({ id }) => id === 'default-15'));
+    assert.ok(current.presets.some(({ id }) => id === 'saved-copy'));
     await Promise.all([editLibrary((state) => { state.presets[0].enabled = false; }),
       editLibrary((state) => { state.presets[1].name = 'Changed'; })]);
     assert.equal(cache[LIBRARY_KEY].presets[0].enabled, false);

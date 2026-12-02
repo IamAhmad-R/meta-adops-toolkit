@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.3.0
+
+- Moved quick capture and saved views to the top of Column Presets. Added a round, optional Reporting Desk launcher and click-outside dismissal.
+- Fixed wheel scrolling in Reporting Desk and Saved views. Capture now reads complete virtualized selections and preserves custom formulas exposed by Meta.
+- Expanded account metric discovery through Meta’s Show all metrics control. Custom metric matches without a verified identifier can be selected in Meta’s picker for review and saving.
+- Verified six Campaigns URL mappings, including Actions, Ad set name, Campaign ID, and Creative diversity. Retired the built-in Barry’s everyday view.
+- Updated migration instructions so v1.x users can install the current ZIP in place after the repository rename.
+
 ## v2.2.0
 
 - Added an inline Column Presets menu and Reporting Desk for Ads Manager, plus a full preset library in Settings.
