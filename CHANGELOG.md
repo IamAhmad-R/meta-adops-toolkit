@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.3.2
+
+- Deep Research preserves unambiguous CTA, headline and destination metadata when carousel links differ only by a Facebook click ID. Meaningful query parameters and distinct destinations remain separate.
+- Deep Research retains recovered launch dates, incremental pagination, connection recovery and partially saved results. The collector reuses shared DOM lookups within a scan and reports collection diagnostics for troubleshooting.
+- Existing authenticated tests saved the same 859 ads across all three compared builds. Phase 3A completed more slowly than the baseline in `ALL`, while Phase 2 completed faster in the matched `PK` comparison. The slower `ALL` timing remains unattributed. The project owner waived further authenticated performance verification for this release.
+
 ## v2.3.1
 
 - Fixed Ad Library brand links that could send similarly named advertisers to the same Page. Direct links keep their Page IDs. Ambiguous links fall back to a search for the complete advertiser name.

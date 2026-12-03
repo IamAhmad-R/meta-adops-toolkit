@@ -173,8 +173,9 @@ export async function compareResearchCheckpoint(harness, { growing = false, boun
       return;
     }
     if (growing) {
-      for (const checkpoint of checkpoints) {
-        const result = await measureResearch(harness, resolve(root, checkpoint, 'extension'), { html: growingFixture });
+      for (const checkpoint of [...checkpoints, 'candidate']) {
+        const extension = checkpoint === 'candidate' ? undefined : resolve(root, checkpoint, 'extension');
+        const result = await measureResearch(harness, extension, { html: growingFixture });
         console.log('     Growing research '+checkpoint+' '+JSON.stringify(result));
         assert.equal(result.status, 'exhausted');
         assert.equal(result.hiddenTransitions, 0);

@@ -6,6 +6,142 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-03 — Deep Research development finalization
+
+**Final implementation.** `0a8f2ad` fixes the reproduced carousel omission. The reader compares destination identity after removing only `fbclid`, retaining the spelling and order of other query parameters and preserving fragments. Identical raw destinations keep the original link and selection behavior. Links that differ only by click ID yield a shared destination and retain only CTA and headline values supported across those links. Separate products and meaningful query variants remain distinct. The Chromium fixture covers identical and tracking-only links, meaningful query parameters, multiple destinations, and conflicting grouped creative metadata. Historical live link equality for `1058158197278812` remains unknown.
+
+**Preserved behavior.** Retained Phase 2A launch-date recovery, Phase 2B incremental DOM collection and Phase 3A’s per-scan rejection cache. Heartbeats, reconnects, request replay, partial persistence, adaptive scroll safeguards, termination policy and diagnostics retain their existing behavior. The 48 recovered launch dates were verified against native evidence. Platform and other unavailable metadata remain blank. `342ded8`, `f2935d9` and `aec8a0d` remain rollback checkpoints.
+
+**Existing live evidence and owner decision.** All `ALL` builds saved the same 859 distinct Library IDs in the same 29 batches with zero duplicates, persistence losses or communication failures. Completion was 138.537 s (A), 149.795 s (B) and 174.783 s (C). C reduced measured card-boundary lookup by 90.5% from B. In the matched `PK` pair, Phase 2 collected the same 824 IDs and completed 7.058 s sooner than the baseline. The slower `ALL` completion remains unexplained. The adaptive idle budget ranges from 12–30 s and accounted for most of the longer final wait. Native request timing, rendering and scheduling were not separately measured. The project owner explicitly waived additional authenticated performance verification. Manual repeats, native network profiling, Phase 2C adoption and further performance tuning are deferred.
+
+**Readiness.** `npm run check`, `npm test` and all 23 Chromium checks passed, covering metadata, DOM replacement, delayed final batches, genuine stalls, connection recovery, duplicate prevention and partial-result persistence. The dropped-reply fixture saved all 880 expected IDs. Functional release preparation is supported by those results and the existing live coverage. Live performance readiness remains unverified. The `ALL` runs retained partial results after `Source stalled` and provide no proof of native exhaustion.
+
+**Controlled Chromium benchmarks.** The growing-DOM candidate saved all 880 expected ordered records in 264 moves, with no timeouts or missing fixture dates or platforms. It reached the last ID at 17.286 s and the explicit fixture end at 17.373 s. The two growing-grid boundary pairs matched all discovered and persisted IDs and the full normalized record hash against `f2935d9`. Each performed 264 moves with no timeout. Mean card-boundary lookup fell from 436.35 to 42.95 ms, and mean scan time fell from 617.50 to 211.85 ms. These measurements apply to the fixtures. The heap deltas moved in opposite directions across the pairs.
+
+**Release scope.** Prepared `v2.3.2` as a patch with the manifest, Ads Library build marker, package version and release notes aligned. Its LF collection SHA-256 is `1f520bd738c68b7086b648d4ba783e452627a21d6d23ed17146d084fa2f20a27`. Publication requires separate explicit approval.
+
+## 2026-12-03 — Native pagination latency and CTA reproduction
+
+**Evidence at the time.** The authenticated ALL exports showed identical ordered discovery and persistence for all 859 IDs and 29 batches. The combined 28 boundary-to-discovery windows were 67.008 s (A), 74.318 s (B) and 95.721 s (C). B and C spent 3,100.6 ms and 679.3 ms in measured reader scans through final discovery, and their dashboard writes totaled 965.2 ms and 1,132.1 ms. Those measurements do not explain the 21.403 s increase across post-boundary windows from B to C. A has no comparable reader or write profile. The owner later waived the proposed reverse-order repeat and profiling runs.
+
+**Passive reference.** The desktop downloader registers a Playwright response handler before navigation and lets the page paginate via scrolling, with bottom nudges, stability checks and an 800-step cap. The observer filters response URLs, buffers at most two bodies concurrently, checks advertised size before reading when available and checks actual size after buffering against a 64 MiB limit. A missing size header therefore leaves the read itself unbounded by that check. Its body parsing and timing are unnecessary for this investigation. The useful pattern is to attach a timing observer before the scroll and leave request creation to the native page. See [desktop capture](https://github.com/IamAhmad-R/AdLibrary-Bulk-Downloader/blob/main/src/main/services/pipeline/capture.ts) and [response reader](https://github.com/IamAhmad-R/AdLibrary-Bulk-Downloader/blob/main/src/main/services/pipeline/capture-responses.ts).
+
+The isolated Phase 2C `tools/research-shadow.mjs` filters successful same-origin fixture fetch/XHR responses with a valid declared length of at most 256 KiB and limits reads to two at a time. Its `receivedAt` is recorded after body buffering and JSON parsing. It marks availability to the experiment and cannot supply request start, first byte or browser response-end timestamps. Its synthetic comparison also combines dashboard wall-clock start with source-reader elapsed time. Align clock origins before comparing live intervals. Keep Phase 2C fixture-only.
+
+**Deferred measurement plan.** A separate undocked DevTools recording could align native Fetch/XHR and render activity to reader discovery using shared scroll anchors and ordered batches. This was documented as a measurement option and is deferred. See [Chrome Network timing](https://developer.chrome.com/docs/devtools/network/reference) and [Chrome Performance tracks](https://developer.chrome.com/docs/devtools/performance/reference/).
+
+| Stage | Observable evidence |
+| --- | --- |
+| 1. Reach pagination boundary | Collector scroll position and viewport against the document height, aligned to the Performance scroll sequence. The site's actual trigger may precede the bottom. |
+| 2. Native request initiation | Request start and initiator in the trace. Track browser queueing before send separately where reported. |
+| 3. First response byte | Network timing and TTFB. Server work and transit are bundled in TTFB. |
+| 4. Response finishes | End of content download. Rendering can start before this on streamed responses. |
+| 5. Native rendering begins | Main-thread scripting, layout and paint around the response. Mark a render start only where attributable to the matching batch. |
+| 6. IDs available in DOM | Current exports do not timestamp insertion. A screenshot or first render containing the records provides an upper bound when visible. |
+| 7. MutationObserver delivery | Current exports time queued mutation processing. Independent delivery time requires an identifiable callback with a shared clock. |
+| 8. Reader discovery | Ordered `discovered` groups, `reader-performance` and card lookup/scan duration where instrumented. The discovery event is emitted with the completed batch. |
+| 9. Extraction completes | Completed reader batch bounds extraction. `cardReadMs` and nested `metadataMs` profile work, without separate pre-extraction ID timestamps. |
+| 10. Dashboard persists | Compare the saved IDs to the emitted batch. B and C report aggregate IndexedDB write time, without per-batch commit timestamps. |
+
+Use paired frame and timer initiator markers to estimate browser scheduling delay when identifiable. Frame wait, request duration and rendering are different intervals and may overlap.
+
+**Final wait.** Times below are relative to the last discovered ID. Every run logged one height update from the final batch, reached the bottom, retried once and returned to waiting. No later height increase, confirmed native loading during the retry, explicit end or communication failure accounts for the rest of the tail.
+
+| Event | A | B | C |
+| --- | ---: | ---: | ---: |
+| First bottom wait | 3.113 s | 3.034 s | 2.728 s |
+| Recovery starts | 8.077 s | 8.696 s | 8.291 s |
+| Back to bottom waiting | 8.246 s | 8.828 s | 8.636 s |
+| Time after that final transition | 15.498 s | 22.955 s | 26.380 s |
+| Total post-discovery time | 23.744 s | 31.783 s | 35.016 s |
+
+All runs reported `Source stalled`. The shared collection clock gives idle time a 12–30 s range based on a weighted recent batch duration. After the final discovery, the first idle reply also reports progress from the final height increase and forward scroll. The recovery nudge revisits the same maximum offset and no later growth is logged. Subtracting the transport's 8 s grace from the final `request-start` timeout puts the scheduled idle deadline 15.659 s, 22.923 s and 26.326 s after the first idle reply in A, B and C respectively. Completion followed that deadline by 53 ms, 176 ms and 407 ms. The scheduled budget therefore explains most of the longer tail. The final excess includes reader timer and reply delivery plus dashboard dispatch, whose individual timestamps are unavailable. Prior batch timings and the first idle reply may themselves include native loading and scheduling delays. A lacks a probable-end path. In B/C the recent sizes were 30, 30, 30 and 27. The last size fails the strict `2 × last < min(previous three)` condition, so the stable-list recovery test cannot return probable end. There is no independent exhaustion evidence establishing that 27 should count as a short batch. Preserve the existing protection for late final batches.
+
+**CTA reproduction.** The earlier native snapshot had seven `Order Now` links for `1058158197278812`, with one shared path and the baseline headline. Its audit did not capture full link equality. A Chromium fixture that varied only `fbclid` across equivalent links reproduced omission of CTA, destination and headline before normalization. The fixture established the cause for that input shape. The historical links lack the evidence needed to establish the cause for the live omission.
+
+**Verification.** Recomputed the three isolated build fingerprints and confirmed the rollback checkpoints. `npm run check`, `npm test`, `git diff --check` and all 23 local Chromium checks passed. The only changes for this investigation are the project notes and the Chromium fixture. HEAD remains `aec8a0d`.
+
+## 2026-12-03 — Authenticated ALL Run B and three-build comparison
+
+**Identity and conditions.** The supplied diagnostic `meta-adops-collection-diagnostics.json` matches `f2935d9` LF. The expected four-file SHA-256 is `9897c0c06a939723ead7526d8d6dd9c59c5d569195a3367e19c00c6e564f9d8d`. The supplied saved-session CSV matches its trace. All three CSVs identify Nutrifactor `102621872842707`, `country=ALL`, active ads, all media and descending impressions, with the 1,000 limit recorded in each trace. The run order was A, C, B. B began 27m 44.138s after A and 16m 25.128s after C. The reported viewport height was 695 px throughout. All three made 289 forward moves and one recovery nudge, with the same starting and final document heights. The exports do not record viewport width, zoom or display scaling.
+
+**Coverage.** A, B and C each discovered and persisted the same 859 distinct Library IDs in identical order, and all 29 batch lists matched exactly. Each JSON discovery and persistence list matches its CSV. No duplicates, missing records, extras, or communication failures were present. All three ended `Source stalled` and retained partial results. No run verified native exhaustion.
+
+| Metric | A `342ded8` | B `f2935d9` | C `aec8a0d` |
+| --- | ---: | ---: | ---: |
+| 118 IDs, first batch at or above 100 | 10.506 s | 8.718 s | 10.561 s |
+| 263 IDs, at or above 250 | 24.965 s | 25.516 s | 27.292 s |
+| 503 IDs, at or above 500 | 50.720 s | 56.566 s | 59.327 s |
+| 772 IDs, at or above 750 | 94.424 s | 98.875 s | 110.363 s |
+| Last ID | 114.793 s | 118.012 s | 139.767 s |
+| Total completion | 138.537 s | 149.795 s | 174.783 s |
+| Delay after last ID | 23.744 s | 31.783 s | 35.016 s |
+| Discovery to next bottom crossing, 28 intervals | 47.759 s | 43.665 s | 44.023 s |
+| Bottom crossing to next discovery, 28 intervals | 67.008 s | 74.318 s | 95.721 s |
+| Median bottom crossing to next discovery | 2.2465 s | 2.6065 s | 2.8575 s |
+| Card-boundary lookup through last ID | unavailable | 2,627.9 ms | 249.3 ms |
+| Reader scan through last ID | unavailable | 3,100.6 ms | 679.3 ms |
+
+**Timing isolation.** B took 3.219 s longer to its last ID than A and 11.258 s longer overall. The post-discovery tail accounts for 8.039 s of that increase. B logged its final transition back to bottom waiting 8.828 s after the last ID, and spent another 22.955 s there before ending. C took 21.755 s longer to its last ID than B. Its cumulative bottom-to-discovery window was 21.403 s longer, including 10.717 s in the 802-to-832 interval alone (3.580 s in B and 14.297 s in C). C was slower after the boundary in 18 of 28 intervals versus B. These windows include native delivery, rendering and reader scheduling. The exports contain no native response clock. B and C put 37.436 and 37.167 s respectively into logged frame waits through final discovery. These are elapsed times, not CPU. B completed 34 of 34 requests and C completed 36 of 36. Both recorded no timeouts or reconnects. The same 859-card workload shows 90.5% less measured card lookup and 78.1% less reader scan time in C, but the run order and single samples per build do not establish what caused the wall-time difference.
+
+**Metadata comparison.** B and C retained the same 859 launch dates, including the 48 absent in A. Platforms and end dates remained blank in all three. Repetition metadata, advertiser, active status and primary text matched throughout. B and C differed on two CTA values, 13 changed destinations plus one added and one lost, 12 changed headlines plus one added and one lost, and one media classification. For `1058158197278812`, the previously audited blank CTA, headline and destination occur in B as well as C. For `1082975968076655`, only C exported the CTA supported by the later native snapshot. B alone reported `Order now` and a headline for `1857922552291993`. A and C left both blank. These observations do not establish which variant each run rendered. Preserve verified launch dates and unknown platforms.
+
+**Assessment at the time.** All three builds had authenticated `ALL` exports. Coverage, retention and communication passed. Comparable release performance remained unverified, and a counterbalanced repeat and passive timing were proposed before the owner waived further authenticated runs.
+
+## 2026-12-03 — ALL pagination and native metadata investigation
+
+**Run B readiness at the time.** The 79 files in the isolated `phase2-f2935d9` folder were verified against the Git archive. Its expected LF SHA-256 is `9897c0c06a939723ead7526d8d6dd9c59c5d569195a3367e19c00c6e564f9d8d`. The isolated A and C folders also matched their archives. Run B was later completed, as recorded above.
+
+**Pagination.** In the 28 corresponding intervals, the median time from the first observed bottom crossing to the next discovered batch was 2.2465 s in A and 2.8575 s in C. C was slower in 23 of the 28 intervals. Its 802-to-832 interval took 14.297 s after the boundary versus 3.074 s in A and accounts for 11.223 s of the 28.713 s total increase after the boundary. The traces contain scroll, reader, and discovery events. No captured height-increase event falls between the paired bottom crossing and next discovery. The height events can arrive after discovery, so they cannot timestamp native rendering here. The connected DOM reader had no resource timing or observer API for passive live capture. The trace's observer timing measures time spent processing queued mutations and does not measure delivery latency. Source-side frame waiting, native response timing, and reader-request duration have different scopes.
+
+**Post-discovery tail.** Relative to the final ID, A/C first logged waiting at the bottom at 3.113/2.728 s, retried at 8.077/8.291 s, and returned to bottom waiting at 8.246/8.636 s. Both traces moved up and back exactly once with no loading flag on the retry moves. A then spent 15.498 s and C 26.380 s after the last logged state transition. That difference of 10.882 s accounts for nearly all of the additional 11.272 s tail. A returned four idle replies after the last cards and C returned five. No later loading or height event was recorded, and the connection stayed healthy. Both revisions use the same idle clock, which weights recent batch times. The longer idle budget is consistent with slower observed batches. C's last four batch sizes were 30, 30, 30 and 27, so it did not qualify for the strict less-than-half probable-end rule. No timeout or completion behavior changed.
+
+**Native metadata audit.** Checked all 17 affected Library IDs in the still-open authenticated `ALL` results without opening their destination links. The 15 changed product paths and 14 changed headlines in C match the currently rendered creative. Each of those 15 cards says `This ad has multiple versions`. The snapshot verifies the current variant and cannot determine which variant A rendered. The new CTA for `1082975968076655` is supported by the current Magnesium Glycinate carousel and its `Order Now` links. The card for `1058158197278812` currently also shows `Order Now`, with Bzolve Chewables carousel links and the baseline headline. C's blank CTA, destination and headline on that ID differ from the current card. The run-time card state and reproducibility of the omission remain unknown. Preserve the 48 verified launch-date improvements and keep unlabeled platforms unknown.
+
+**Passive profiling was considered.** A trace could align existing native requests with matching reader batches. Further profiling was deferred at development finalization.
+
+**Assessment at the time.** The deployment decision was deferred while Run B was unavailable. The working tree changes then were confined to project notes.
+
+## 2026-12-03 — Authenticated ALL runs A and C
+
+**Builds and settings.** Recomputed the four-file collection fingerprints. `baseline.json` matches `342ded8` LF (`b65fa7d4e0c3771f32386231de05785f9266071b6b9d7164ca1c8b09ee4f3798`). `regular.json` matches `aec8a0d` Windows CRLF (`395772582fa7e9ce24d669721b434b518399e9bc9f4e710b89fd97280a67e45a`). This explains the different fingerprint from the isolated LF candidate folder. Both CSVs identify the original Nutrifactor page `102621872842707`, `country=ALL`, active ads, all media, page search and descending impressions. Each trace records the 1,000-ad limit. Starts were 11m 19.010s apart. Both used a 695 px logged viewport height. Viewport width, zoom and display scaling are outside these exports. No live `f2935d9` `ALL` export accompanied the pair.
+
+**Coverage and milestones.** Exact comparison as text IDs found 859 discovered IDs, 859 saved trace IDs and 859 CSV IDs per run, in identical order across both runs. All 29 discovery batches matched in membership and order. There were zero duplicates, lost records or extra records. Both runs preserved a partial result and ended with `Source stalled`. Neither observed explicit native exhaustion.
+
+| Milestone | A `342ded8` | C `aec8a0d` |
+| --- | ---: | ---: |
+| 118 IDs (first batch at or above 100) | 10.506 s | 10.561 s |
+| 263 IDs (at or above 250) | 24.965 s | 27.292 s |
+| 503 IDs (at or above 500) | 50.720 s | 59.327 s |
+| 772 IDs (at or above 750) | 94.424 s | 110.363 s |
+| Last ID, 859 | 114.793 s | 139.767 s |
+| Completion | 138.537 s | 174.783 s |
+| Delay after last ID | 23.744 s | 35.016 s |
+
+**Viewport and waiting.** Both document scrollers started at 5,626 px and finished at 134,740 px, with 289 forward moves and one recovery nudge each. Median forward distance was 486.4 px in both. In C, loading blocked 233 forward attempts and no recognized semantic card blocked 56, leaving zero larger-step attempts eligible. Across the 28 corresponding pagination intervals, previous discovery to bottom crossing was 47.759 s in A and 44.023 s in C. Bottom crossing to next discovery was 67.008 s in A and 95.721 s in C. C spent 28.713 s longer in that window. The single 802-to-832 interval accounted for 11.223 s of that difference, with a 3.074 s wait in A and 14.297 s in C. Through the last ID, A/C state elapsed time was 45.284/39.723 s advancing, 64.275/93.680 s awaiting and 5.233/6.368 s in capture. These are wall-time measurements. Native response arrival was unavailable, so the post-boundary time cannot be attributed exclusively to Meta. Both builds use the same idle clock, which weights recent batch duration. The longer post-discovery tail is consistent with that policy under slower observed batches.
+
+**Processing and communication.** C recorded 249.3 ms of card-boundary lookup, 360.9 ms of card extraction, 58.4 ms of metadata within extraction, and 679.3 ms of total reader scans through the final discovery. It logged 7,760 boundary text reads, 830 cache hits, and 37.167 s of frame waiting. Dashboard normalization, writes, publication and analytics took 78.2, 1,132.1, 115.7 and 135.1 ms. Publication includes the final preview. A lacks a detailed reader profile. Neither export contains directly measured CPU or heap. Both completed 36 of 36 requests without timeouts, reconnects or replay. Median card request time was 3.275 s in A and 4.006 s in C. All recorded reader-state transitions were visible and focused. C's initial hidden-to-visible handoff ended before the first scroll.
+
+**Metadata.** All 811 populated baseline launch dates matched and 48 became populated. Both runs kept platforms and end dates blank for all 859 records. Repetition and media type matched exactly, as did advertiser, active status and primary text. CTA casing normalized on 75 records, and one CTA appeared while another became blank. The exports also contain 15 changed destination paths on the same host, 14 changed headlines, and one added and one lost value in each of those two fields. Native evidence from these sessions is needed to explain those differences.
+
+**Release assessment at the time.** C was 21.8% slower to the final ID and 26.2% slower overall in this pair. Exact coverage, persistence and communication passed. The pair could neither isolate Phase 3A from Phase 2 nor separate native loading, browser scheduling and reader processing. Run B was later completed. The owner waived further repeats.
+
+## 2026-12-03 — Authenticated ALL release verification setup
+
+**Builds.** Verified all 79 files in each unpacked Manifest V3 build byte for byte against its Git archive. All have source version `2.3.1`. The hashes below are the expected collection fingerprints for these exact LF archive folders. Windows checkouts with CRLF may report different fingerprints for the same revision.
+
+| Run | Checkpoint | Unpacked extension folder | Expected collection SHA-256 |
+| --- | --- | --- | --- |
+| A | `342ded8` | `D:\opencode\meta-ads-ops-toolkit\analysis\deep-research-controlled\baseline-342ded8` | `b65fa7d4e0c3771f32386231de05785f9266071b6b9d7164ca1c8b09ee4f3798` |
+| B | `f2935d9` | `D:\opencode\meta-ads-ops-toolkit\analysis\deep-research-controlled\phase2-f2935d9` | `9897c0c06a939723ead7526d8d6dd9c59c5d569195a3367e19c00c6e564f9d8d` |
+| C | `aec8a0d` | `D:\opencode\meta-ads-ops-toolkit\analysis\deep-research-controlled\phase3a-aec8a0d` | `0a10a391bae18b064ff83f580426fa4092066fd20346c30ea38d000cb42e2c3f` |
+
+**Collection setup.** The benchmark used the original [active Nutrifactor ALL search](https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=ALL&is_targeted_country=false&media_type=all&search_type=page&sort_data%5Bdirection%5D=desc&sort_data%5Bmode%5D=total_impressions&view_all_page_id=102621872842707) with a 1,000-ad limit and collection diagnostics. Chrome's extension dashboard URL restriction required manual exports.
+
+**Evidence at setup.** The matched `PK` exports were the available paired live evidence at this point, and the 880-ID exports were Chromium fixtures. The authenticated `ALL` comparison was completed later and is recorded above.
+
+**Regression status.** Reran `npm run check` and `npm test` successfully. The prior 22-check Chromium run applies to the same `aec8a0d` production and test sources. No new synthetic benchmark was needed. Verified that `342ded8`, `f2935d9` and `41316f3` remain in the current history.
+
 ## 2026-12-03 — Phase 3A per-scan card-boundary rejection cache
 
 **Implementation.** A `WeakSet` of DOM elements now lives inside one synchronous dirty-scope flush or full reconciliation. Card lookup reuses shared-ancestor rejection only for more than 80,000 text characters or multiple distinct Library IDs. The reader still checks current visibility and navigation boundaries. A single different ID, repeated instances of the same ID, and other card-context decisions are evaluated during each lookup. Native insertions, replacements, root changes and later recovery or reconnect passes each get fresh state. The cache holds no DOM references past a scan. Diagnostic profiles count ancestor text reads and cache hits.
@@ -25,9 +161,45 @@ rules live in `MASTER_CLAUDE.md`.
 | Time to last ID | 17.455 s | 16.878 s |
 | Total completion | 17.542 s | 16.970 s |
 
-The completion heap samples moved in opposite directions between pairs, so the mean provides no sustained-memory conclusion. The fixture timings provide no live speed estimate. The latest authenticated paired result is still the previous PK benchmark. Chrome's extension-dashboard URL restriction and the absence of fresh `ALL` exports leave matched live verification pending. The Phase 3A Windows checkout fingerprint is `395772582fa7e9ce24d669721b434b518399e9bc9f4e710b89fd97280a67e45a`. Preserve the `342ded8` and `f2935d9` checkpoints and the release gate.
+The completion heap samples moved in opposite directions between pairs, so the mean provides no sustained-memory conclusion. The fixture timings provide no live speed estimate. The previous PK benchmark was the only matched live comparison at that point. The `ALL` results were added later. The Phase 3A Windows checkout fingerprint was `395772582fa7e9ce24d669721b434b518399e9bc9f4e710b89fd97280a67e45a`.
 
 **Regression verification.** `npm run check`, `npm test`, the existing growing-DOM benchmark and all 22 Chromium checks passed. The new replacement test first rejects a shared grid containing two distinct IDs, then accepts the same grid element after its children are replaced with one new card. It verifies the boundary-specific headline, duplicate-ID handling and grouped repetition metadata. The full suite also exercised the native grid, delayed final batch, source stall, full-width and nested/recycled scrollers, cancellation and partial persistence. The slow pagination fixture retained all 880 IDs after a dropped reply in 169.477 seconds.
+
+## 2026-12-03 — Phase 3 native card verification and lookup profiling
+
+**Matched `ALL` status.** Opened the original authenticated Nutrifactor search and verified the `ALL` country, active status, page ID and descending-impressions parameters. Meta displayed about 870 results at a 1,536 × 695 viewport. The prior `ALL` traces remain unmatched, and no fresh paired trace or CSV was available. Chrome's extension-dashboard URL restriction still requires manual collection and export. The verified `PK` pair remains the latest matched performance result. Production behavior was held at `f2935d9`.
+
+**Native metadata.** In the authenticated `PK` tab, compared the native date lines by Library ID against all 48 dates gained in the matched candidate CSV. All agreed, with the native lines rendered as `Started running on Dec 2, 2026 · Total active time 8 hrs` or the corresponding date and duration. The legacy exact-line matcher rejected that suffix. In the `ALL` tab, the inspected platform rows contained 1–5 inline 12 × 12 SVGs under presentation wrappers. Attribute checks found no platform names in inline labels, ARIA descriptions, SVG titles or descriptions, image attributes, or semantic text. The only row text beyond `Platforms` was zero-width content. The native Ad Details overlay for `1071565888999329` also showed the `Platforms` heading without platform names or labeled icons. Hover-only tooltip labels were not verified. Keep platform values unknown for this markup rather than assigning names from icon shape or order.
+
+**Adaptive scrolling.** The first eight `ALL` cards were nonsemantic `div` grids, about 351 px wide in the 1,536 px viewport, with no `article`, `role=article`, or `data-ad-card` on the inspected ancestry. This confirms the semantic guard on the native layout. Widening the predicate alone would still fail the full-width guard. No visible loading signal was present in the idle snapshots, so they cannot classify the transient loading blocker recorded during the benchmark. Keep ordinary overlap and the loading guard until a live run establishes safe loading-time behavior.
+
+**Card-boundary lookup.** The `ALL` grid ancestor contained 14,128 text characters for 29 loaded cards. Several sampled cards in the 824-card `PK` grid reached the same shared ancestor containing 419,961 characters. `cardFor` reads the ancestor's full `textContent` before rejecting it by length or ID count. A synthetic Chromium profile of the existing function, with 24 lookups per block, took medians of 1.25, 7.10 and 21.90 ms at 30, 250 and 824 cards. At 824 cards, a separate instrumented run put about 1.11 of 1.22 ms per lookup in text reads. An isolated prototype remembered intrinsically rejected ancestors within one synchronous block and reduced grid text reads from 24 to one. Block medians were 0.90, 1.00 and 1.65 ms with the same 24 boundary elements at each size. The prototype stayed outside production. A later implementation should verify invalidation across mutations and recycled cards and measure end-to-end live benefit after the matched `ALL` baseline is captured.
+
+**Termination and regression coverage.** The matched `PK` run's final batch had 16 IDs after batches of 29–30, which fails the existing strict less-than-half short-batch check. Both runs lacked an explicit native end, so the current partial `Source stalled` status remains appropriate for the available evidence. Fixture commit `41316f3` adds Chromium scenarios based on the observed grid, suffix, and unlabeled icons. The delayed scenario saved all 18 IDs in 7.378 s and verified the explicit fixture end. The genuine stall retained all 15 IDs and ended partial in 18.069 s. `npm run check`, `npm test`, all 21 Chromium checks, and `git diff --check` passed. The existing real-time fixture also retained all 880 IDs after a dropped reply. No timing thresholds or coverage safeguards changed. The release gate remains open. Keep `342ded8` and `f2935d9` available and Phase 2C opt-in outside production.
+
+## 2026-12-03 — Matched authenticated PK benchmark
+
+**Build and scope.** Recomputed SHA-256 from the four production fingerprint files at each Git checkpoint. Baseline `342ded8` matched `b65fa7d4e0c3771f32386231de05785f9266071b6b9d7164ca1c8b09ee4f3798` (LF). Candidate `f2935d9` matched `5049d2a65b97b46ec8a5e86de58e0907da060c1b26bdf52951bfbf269d9e5e25` (CRLF). Both CSVs recorded Nutrifactor page `102621872842707`, `country=PK`, active ads, all media, page search, and descending impressions. Both traces specified a 1,000-ad limit and started 6m 9.636s apart. This pair covers a different country filter from the earlier `ALL` runs. The exports do not independently establish browser zoom, viewport width, or Meta's estimated result count.
+
+**Coverage and milestones.** The discovery, persistence and CSV lists across the four exports reconcile to the same 824 string IDs in the same order. All 28 discovery batches matched exactly. Each run had zero duplicates, losses, or extras. Both ended partial with `Source stalled`, without a verified native end.
+
+| Milestone | Baseline | Candidate |
+| --- | ---: | ---: |
+| 120 IDs (first batch at or above 100) | 6.816 s | 7.163 s |
+| 269 IDs (at or above 250) | 22.001 s | 21.182 s |
+| 509 IDs (at or above 500) | 46.935 s | 44.851 s |
+| 778 IDs (at or above 750) | 88.584 s | 81.754 s |
+| Last ID (824) | 97.680 s | 91.510 s |
+| Completion | 123.743 s | 116.685 s |
+| Delay after last ID | 26.063 s | 25.175 s |
+
+**Scroll and loading.** Both document scrollers used a 695 px viewport and grew from 5,668 to 129,392 px. Each made 279 forward moves and one recovery nudge. Median forward distance was 486.4 px in both. The candidate reported 0 of 279 eligible forward attempts. Loading was the first guard for 232 (83.15%) and no recognized semantic card for 47 (16.85%). Geometry guards were never reached. Loading was a visible signal and does not imply an outstanding request on every move. In 26 paired intervals with an observed bottom crossing, previous discovery to boundary took 41.745 / 35.107 s (baseline / candidate). Boundary to next discovery took 52.013 / 51.701 s, with medians of 2.009 / 1.908 s. The candidate saved 6.638 s before the boundary and 0.312 s after it on those intervals. The latter interval combines native loading, rendering, reader scheduling and extraction. The trace has no network arrival clock, and height events often followed ID discovery, so it cannot split those stages reliably. Pre-last-ID state wall time was 41.725 / 35.271 s in advance, 49.357 / 52.387 s in await and 6.601 / 3.858 s in capture. These state clocks measure elapsed time between transitions.
+
+**Processing and communication.** The candidate measured 2.867 s of scan elapsed time through the final discovery, including 2.437 s in `cardFor` and 0.367 s in card extraction. Metadata was 48.6 ms within extraction, including 21.8 ms for 824 platform queries. There were 2,276 scope scans, one root reconciliation at 22.1 ms, one root signal query, 27 scroll-candidate queries and zero revisited seen or pending markers. Mutation queuing took 40.7 ms. Card-boundary lookup rose from 0.80 ms per new card through 120 IDs to 5.68 ms per new card over the last 46 IDs. Extraction was 0.41–0.48 ms per card across the first four windows and 0.75 ms in the final window. `cardFor` reads ancestor text and layout and is shared with the baseline. The detailed timings cannot attribute the rise to a particular ancestor or DOM operation, or show that Phase 2 introduced it. Scheduled frame wait totaled 32.750 s through the final batch. Dashboard normalization, writes, progress publication, and analytics took 47.9, 1,050.2, 120.2 and 149.4 ms respectively. Progress publication includes the final preview. Baseline lacks this detailed profile, and neither trace measures CPU or heap. Each run completed 33 of 33 requests, with no timeouts, reconnects or replays. Median card request duration fell from 3.235 to 3.160 s, and maximum heartbeat gap fell from 5.652 to 4.787 s. All sampled reader state transitions were visible and focused. The candidate recorded a brief hidden-to-visible handoff before the first scroll.
+
+**Saved metadata.** Unknown launch dates fell from 48 to zero, and the 776 dates already populated matched exactly. Reported end dates and platforms were blank for all 824 records in both CSVs. CTA capitalization normalized for 59 IDs; one CTA was added. The candidate reported 762 `Order now`, 34 `Shop now` and 28 blank. Repetition agreed on all IDs, with ten values of 2, two of 3, and 812 unknown. Media filled 21 previously unknown values with 20 images and one carousel. Primary text, advertiser identity and active status matched across the pair. These observations verify CSV completeness and agreement. No native card evidence accompanied the exports to verify the added fields or explain the missing platform labels.
+
+**Release assessment.** The matched PK evidence does not reproduce an application-level regression. Retain Phase 2A date and CTA handling. Investigate platforms only with readable native evidence. Retain Phase 2B signal and scroll-candidate caching and the probable-end safeguard. Keep the adaptive guard but assign it no live speed benefit on this page. Keep the opt-in diagnostics and profile the shared card-boundary lookup before optimizing. Keep Phase 2C out of production. The broader release gate remains open for the original `ALL` search and native metadata verification. Only the two project records changed in this review.
 
 ## 2026-12-03 — Controlled live profiling setup and adaptive advancement diagnostics
 
@@ -49,7 +221,7 @@ The completion heap samples moved in opposite directions between pairs, so the m
 
 **Controlled Chromium check:** The growing three-column fixture used variable card heights, complex metadata, delayed batches and an explicit native end. `342ded8`, `f5d8812`, and `172bfe9` each saved the same 880 IDs in 264 moves. Time to last ID / total was 17.247 / 17.364 s, 17.103 / 17.200 s, and 17.058 / 17.151 s. Scan work was 153.5, 164.4 and 161.2 ms. Source `TaskDuration` was 2,414, 2,561 and 1,685 ms. Phase 2B made one root signal query and 30 candidate queries and used zero larger steps. It retained all fixture dates and platform labels. A separate 8.5 s hidden interval increased Phase 2B completion to 25.582 s, retained all IDs and did not reproduce a heartbeat timeout. These single trials establish behavior under the fixture conditions.
 
-**Changes and remaining checks:** Added opt-in reader and dashboard profiling and the growing-DOM Chromium benchmark. The reader already deduplicates by Library ID before extracting metadata. Dirty scopes or recovery can revisit previously scanned markers, and the new profile counts those separately from extraction. `npm run check`, `npm test`, all 20 Chromium checks, and the growing benchmark passed. The slow pagination fixture saved all 880 IDs after a dropped reply in 169.527 s. No collector algorithm or timeout change was justified by the available evidence. The saved-session CSVs and the focused authenticated retest remain pending. The release gate stays open and `342ded8` remains the rollback checkpoint.
+**Changes and checks at the time.** Added opt-in reader and dashboard profiling and the growing-DOM Chromium benchmark. The reader deduplicated by Library ID before extracting metadata. The profile counted scanned markers revisited by dirty scopes or recovery separately from extraction. `npm run check`, `npm test`, all 20 Chromium checks, and the growing benchmark passed. The slow pagination fixture saved all 880 IDs after a dropped reply in 169.527 s. This work left the collector algorithm and timeout policy intact. Subsequent entries record the authenticated comparisons.
 
 ## 2026-12-03 — Windows checkout relocation and remote Chrome access
 
@@ -57,7 +229,7 @@ The completion heap samples moved in opposite directions between pairs, so the m
 
 **Root cause and resolution:** The old chat directory no longer existed. Recreating the empty old directory restored helper startup. Codex’s project registry already points to the new checkout. Use the new checkout as the explicit working directory. The terminal UI supports `/cd` for an idle session, and supported App Server clients can update `cwd` for future turns. The active remote chat did not expose either control.
 
-**Verification and remaining issue:** Bundled PowerShell starts, the official ChatGPT extension is present in the last-used Chrome profile, the native messaging registry and manifest resolve to an existing helper, and the desktop `@Chrome` reference is enabled. The remote chat still reports “Local browser access is unavailable for this chat” before listing tabs. The host-side bridge and remote session capability must be checked separately. Compare a Windows **This computer** chat with the same chat over paired Remote Control. Authenticated Phase 2 verification is pending.
+**Verification at the time.** Bundled PowerShell started, the official ChatGPT extension was present in the last-used Chrome profile, the native messaging registry and manifest resolved to an existing helper, and the desktop `@Chrome` reference was enabled. The remote chat reported “Local browser access is unavailable for this chat” before listing tabs. Subsequent entries record the Phase 2 authenticated results.
 
 **Files modified:** `MASTER_CLAUDE.md`, `AGENTS.md`, and `SESSION_HISTORY.md`. This documentation work did not change the shipped extension or Codex databases.
 

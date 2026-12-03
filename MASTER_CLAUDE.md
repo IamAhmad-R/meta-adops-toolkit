@@ -3,7 +3,7 @@
 - **Project** Meta AdOps Toolkit
 - **Repository** `IamAhmad-R/meta-adops-toolkit`
 - **Local Windows checkout** `D:\opencode\meta-ads-ops-toolkit`
-- **Current source version** `v2.3.1` (manifest, package, and Ads Library build marker)
+- **Current source version** `v2.3.2` (manifest, package, and Ads Library build marker)
 - **Last updated** 2026-12-03
 
 This file records the current architecture, permanent rules, permissions and release
@@ -244,12 +244,17 @@ The browser suite covers popup races, the embedded sidebar, downloader and updat
 | --- | ---: | ---: | ---: | ---: |
 | Authenticated live working baseline (`342ded8`) | 867 | 142.17 s | 175.50 s | Unmeasured |
 | Authenticated Phase 2A + 2B (`172bfe9` collector) | 858 | 252.52 s | 272.20 s | Unmeasured |
+| Matched authenticated PK baseline (`342ded8`) | 824 | 97.680 s | 123.743 s | Unmeasured |
+| Matched authenticated PK candidate (`f2935d9`) | 824 | 91.510 s | 116.685 s | Unmeasured |
+| Authenticated ALL release run A (`342ded8`) | 859 | 114.793 s | 138.537 s | Unmeasured |
+| Authenticated ALL release run B (`f2935d9`) | 859 | 118.012 s | 149.795 s | Unmeasured |
+| Authenticated ALL release run C (`aec8a0d`) | 859 | 139.767 s | 174.783 s | Unmeasured |
 | Matched Chromium baseline fixtures (`342ded8`) | 880 | 7.94 s | 23.02 s | 1,004 ms |
 | Matched Chromium candidate fixtures (`172bfe9`) | 880 | 7.84 s | 19.90 s | 885 ms |
 
 The Chromium means come from two matched trial pairs with identical IDs and ad copy. Source-tab CPU is Chromium `TaskDuration`. Phase 2A (`f5d8812`) and the production Phase 2B passed Node and Chromium regression checks. Phase 2C (`0e6d822`) is an opt-in development fixture. Run `node tools/browser-test.mjs --research-phase2-benchmark` or `node tools/browser-test.mjs --research-shadow` as appropriate. The passive observer must stay outside production until live evidence supports adoption. See [research diagnostics](docs/analytics.md#collection-diagnostics).
 
-The live exports share 789 Library IDs, with 69 unique to Phase 2 and 78 unique to the baseline. Both retained every discovered ID and ended with a source stall. The Phase 2 run used a taller document and smaller viewport, with no larger verified scroll steps. It recovered from two heartbeat gaps. Optional diagnostics now record capture work, rescanned markers, platform queries, visibility changes and dashboard timings for a focused retest. Run `node tools/browser-test.mjs --research-growing-benchmark` to compare the three checkpoints on a growing grid and test a controlled hidden-tab interval.
+The earlier `ALL` exports shared 789 IDs and used different document heights and viewports. Phase 2 recovered from two heartbeat gaps in that comparison. The matched PK pair produced the same 824 IDs in the same 28 batches and ended with a source stall in both runs. Both persisted all IDs, used a 695 px viewport and made 280 moves, with zero communication errors. The candidate improved time to last ID by 6.170 s and completion by 7.058 s. It never used a larger step. Platform labels stayed unknown in both CSVs. The candidate added 48 launch dates and collapsed CTA case variants. The PK pair supports retaining Phase 2A and 2B without a rollback. See [controlled live benchmark](SESSION_HISTORY.md#2026-12-03--matched-authenticated-pk-benchmark).
 
 Use `npm run test:browser -- --screenshots --compare-idle` to regenerate the research screenshots and compare synthetic idle resource use against the v1.8.2 base.
 
@@ -314,7 +319,8 @@ installable from Settings.
 
 ## 7. Known limits and follow-ups
 
-- **Deep Research release gate:** The matched `country=PK` pair passed the coverage, retention, communication and relative performance comparison. Native card spot checks subsequently verified all 48 recovered launch dates. The sampled `ALL` cards exposed unlabeled SVG platform icons, so platform values remain unknown. Native cards used a nonsemantic multi-column grid, supporting the existing adaptive-scroll guard. The card-boundary cache passed a paired growing-grid test with identical saved records. A matched authenticated `country=ALL` comparison and live cache measurements are pending. Keep 2C disabled in production and preserve `342ded8` and `f2935d9` as checkpoints. See the [Phase 3A benchmark](SESSION_HISTORY.md#2026-12-03--phase-3a-per-scan-card-boundary-rejection-cache) and the [matched-run procedure](docs/analytics.md#matched-authenticated-runs).
+- **Deep Research readiness.** The owner waived further authenticated performance verification for `v2.3.2`. Existing `ALL` runs saved the same 859 IDs in the same 29 batches with zero duplicates, losses or communication failures. The `PK` pair improved under Phase 2, and `ALL` completed more slowly under Phase 3A despite a 90.5% measured reduction in card-boundary lookup time from Phase 2. The post-boundary delay remains unattributed. The adaptive idle budget accounted for most of the longer final wait and retains its 12–30 s range and delayed-batch protection. Preserve `342ded8`, `f2935d9` and `aec8a0d` as rollback checkpoints. Phase 2C and native request profiling remain deferred. See [development finalization](SESSION_HISTORY.md#2026-12-03--deep-research-development-finalization).
+- **Deep Research metadata.** The reader compares link identities after removing only `fbclid`, retaining other query parameters and fragments. Identical raw URLs keep their existing selection behavior. When click IDs differ, the reader retains a common destination and only the headline and CTA supported across matching links. Keep ambiguous values and unavailable platform labels blank.
 - **Chrome session access:** Use the explicit checkout path for commands. A remote chat failed before tab enumeration after the checkout move. Desktop Chrome can list the authenticated source and saved dashboard tabs, but its URL policy can block access to `chrome-extension:` pages. Use the dashboard directly to export CSVs and diagnostics when that policy applies.
 
 - **Account metric discovery:** Meta’s visible picker can expose labels without stable identifiers. These entries require review before they can be applied.
