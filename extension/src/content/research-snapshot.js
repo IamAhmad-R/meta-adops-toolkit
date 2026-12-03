@@ -276,6 +276,7 @@
       cardLookups: 0, cardLookupMs: 0, cardReadMs: 0, metadataMs: 0,
       platformQueries: 0, platformQueryMs: 0, platformCandidates: 0,
       rootScanMs: 0, observerMs: 0 } : null;
+    const adaptiveReasons = diagnostics ? {} : null;
 
     function trace(event) {
       if (!diagnostics || closed || diagnosticEvents >= 1800) return;
@@ -488,12 +489,14 @@
       if (profile && records.length) {
         trace({ kind: 'discovered', ids: records.map(({ id }) => id) });
         trace({ kind: 'reader-performance', request: requestId, ...profile, scans, scanMs: workMs,
-          reconciliations, signalRootQueries, candidateQueries, frameWaitMs: Math.round(frameWaitMs), verifiedSteps });
+          reconciliations, signalRootQueries, candidateQueries, frameWaitMs: Math.round(frameWaitMs), verifiedSteps,
+          adaptiveReasons });
       }
       if (state === 'idle' || state === 'loading') lastLoading ||= { nativeLoading: false, awaitMs: 0 };
       lastReply = { requestId, records, state, reportedCount, reportedCountApproximate, paginationAttempted, progress,
         ...lastLoading, timings: { scanMs: workMs, scans, reconciliations, steps, attempts, recoveries,
           signalRootQueries, candidateQueries, verifiedSteps, frameWaitMs: Math.round(frameWaitMs), mutationCount,
+          ...(adaptiveReasons && { adaptiveReasons: { ...adaptiveReasons } }),
           elapsedMs: performance.now() - startedAt } };
       lastLoading = undefined;
       post(lastReply);
@@ -518,16 +521,29 @@
       return metrics;
     }
 
-    function capturedStep(node, viewport, step) {
+    function recordAdaptiveStep(reason, distance) {
+      if (adaptiveReasons) adaptiveReasons[reason] = (adaptiveReasons[reason] ?? 0) + 1;
+      return distance;
+    }
+
+    function capturedStep(node, viewport, step, recovering, loading) {
       // Only cross a larger interval when it lies inside one already-read, full-width,
       // ordinary-flow result. Grid, nested and recycled layouts keep the overlap.
-      if (node !== document.scrollingElement || !capturedCard?.matches(semanticCard) ||
-          capturedCard.parentElement !== root || root.lastElementChild !== capturedCard) return step;
+      if (recovering) return recordAdaptiveStep('recovery', step);
+      if (loading) return recordAdaptiveStep('loading', step);
+      if (node !== document.scrollingElement) return recordAdaptiveStep('nested-scroller', step);
+      if (!capturedCard?.matches(semanticCard)) return recordAdaptiveStep('no-semantic-card', step);
+      if (capturedCard.parentElement !== root) return recordAdaptiveStep('card-not-direct-child', step);
+      if (root.lastElementChild !== capturedCard) return recordAdaptiveStep('card-not-last-child', step);
       const rect = capturedCard.getBoundingClientRect();
-      if (rect.top > 0 || rect.left > 1 || rect.right < node.clientWidth - 1 ||
-          rect.bottom - viewport <= step || !['static', 'relative'].includes(getComputedStyle(capturedCard).position) ||
-          !['static', 'relative'].includes(getComputedStyle(root).position)) return step;
-      return Math.min(Math.floor(viewport * 1.4), Math.floor(rect.bottom - viewport));
+      if (rect.top > 0) return recordAdaptiveStep('card-starts-below-top', step);
+      if (rect.left > 1 || rect.right < node.clientWidth - 1) return recordAdaptiveStep('card-not-full-width', step);
+      const capturedDistance = rect.bottom - viewport;
+      if (capturedDistance <= step) return recordAdaptiveStep('insufficient-captured-distance', step);
+      if (!['static', 'relative'].includes(getComputedStyle(capturedCard).position) ||
+          !['static', 'relative'].includes(getComputedStyle(root).position)) return recordAdaptiveStep('outside-ordinary-flow', step);
+      const distance = Math.min(Math.floor(viewport * 1.4), Math.floor(capturedDistance));
+      return recordAdaptiveStep(distance > step ? 'eligible' : 'insufficient-captured-distance', distance);
     }
 
     function move(node, before, delta, reason, loading, anchor) {
@@ -624,7 +640,7 @@
         const metrics = node === scroller ? before : measure(node, loading);
         const step = Math.max(1, Math.floor(metrics.viewport * 0.7));
         if (!atBottom(metrics)) {
-          const advance = !recovering && !loading ? capturedStep(node, metrics.viewport, step) : step;
+          const advance = capturedStep(node, metrics.viewport, step, recovering, loading);
           if (move(node, metrics, advance, advance > step ? 'Advance within a captured card' : 'Advance', loading)) {
             if (advance > step) verifiedSteps += 1;
             return;

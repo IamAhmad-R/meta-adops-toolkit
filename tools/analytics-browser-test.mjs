@@ -358,6 +358,11 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
         assert.equal(download.saved.length, expected);
         assert.ok(download.outcome.attemptedMoves > 0 && download.outcome.moved > 0);
         assert.ok(download.events.some(({ kind, loading }) => kind === 'scroll' && loading));
+        const advancement = download.outcome.adaptiveAdvancement;
+        assert.ok(advancement.reasons.loading > 0);
+        assert.equal(advancement.attempts, Object.values(advancement.reasons).reduce((sum, count) => sum + count, 0));
+        assert.equal(advancement.eligiblePercent, 0);
+        assert.equal(advancement.moved, 0);
         const readerProfiles = download.events.filter(({ kind }) => kind === 'reader-performance');
         assert.ok(readerProfiles.length > 1);
         const profile = readerProfiles.at(-1);
@@ -461,12 +466,15 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
           const first = await reader.next(1000, false);
           const second = await reader.next(4000, false);
           return { ids: [...first.records, ...second.records].map(({id})=>id),
-            faster: trace.filter(({reason})=>reason === 'Advance within a captured card') };
+            faster: trace.filter(({reason})=>reason === 'Advance within a captured card'),
+            reasons: second.timings.adaptiveReasons };
         } finally { reader.close(); }
       }, tabId, SOURCE);
       assert.deepEqual(result.ids, ['6100000000','6100000001']);
       assert.ok(result.faster.length > 0);
       assert.ok(result.faster.every(({before,after})=>after.top-before.top > before.viewport*0.7));
+      assert.equal(result.reasons.eligible, result.faster.length);
+      assert.ok(result.reasons['card-starts-below-top'] > 0);
     });
   });
 
@@ -530,6 +538,7 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       assert.equal(data.last.state, 'end');
       assert.equal(data.last.reportedCount, 880);
       assert.equal(data.last.timings.reconciliations, 1);
+      assert.equal(data.last.timings.adaptiveReasons, undefined);
       assert.ok(data.metadata.every(({ advertiser, headline, primaryText }, index) =>
         advertiser === 'Fixture Brand' && headline === 'Fixture headline' && primaryText === 'Creative ' + index));
       console.log('     virtual Ad Library reader', JSON.stringify(data.last.timings));

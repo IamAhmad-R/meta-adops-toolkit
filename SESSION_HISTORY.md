@@ -6,6 +6,16 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-03 — Controlled live profiling setup and adaptive advancement diagnostics
+
+**Controlled run status:** The newer profiling exports available locally contained synthetic fixture IDs. No authenticated profiling pair or saved research CSV was available for analysis. Chrome’s dashboard URL restriction still requires a manual launch and export. Prepared a separate `342ded8` build using `git archive`, with the same source version and an independent unpacked extension path. Its LF archive fingerprint is `b65fa7d4e0c3771f32386231de05785f9266071b6b9d7164ca1c8b09ee4f3798`. The prior Windows CRLF baseline export has a different byte fingerprint for the same checkpoint. The candidate Windows checkout fingerprint is `5049d2a65b97b46ec8a5e86de58e0907da060c1b26bdf52951bfbf269d9e5e25`.
+
+**Adaptive diagnostics:** Added opt-in counts for the first failed guard on each forward scroll attempt and a summary of eligibility and successful larger moves. Guard order and the original distances are preserved. A direct comparison against `b10a9cc` matched distances in 3,456 combinations of geometry, loading, recovery, and scroller conditions. The existing full-width card fixture exercises the eligible path, and the persistent loading fixture exercises rejection during loading. The new counters are intended to identify the live blocker without expanding the set of eligible moves.
+
+**Automated verification:** `npm run check`, `npm test`, and all 20 Chromium checks passed. The real-time fixture also retained all 880 IDs after a dropped reader reply in 169.486 seconds.
+
+**Remaining verification:** Follow the matched-run procedure in `docs/analytics.md` for the foreground baseline and candidate runs, CSV comparison and milestone analysis. The live card geometry, native loading attribution, metadata audit, and scheduling behavior remain unverified under matched conditions. The release gate remains open and `342ded8` remains the rollback checkpoint.
+
 ## 2026-12-03 — Deep Research Phase 2 authenticated timing investigation
 
 **Build and coverage:** The 867-ID export matches `342ded8`. The 858-ID export matches the four production fingerprint files at `172bfe9`, which are identical at `0e6d822` and `a4bc707`. Both hashes match the Windows CRLF checkout bytes. Both runs ended with a source stall and saved the exact discovered set, with zero duplicates or losses. The sets shared 789 IDs, with 69 found only in Phase 2 and 78 found only in the baseline. Meta’s estimates changed from about 880 to about 870 and do not establish exhaustion or an inventory regression.

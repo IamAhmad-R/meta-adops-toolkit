@@ -200,6 +200,13 @@ export function collectionDiagnostics(limit) {
         attemptedMoves: Math.max(timing?.attempts ?? 0, scrolls.length),
         moved: Math.max(timing?.steps ?? 0, scrolls.filter(({ moved }) => moved).length),
         recoveries: Math.max(timing?.recoveries ?? 0, events.filter(({ kind, to }) => kind === 'state' && to === 'recover').length) };
+      if (timing?.adaptiveReasons) {
+        const reasons = timing.adaptiveReasons;
+        const attempts = Object.values(reasons).reduce((total, count) => total + count, 0);
+        this.outcome.adaptiveAdvancement = { attempts, eligible: reasons.eligible ?? 0,
+          eligiblePercent: attempts ? ((reasons.eligible ?? 0) / attempts) * 100 : null,
+          moved: timing.verifiedSteps, reasons };
+      }
     },
     async report() {
       return { schema: 2, build: { version, sha256: await fingerprint }, started, limit, events, saved, communication,

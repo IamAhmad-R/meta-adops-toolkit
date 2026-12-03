@@ -312,7 +312,7 @@ installable from Settings.
 
 ## 7. Known limits and follow-ups
 
-- **Phase 2 release gate:** The first authenticated 2A/2B run was slower than `342ded8`. Rerun the original advertiser search (`102621872842707`, active ads, country `ALL`, 1,000-ad limit) with the source visible and focused, fixed browser geometry, and **Record collection diagnostics** enabled. Export the trace and saved-session CSV. Compare the new timings and metadata with the baseline and review the per-batch reader and dashboard profiles. The live CSV metadata audit and controlled retest remain pending. Treat Meta’s approximate result count as context. Keep 2C separate and disabled in production.
+- **Phase 2 release gate:** The first authenticated 2A/2B run was slower than `342ded8`. A matched authenticated pair and the saved-session CSV audit remain pending. Use the [matched-run procedure](docs/analytics.md#matched-authenticated-runs) with fixed browser geometry and foreground source focus. Export each trace and CSV. The candidate export identifies adaptive eligibility and the first blocking guard per forward attempt. Keep 2C separate and disabled in production.
 - **Chrome session access:** Use the explicit checkout path for commands. A remote chat failed before tab enumeration after the checkout move. Desktop Chrome can list the authenticated source and saved dashboard tabs, but its URL policy can block access to `chrome-extension:` pages. Use the dashboard directly to export CSVs and diagnostics when that policy applies.
 
 - **Account metric discovery:** Meta’s visible picker can expose labels without stable identifiers. These entries require review before they can be applied.
