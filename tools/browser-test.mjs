@@ -451,7 +451,8 @@ async function waitForSelection(page, text) {
 
 async function run(name, task) {
   if (process.argv.includes('--research-shadow') && name !== 'Research response shadow experiment') return;
-  if (process.argv.includes('--research-phase2-benchmark') && name !== 'Phase 2 research benchmark') return;
+  if (process.argv.some((arg) => ['--research-phase2-benchmark', '--research-growing-benchmark'].includes(arg)) &&
+      name !== 'Phase 2 research benchmark') return;
   try {
     await task();
     passed += 1;
@@ -1038,9 +1039,10 @@ await run('in-place rebrand preserves Chrome identity, local research, presets, 
 await analyticsBrowserTests({ run, withBrowser, startExtension, serveFixture, until, delay, root: ROOT });
 await accountUtilitiesBrowserTests({ run, withBrowser, startExtension, serveFixture, until, root: ROOT });
 await columnManagerBrowserTests({ run, withBrowser, startExtension, serveFixture, until, root: ROOT });
-if (process.argv.includes('--research-phase2-benchmark')) {
+if (process.argv.includes('--research-phase2-benchmark') || process.argv.includes('--research-growing-benchmark')) {
   await run('Phase 2 research benchmark', () =>
-    compareResearchCheckpoint({ withBrowser, startExtension, serveFixture, until, root: ROOT }));
+    compareResearchCheckpoint({ withBrowser, startExtension, serveFixture, until, delay, root: ROOT },
+      { growing: process.argv.includes('--research-growing-benchmark') }));
 }
 if (process.argv.includes('--research-shadow')) {
   await run('Research response shadow experiment', () =>

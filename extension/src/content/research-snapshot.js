@@ -90,7 +90,7 @@
     return day === Number(iso.slice(8, 10)) ? iso : null;
   }
 
-  function metadata(node, header) {
+  function metadata(node, header, profile) {
     const dates = header.match(range);
     const start = calendar(header.match(started)?.[1] || dates?.[1]);
     const end = calendar(dates?.[2]);
@@ -103,7 +103,14 @@
     };
     addPlatforms(header.match(platformList)?.[1]);
     if (/\bPlatforms\b/i.test(header)) {
-      for (const item of node.querySelectorAll('[alt],[aria-label],[title],[aria-labelledby]')) {
+      const startedAt = profile ? performance.now() : 0;
+      const candidates = node.querySelectorAll('[alt],[aria-label],[title],[aria-labelledby]');
+      if (profile) {
+        profile.platformQueries += 1;
+        profile.platformQueryMs += performance.now() - startedAt;
+        profile.platformCandidates += candidates.length;
+      }
+      for (const item of candidates) {
         const described = item.getAttribute('aria-labelledby')?.split(/\s+/).map((id) => document.getElementById(id))
           .filter((label) => node.contains(label)).map((label) => label.textContent).join(' ');
         const label = item.getAttribute('aria-label') || item.getAttribute('alt') || item.getAttribute('title') || described || '';
@@ -123,7 +130,7 @@
       repetition: group ? Number(group[1].replaceAll(',', '')) : null };
   }
 
-  function readCard(node, id, sourcePageId, aroundMarker) {
+  function readCard(node, id, sourcePageId, aroundMarker, profile) {
     const text = lines(node.innerText);
     const sponsoredAt = text.findIndex((line) => sponsor.test(line));
     const displayedName = sponsoredAt > 0 ? text[sponsoredAt - 1].slice(0, 300) : '';
@@ -164,10 +171,13 @@
       return poster ? [{ type: 'Image', url: poster }] : [];
     });
     const types = new Set(mediaNodes.map((media) => media.tagName === 'VIDEO' ? 'Video' : 'Image'));
+    const metadataStarted = profile ? performance.now() : 0;
+    const cardMetadata = metadata(node, header, profile);
+    if (profile) profile.metadataMs += performance.now() - metadataStarted;
     return { id, pageId, advertiser: globalThis.AdsLibrary.cleanBrandName(brand?.innerText || displayedName),
       ...creative, headline: explicitHeadline?.innerText.trim().slice(0, 300) || creative.headline,
       active: status ? /^active$/i.test(status) : null,
-      ...metadata(node, header),
+      ...cardMetadata,
       primaryText: firstCopy && !callToAction.test(firstCopy) && !/^[\w.-]+\.[a-z]{2,}$/i.test(firstCopy) &&
         firstCopy !== creative.headline ? firstCopy.slice(0, 8000) : null,
       mediaType: carousel ? 'Carousel' : types.size > 1 ? 'Mixed' : [...types][0], assets };
@@ -262,6 +272,10 @@
     let stableSince = 0;
     let capturedCard;
     let verifiedSteps = 0;
+    const profile = diagnostics ? { cardReads: 0, seenMarkers: 0, pendingMarkers: 0,
+      cardLookups: 0, cardLookupMs: 0, cardReadMs: 0, metadataMs: 0,
+      platformQueries: 0, platformQueryMs: 0, platformCandidates: 0,
+      rootScanMs: 0, observerMs: 0 } : null;
 
     function trace(event) {
       if (!diagnostics || closed || diagnosticEvents >= 1800) return;
@@ -277,6 +291,10 @@
         visible: document.visibilityState === 'visible', focused: document.hasFocus(), mutations: mutationCount });
       phase = next;
       phaseSince = now;
+    }
+
+    function traceVisibility() {
+      trace({ kind: 'visibility', state: document.visibilityState, focused: document.hasFocus() });
     }
 
     function describe(node) {
@@ -306,23 +324,42 @@
         const aroundMarker = inline.length <= 1000 ? inline : value;
         for (const match of aroundMarker.matchAll(markerPattern)) {
           const id = match[1];
-          if (seen.has(id) || pending.has(id) || pending.size >= limit) continue;
+          const seenMarker = seen.has(id);
+          const pendingMarker = !seenMarker && pending.has(id);
+          if (seenMarker || pendingMarker || pending.size >= limit) {
+            if (profile && seenMarker) profile.seenMarkers += 1;
+            if (profile && pendingMarker) profile.pendingMarkers += 1;
+            continue;
+          }
           if (!visible(parent)) return;
+          const lookupStarted = profile ? performance.now() : 0;
           const card = cardFor(parent, id, root);
+          if (profile) {
+            profile.cardLookups += 1;
+            profile.cardLookupMs += performance.now() - lookupStarted;
+          }
           if (card) {
             marker = parent;
             capturedCard = card;
             cards.add(parent);
-            pending.set(id, readCard(card, id, sourcePageId, aroundMarker));
+            const cardStarted = profile ? performance.now() : 0;
+            pending.set(id, readCard(card, id, sourcePageId, aroundMarker, profile));
+            if (profile) {
+              profile.cardReads += 1;
+              profile.cardReadMs += performance.now() - cardStarted;
+            }
           }
         }
       };
       scan(scope, visit);
       scans += 1;
-      workMs += performance.now() - before;
+      const elapsed = performance.now() - before;
+      workMs += elapsed;
+      if (profile && scope === root) profile.rootScanMs += elapsed;
     }
 
     function queue(changes) {
+      const queuedAt = profile && changes.length ? performance.now() : 0;
       mutationCount += changes.length;
       for (const change of changes) {
         if (change.type === 'attributes') {
@@ -357,6 +394,7 @@
           dirty.add(root);
         }
       }
+      if (profile && changes.length) profile.observerMs += performance.now() - queuedAt;
     }
 
     const observer = new MutationObserver((changes) => {
@@ -447,7 +485,11 @@
       }
       for (const record of records) seen.add(record.id);
       pending.clear();
-      if (diagnostics && records.length) trace({ kind: 'discovered', ids: records.map(({ id }) => id) });
+      if (profile && records.length) {
+        trace({ kind: 'discovered', ids: records.map(({ id }) => id) });
+        trace({ kind: 'reader-performance', request: requestId, ...profile, scans, scanMs: workMs,
+          reconciliations, signalRootQueries, candidateQueries, frameWaitMs: Math.round(frameWaitMs), verifiedSteps });
+      }
       if (state === 'idle' || state === 'loading') lastLoading ||= { nativeLoading: false, awaitMs: 0 };
       lastReply = { requestId, records, state, reportedCount, reportedCountApproximate, paginationAttempted, progress,
         ...lastLoading, timings: { scanMs: workMs, scans, reconciliations, steps, attempts, recoveries,
@@ -617,6 +659,11 @@
       trace({ kind: 'communication', event: 'reader-terminated', sessionId });
       closed = true;
       observer.disconnect();
+      if (profile) {
+        document.removeEventListener('visibilitychange', traceVisibility);
+        window.removeEventListener('focus', traceVisibility);
+        window.removeEventListener('blur', traceVisibility);
+      }
       cancelAnimationFrame(paint);
       clearTimeout(workTimer);
       clearTimeout(deadlineTimer);
@@ -710,6 +757,12 @@
           if (message?.action === 'next') guarded(() => next(message));
         });
         post({ state: 'ready' });
+        if (profile) {
+          document.addEventListener('visibilitychange', traceVisibility);
+          window.addEventListener('focus', traceVisibility);
+          window.addEventListener('blur', traceVisibility);
+          traceVisibility();
+        }
         trace({ kind: 'communication', event: detachReason ? 'reader-reattached' : 'reader-initialized',
           sessionId, cause: detachReason });
       },

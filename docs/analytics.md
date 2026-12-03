@@ -20,7 +20,7 @@ Use **Unknown launch date** in the age window to inspect undated ads outside the
 
 To make a diagnostic report, open **New research**, choose the original Ad Library tab and collection limit, enable **Record collection diagnostics**, then choose **Analyze Ads**. When the run ends, open **Research Details** and select **Export collection diagnostics** before closing or reloading the dashboard.
 
-The optional local JSON contains a build fingerprint, scroller choices, scroll and height measurements, loading signals, collection state timings, discovered and saved Library IDs, recovery actions, and the final stop reason. The communication timeline records request times, reader heartbeats, timeouts, and reconnection outcomes separately from pagination events. It omits credentials, URLs, page text, and network payloads. The export stays available in the dashboard tab for the most recent diagnostic run.
+The optional local JSON contains a build fingerprint, scroller choices, scroll and height measurements, loading signals, collection state timings, discovered and saved Library IDs, recovery actions, and the final stop reason. The communication timeline records request times, reader heartbeats, timeouts, and reconnection outcomes. The reader also records visibility changes and cumulative timing for scans, cards, platform queries, and mutation processing at each discovered batch. The dashboard records normalization, persistence, progress updates and report rendering. Progress-update time includes the final report preview. The export omits credentials, URLs, page text, and network payloads and stays available in the dashboard tab for the most recent diagnostic run.
 
 The live reader can reconnect twice to the same tab and replay its last unacknowledged reply. Saved ads are retained. Reloading the source page replaces the reader session and ends the current run.
 
@@ -29,6 +29,8 @@ A progress indicator is advisory. The reader captures each window before advanci
 ### Development benchmarks
 
 Run `node tools/browser-test.mjs --research-phase2-benchmark` for two matched 880-ID browser trials against checkpoint `342ded8`. The benchmark reports discovery and completion times separately and compares exact IDs and ad copy.
+
+Run `node tools/browser-test.mjs --research-growing-benchmark` to compare `342ded8`, `f5d8812`, and `172bfe9` with a growing grid, variable card heights, complex metadata, and delayed native batches. A separate Phase 2B trial briefly hides the source tab to measure scheduling effects.
 
 Run `node tools/browser-test.mjs --research-shadow` for the independent response experiment. Only this command enables the observer. It attaches to the test tab and reads fixture responses already fetched by the page. It compares IDs, timing, fields, explicit end signals, source-tab work and parser resource use. Production collection uses the same DOM path in both trial runs.
 

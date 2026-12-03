@@ -557,6 +557,7 @@ function importView() {
     let nativeTimings;
     let collectionStatus = 'Reading loaded ad cards';
     const rows = [];
+    const profile = diagnostic ? { normalizeMs: 0, writeMs: 0, publishMs: 0, analyticsMs: 0 } : null;
     let openOverview = false;
     let sourceActivated = false;
     const onUpdate = (id, change, tab) => {
@@ -702,6 +703,7 @@ function importView() {
         };
         if (!cancelled && !state.enabled) throw new Error('Ad Library Intelligence is disabled.');
         const result = await collectFile({ input, context, limit: count, getStatus, onProgress: async (session, added, timings) => {
+          const publishStarted = profile ? performance.now() : 0;
           latest = session;
           rows.push(...added);
           diagnostic?.save(added);
@@ -718,9 +720,11 @@ function importView() {
           } else showStatus(`${session.status} / ${number(session.count)} of ${number(count)} ads / ${number(session.advertiserIds.length)} verified advertisers`,
             { busy: !final, error: session.status === 'failed' });
           if (final) {
+            const renderStarted = profile ? performance.now() : 0;
             preview.replaceChildren(...sampleContent(session, rows.length, rows.filter(({ ad }) => ad.active === true).length));
             if (rows.length) preview.append(reportView('overview', rows, session, state,
               { drill: () => notice('Open the saved report to explore associated ads.'), setFilter: () => notice('Open the saved report to filter creatives.') }));
+            if (profile) profile.analyticsMs += performance.now() - renderStarted;
           }
           if (final || elapsedMs - storagePublication >= 350) {
             storagePublication = elapsedMs;
@@ -729,6 +733,11 @@ function importView() {
               status: session.status, advertisers: session.advertiserIds.length, reportedCount: session.reportedCount,
               reportedCountApproximate: session.reportedCountApproximate,
               elapsedMs, owner, source: session.context.url, reason: session.reason, ...(telemetry ? { telemetry } : {}) } }).catch(() => {});
+          }
+          if (profile) {
+            profile.normalizeMs = timings.normalizeMs;
+            profile.writeMs = timings.writeMs;
+            profile.publishMs += performance.now() - publishStarted;
           }
         } });
         if (result) {
@@ -766,8 +775,13 @@ function importView() {
       stop.hidden = true;
       meter.hidden = true;
       dots.hidden = true;
+      const renderStarted = profile ? performance.now() : 0;
       if (!state.enabled) render();
       else if (openOverview) changeView('overview');
+      if (profile) {
+        profile.analyticsMs += performance.now() - renderStarted;
+        diagnostic.record({ kind: 'dashboard-performance', ...profile });
+      }
     }
   }
   const url = el('a', 'Open Meta Ad Library', { href: LIBRARY_URL, target: '_blank', rel: 'noopener noreferrer' });

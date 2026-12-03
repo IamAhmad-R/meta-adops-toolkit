@@ -241,10 +241,13 @@ The browser suite covers popup races, the embedded sidebar, downloader and updat
 | Evidence | Distinct IDs saved | Time to last ID | Final completion | Source-tab CPU |
 | --- | ---: | ---: | ---: | ---: |
 | Authenticated live working baseline (`342ded8`) | 867 | 142.17 s | 175.50 s | Unmeasured |
+| Authenticated Phase 2A + 2B (`172bfe9` collector) | 858 | 252.52 s | 272.20 s | Unmeasured |
 | Matched Chromium baseline fixtures (`342ded8`) | 880 | 7.94 s | 23.02 s | 1,004 ms |
 | Matched Chromium candidate fixtures (`172bfe9`) | 880 | 7.84 s | 19.90 s | 885 ms |
 
 The Chromium means come from two matched trial pairs with identical IDs and ad copy. Source-tab CPU is Chromium `TaskDuration`. Phase 2A (`f5d8812`) and the production Phase 2B passed Node and Chromium regression checks. Phase 2C (`0e6d822`) is an opt-in development fixture. Run `node tools/browser-test.mjs --research-phase2-benchmark` or `node tools/browser-test.mjs --research-shadow` as appropriate. The passive observer must stay outside production until live evidence supports adoption. See [research diagnostics](docs/analytics.md#collection-diagnostics).
+
+The live exports share 789 Library IDs, with 69 unique to Phase 2 and 78 unique to the baseline. Both retained every discovered ID and ended with a source stall. The Phase 2 run used a taller document and smaller viewport, with no larger verified scroll steps. It recovered from two heartbeat gaps. Optional diagnostics now record capture work, rescanned markers, platform queries, visibility changes and dashboard timings for a focused retest. Run `node tools/browser-test.mjs --research-growing-benchmark` to compare the three checkpoints on a growing grid and test a controlled hidden-tab interval.
 
 Use `npm run test:browser -- --screenshots --compare-idle` to regenerate the research screenshots and compare synthetic idle resource use against the v1.8.2 base.
 
@@ -309,8 +312,8 @@ installable from Settings.
 
 ## 7. Known limits and follow-ups
 
-- **Phase 2 release gate:** The authenticated comparison for 2A and 2B is pending. On the original advertiser search (`102621872842707`, active ads, country `ALL`, 1,000-ad limit), reload the unpacked extension, enable **Record collection diagnostics**, and export the trace after the run. Compare distinct IDs and saved IDs, launch dates and platforms, CTA grouping, stop reason, time to last ID, and completion time against `342ded8`. Treat Meta’s approximate result count as context. Keep 2C separate and disabled in production.
-- **Chrome session access:** The project registry uses the current checkout. Older chats can retain a stale working directory. Use the explicit checkout path for commands. The remote chat returned “Local browser access is unavailable for this chat” before tab enumeration, even after the helper startup was restored. Validate `@Chrome` in a **This computer** chat on the Windows host, then check the same chat through paired Remote Control. [Remote host setup](https://learn.chatgpt.com/docs/remote-connections#what-comes-from-the-connected-host)
+- **Phase 2 release gate:** The first authenticated 2A/2B run was slower than `342ded8`. Rerun the original advertiser search (`102621872842707`, active ads, country `ALL`, 1,000-ad limit) with the source visible and focused, fixed browser geometry, and **Record collection diagnostics** enabled. Export the trace and saved-session CSV. Compare the new timings and metadata with the baseline and review the per-batch reader and dashboard profiles. The live CSV metadata audit and controlled retest remain pending. Treat Meta’s approximate result count as context. Keep 2C separate and disabled in production.
+- **Chrome session access:** Use the explicit checkout path for commands. A remote chat failed before tab enumeration after the checkout move. Desktop Chrome can list the authenticated source and saved dashboard tabs, but its URL policy can block access to `chrome-extension:` pages. Use the dashboard directly to export CSVs and diagnostics when that policy applies.
 
 - **Account metric discovery:** Meta’s visible picker can expose labels without stable identifiers. These entries require review before they can be applied.
 - **Live Paused filter:** verify against a large account with real pagination; the

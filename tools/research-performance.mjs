@@ -33,7 +33,25 @@ addEventListener('scroll',()=>{
 });
 </script>`;
 
-export async function measureResearch({ withBrowser, startExtension, serveFixture, until }, extension, { html = fixture, assets, watch } = {}) {
+const growingFixture = fixture.replace(
+  'article{margin:0;height:170px}',
+  'article{margin:0;min-height:360px} article:nth-child(3n){height:490px} article:nth-child(7n){height:610px}',
+).replace(
+  `+'<a href="/profile.php?id=500000">Fixture shop</a><p>Sponsored</p><p>Copy '+ count +'</p>';`,
+  `+'<a href="/profile.php?id=500000">Fixture shop</a><p>Sponsored</p><p>Copy '+ count +'</p>'
+      +'<div>'+ Array.from({length: 16}, (_, i) => '<span aria-label="Creative control '+i+'"><i>Detail</i></span>').join('') +'</div>';`,
+).replace('}, 140);', '}, [110, 270, 450][count % 7 % 3]);').replace(
+  "document.querySelector('#cards').append(fragment);",
+  `document.querySelector('#cards').append(fragment);
+  if (count === 880) {
+    const end = document.createElement('p');
+    end.setAttribute('role', 'status');
+    end.textContent = 'No more results';
+    document.querySelector('main').append(end);
+  }`,
+);
+
+export async function measureResearch({ withBrowser, startExtension, serveFixture, until, delay }, extension, { html = fixture, assets, watch, background = false } = {}) {
   let result;
   await withBrowser(async (browser) => {
     const { worker, id } = await startExtension(browser);
@@ -54,13 +72,22 @@ export async function measureResearch({ withBrowser, startExtension, serveFixtur
       document.getElementById('collectionDiagnostics').click();
       document.querySelector('#report button.primary').click();
     });
+    if (background) {
+      await source.waitForFunction(() => scrollY > 1000 && !document.hidden);
+      await dashboard.bringToFront();
+      await source.evaluate(() => {
+        if (!document.hidden) throw new Error('The source did not become hidden.');
+      });
+      await delay(8500);
+      await source.bringToFront();
+    }
     const progress = await until(async () => {
       const value = await worker.evaluate(async (tabId) => {
         const key = 'researchProgress:'+tabId;
         return (await chrome.storage.session.get(key))[key];
       }, tabId);
       return value && value.status !== 'collecting' && value;
-    }, 'benchmark terminal state', 45000);
+    }, 'benchmark terminal state', 75000);
     const after = await metrics();
     const saved = await dashboard.evaluate(async (id) => {
       const { readSession } = await import('../src/analytics/database.js');
@@ -86,25 +113,49 @@ export async function measureResearch({ withBrowser, startExtension, serveFixtur
     result = { ads:saved.ads.length, lastIdMs, finishedMs: trace.outcome.elapsedMs, status:saved.status, reason:saved.reason,
       moves:trace.outcome.moved, sourceCpuMs:Math.round((after.TaskDuration-before.TaskDuration)*1000),
       layoutMs: Math.round((after.LayoutDuration-before.LayoutDuration)*1000), heapBytes:after.JSHeapUsedSize,
+      hiddenTransitions: trace.events.filter(({kind, visible}) => kind === 'state' && visible === false).length,
+      timeouts: trace.communication.filter(({event}) => event === 'timeout').map(({cause}) => cause),
+      missingPlatforms: saved.ads.filter(({platforms}) => !platforms.length).length,
+      missingDates: saved.ads.filter(({start}) => !start).length,
       telemetry: progress.telemetry, shadow: await observer?.compare(saved.ads, trace) };
   }, extension);
   return result;
 }
 
-export async function compareResearchCheckpoint(harness) {
+export async function compareResearchCheckpoint(harness, { growing = false } = {}) {
   const directory = mkdtempSync(resolve(tmpdir(), 'adops-phase2-baseline-'));
   const root = resolve(directory);
   try {
-    const archive = execFileSync('git', ['archive', '--format=zip', '342ded8', 'extension'], { cwd:harness.root });
-    for (const [path, bytes] of await readZip(archive)) {
-      const target = resolve(root, path);
-      assert.ok(target.startsWith(root + sep));
-      mkdirSync(dirname(target), { recursive:true });
-      writeFileSync(target, bytes);
+    const checkpoints = growing ? ['342ded8', 'f5d8812', '172bfe9'] : ['342ded8'];
+    for (const checkpoint of checkpoints) {
+      const archive = execFileSync('git', ['archive', '--format=zip', checkpoint, 'extension'], { cwd:harness.root });
+      for (const [path, bytes] of await readZip(archive)) {
+        const target = resolve(root, checkpoint, path);
+        assert.ok(target.startsWith(resolve(root, checkpoint) + sep));
+        mkdirSync(dirname(target), { recursive:true });
+        writeFileSync(target, bytes);
+      }
+    }
+    if (growing) {
+      for (const checkpoint of checkpoints) {
+        const result = await measureResearch(harness, resolve(root, checkpoint, 'extension'), { html: growingFixture });
+        console.log('     Growing research '+checkpoint+' '+JSON.stringify(result));
+        assert.equal(result.status, 'exhausted');
+        assert.equal(result.hiddenTransitions, 0);
+        assert.deepEqual(result.timeouts, []);
+        if (checkpoint !== checkpoints[0]) {
+          assert.equal(result.missingPlatforms, 0);
+          assert.equal(result.missingDates, 0);
+        }
+      }
+      const result = await measureResearch(harness, resolve(root, '172bfe9', 'extension'), { html: growingFixture, background: true });
+      console.log('     Growing research with background interval '+JSON.stringify(result));
+      assert.equal(result.status, 'exhausted');
+      return;
     }
     const trials = [];
     for (let i=0;i<2;i+=1) {
-      const baseline = await measureResearch(harness, resolve(root,'extension'));
+      const baseline = await measureResearch(harness, resolve(root,'342ded8','extension'));
       const candidate = await measureResearch(harness);
       trials.push({baseline,candidate});
     }

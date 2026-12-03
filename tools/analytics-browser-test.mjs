@@ -358,6 +358,16 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
         assert.equal(download.saved.length, expected);
         assert.ok(download.outcome.attemptedMoves > 0 && download.outcome.moved > 0);
         assert.ok(download.events.some(({ kind, loading }) => kind === 'scroll' && loading));
+        const readerProfiles = download.events.filter(({ kind }) => kind === 'reader-performance');
+        assert.ok(readerProfiles.length > 1);
+        const profile = readerProfiles.at(-1);
+        const discovered = download.events.filter(({ kind }) => kind === 'discovered').flatMap(({ ids }) => ids);
+        assert.equal(profile.cardReads, new Set(discovered).size);
+        assert.ok(profile.cardReads >= expected && profile.cardLookups >= profile.cardReads);
+        assert.ok(profile.scanMs >= profile.cardReadMs && profile.cardReadMs >= profile.metadataMs);
+        assert.ok(download.events.some(({ kind, state }) => kind === 'visibility' && state === 'visible'));
+        const dashboardProfile = download.events.find(({ kind }) => kind === 'dashboard-performance');
+        assert.ok(dashboardProfile?.publishMs >= 0 && dashboardProfile.writeMs > 0 && dashboardProfile.analyticsMs >= 0);
         assert.ok(!JSON.stringify(download).includes('facebook.com'));
         if (mode === 'live-delay') {
           assert.ok(download.outcome.elapsedMs > 120000, JSON.stringify(download.outcome));
