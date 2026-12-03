@@ -1,3 +1,5 @@
+import { compareResearchShadow } from './research-shadow.mjs';
+import { compareResearchCheckpoint } from './research-performance.mjs';
 import { analyticsBrowserTests, compareIdle } from './analytics-browser-test.mjs';
 import { accountUtilitiesBrowserTests } from './account-utilities-browser-test.mjs';
 import { columnManagerBrowserTests } from './column-manager-browser-test.mjs';
@@ -179,7 +181,7 @@ async function serveFixture(page, html, url, { navHost = 'https://adsmanager.fac
     }
     const asset = assets[target];
     if (asset) {
-      request.respond({ status: 200, contentType: asset.contentType, body: asset.body });
+      request.respond({ status: 200, contentType: asset.contentType, body: asset.body, headers: asset.headers });
       return;
     }
     request.abort().catch(() => {});
@@ -448,6 +450,8 @@ async function waitForSelection(page, text) {
 }
 
 async function run(name, task) {
+  if (process.argv.includes('--research-shadow') && name !== 'Research response shadow experiment') return;
+  if (process.argv.includes('--research-phase2-benchmark') && name !== 'Phase 2 research benchmark') return;
   try {
     await task();
     passed += 1;
@@ -1034,6 +1038,14 @@ await run('in-place rebrand preserves Chrome identity, local research, presets, 
 await analyticsBrowserTests({ run, withBrowser, startExtension, serveFixture, until, delay, root: ROOT });
 await accountUtilitiesBrowserTests({ run, withBrowser, startExtension, serveFixture, until, root: ROOT });
 await columnManagerBrowserTests({ run, withBrowser, startExtension, serveFixture, until, root: ROOT });
+if (process.argv.includes('--research-phase2-benchmark')) {
+  await run('Phase 2 research benchmark', () =>
+    compareResearchCheckpoint({ withBrowser, startExtension, serveFixture, until, root: ROOT }));
+}
+if (process.argv.includes('--research-shadow')) {
+  await run('Research response shadow experiment', () =>
+    compareResearchShadow({ withBrowser, startExtension, serveFixture, until, root: ROOT }));
+}
 if (process.argv.includes('--compare-idle')) {
   await run('research idle resource comparison against v1.8.2', () =>
     compareIdle({ withBrowser, startExtension, serveFixture, delay, root: ROOT }));

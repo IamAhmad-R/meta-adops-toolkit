@@ -26,6 +26,14 @@ The live reader can reconnect twice to the same tab and replay its last unacknow
 
 A progress indicator is advisory. The reader captures each window before advancing, verifies actual movement, and checks another results container during bounded recovery when needed. If the reader cannot trigger pagination, the report identifies that failure separately from a source stall. **Probable end** means a short batch was followed by a stable result list, absent loading indicators, and a completed retry that produced no new cards. It remains a partial result until Meta exposes an explicit end signal.
 
+### Development benchmarks
+
+Run `node tools/browser-test.mjs --research-phase2-benchmark` for two matched 880-ID browser trials against checkpoint `342ded8`. The benchmark reports discovery and completion times separately and compares exact IDs and ad copy.
+
+Run `node tools/browser-test.mjs --research-shadow` for the independent response experiment. Only this command enables the observer. It attaches to the test tab and reads fixture responses already fetched by the page. It compares IDs, timing, fields, explicit end signals, source-tab work and parser resource use. Production collection uses the same DOM path in both trial runs.
+
+The fixture showed the same 880 IDs from each source and one explicit response end signal. Its fixture-controlled render delay made response IDs available about 222 ms earlier at the median. The comparison measured parser CPU and heap, and it did not remove any DOM work. An authenticated comparison is still needed to validate the live response schema, coverage and benefit. Chrome's [DevTools network API](https://developer.chrome.com/docs/extensions/reference/api/devtools/network) supports inspecting responses on a selected DevTools tab.
+
 ## Analyze copied ad cards
 
 The optional **Import a sample instead** section supports copied cards and JSON. Include the **Library ID** lines if you use copied text. Pasting starts analysis of the copied sample automatically.
