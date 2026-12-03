@@ -135,6 +135,8 @@ Research uses an extension-page dashboard and a scoped isolated content script. 
 
 Research reports share inclusive UTC launch-age boundaries. Top Ads requires a valid non-future reported launch date and defaults to reported active. It ranks the full matching dataset before paginating, and its CSV exports the full sorted selection. Preset counts use candidates before age filtering. The general age filter can show **Unknown launch date**. Read-time CTA normalization also applies to saved sessions. Launch dates, platform names, and creative repetition counts require explicit card evidence, and unavailable labels stay unknown.
 
+Card lookup uses an element-identity rejection cache for each synchronous mutation flush or full reconciliation. It reuses only oversized-text and multiple-distinct-ID rejections. The reader discards the cache before yielding to Meta, so a later scan rechecks reused or replaced containers. Opt-in diagnostics count ancestor text reads and cache hits. Run `node tools/browser-test.mjs --research-boundary-benchmark` for an isolated growing-grid comparison against `f2935d9`.
+
 ### 2.6 Ads Manager account utilities
 
 The Ads Manager sidebar and popup launch `ui/account-tools.html` with a verified source tab. **Active Budget Calculator** pins the account ID, reads account metadata and paginates the campaign and ad set edges with Graph GETs, and totals verified configured budgets in Meta currency units. ABO and CBO, daily and lifetime, and partial or unclassified results remain distinct.
@@ -312,7 +314,7 @@ installable from Settings.
 
 ## 7. Known limits and follow-ups
 
-- **Phase 2 release gate:** The first authenticated 2A/2B run was slower than `342ded8`. A matched authenticated pair and the saved-session CSV audit remain pending. Use the [matched-run procedure](docs/analytics.md#matched-authenticated-runs) with fixed browser geometry and foreground source focus. Export each trace and CSV. The candidate export identifies adaptive eligibility and the first blocking guard per forward attempt. Keep 2C separate and disabled in production.
+- **Deep Research release gate:** The matched `country=PK` pair passed the coverage, retention, communication and relative performance comparison. Native card spot checks subsequently verified all 48 recovered launch dates. The sampled `ALL` cards exposed unlabeled SVG platform icons, so platform values remain unknown. Native cards used a nonsemantic multi-column grid, supporting the existing adaptive-scroll guard. The card-boundary cache passed a paired growing-grid test with identical saved records. A matched authenticated `country=ALL` comparison and live cache measurements are pending. Keep 2C disabled in production and preserve `342ded8` and `f2935d9` as checkpoints. See the [Phase 3A benchmark](SESSION_HISTORY.md#2026-12-03--phase-3a-per-scan-card-boundary-rejection-cache) and the [matched-run procedure](docs/analytics.md#matched-authenticated-runs).
 - **Chrome session access:** Use the explicit checkout path for commands. A remote chat failed before tab enumeration after the checkout move. Desktop Chrome can list the authenticated source and saved dashboard tabs, but its URL policy can block access to `chrome-extension:` pages. Use the dashboard directly to export CSVs and diagnostics when that policy applies.
 
 - **Account metric discovery:** Meta’s visible picker can expose labels without stable identifiers. These entries require review before they can be applied.

@@ -1,6 +1,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve, sep } from 'node:path';
@@ -51,7 +52,12 @@ const growingFixture = fixture.replace(
   }`,
 );
 
-export async function measureResearch({ withBrowser, startExtension, serveFixture, until, delay }, extension, { html = fixture, assets, watch, background = false } = {}) {
+const boundaryGridFixture = growingFixture
+  .replaceAll('article{', '.tile{')
+  .replaceAll('article:nth-child', '.tile:nth-child')
+  .replace("const card=document.createElement('article');", "const card=document.createElement('div'); card.className='tile';");
+
+export async function measureResearch({ withBrowser, startExtension, serveFixture, until, delay }, extension, { html = fixture, assets, watch, background = false, compareBoundaries = false } = {}) {
   let result;
   await withBrowser(async (browser) => {
     const { worker, id } = await startExtension(browser);
@@ -95,8 +101,8 @@ export async function measureResearch({ withBrowser, startExtension, serveFixtur
       return { status: data.session.status, reason: data.session.reason,
         ads: data.rows.map(({ ad }) => ad) };
     }, progress.id);
-    assert.deepEqual(saved.ads.map(({id,primaryText,advertiser})=>[id,primaryText,advertiser]),
-      Array.from({length:880},(_,i)=>[String(4000000000+i),'Copy '+i,'Fixture shop']));
+    const expected = Array.from({length:880},(_,i)=>[String(4000000000+i),'Copy '+i,'Fixture shop']);
+    assert.deepEqual(saved.ads.map(({id,primaryText,advertiser})=>[id,primaryText,advertiser]), expected);
     const trace = await dashboard.evaluate(async () => {
       const create = URL.createObjectURL;
       let exported;
@@ -118,15 +124,25 @@ export async function measureResearch({ withBrowser, startExtension, serveFixtur
       missingPlatforms: saved.ads.filter(({platforms}) => !platforms.length).length,
       missingDates: saved.ads.filter(({start}) => !start).length,
       telemetry: progress.telemetry, shadow: await observer?.compare(saved.ads, trace) };
+    if (compareBoundaries) {
+      const ids = expected.map(([id]) => id);
+      assert.deepEqual(trace.events.filter(({kind}) => kind === 'discovered').flatMap(({ids}) => ids), ids);
+      assert.deepEqual(trace.saved, ids);
+      const { cardLookupMs, cardLookups, scanMs, boundaryTextReads, boundaryCacheHits } =
+        trace.events.findLast(({kind}) => kind === 'reader-performance');
+      Object.assign(result, { cardLookupMs, cardLookups, scanMs, boundaryTextReads, boundaryCacheHits,
+        recordHash: createHash('sha256').update(JSON.stringify(saved.ads)).digest('hex'),
+        heapDeltaBytes: after.JSHeapUsedSize - before.JSHeapUsedSize });
+    }
   }, extension);
   return result;
 }
 
-export async function compareResearchCheckpoint(harness, { growing = false } = {}) {
+export async function compareResearchCheckpoint(harness, { growing = false, boundaries = false } = {}) {
   const directory = mkdtempSync(resolve(tmpdir(), 'adops-phase2-baseline-'));
   const root = resolve(directory);
   try {
-    const checkpoints = growing ? ['342ded8', 'f5d8812', '172bfe9'] : ['342ded8'];
+    const checkpoints = boundaries ? ['f2935d9'] : growing ? ['342ded8', 'f5d8812', '172bfe9'] : ['342ded8'];
     for (const checkpoint of checkpoints) {
       const archive = execFileSync('git', ['archive', '--format=zip', checkpoint, 'extension'], { cwd:harness.root });
       for (const [path, bytes] of await readZip(archive)) {
@@ -135,6 +151,26 @@ export async function compareResearchCheckpoint(harness, { growing = false } = {
         mkdirSync(dirname(target), { recursive:true });
         writeFileSync(target, bytes);
       }
+    }
+    if (boundaries) {
+      const baseline = resolve(root, 'f2935d9', 'extension');
+      const options = { html: boundaryGridFixture, compareBoundaries: true };
+      const trials = [];
+      for (const pair of [[baseline, undefined], [undefined, baseline]]) {
+        const first = await measureResearch(harness, pair[0], options);
+        const second = await measureResearch(harness, pair[1], options);
+        const [before, after] = pair[0] ? [first, second] : [second, first];
+        assert.equal(after.recordHash, before.recordHash);
+        assert.equal(after.moves, before.moves);
+        assert.equal(before.status, 'exhausted');
+        assert.equal(after.status, before.status);
+        assert.deepEqual(before.timeouts, []);
+        assert.deepEqual(after.timeouts, []);
+        assert.ok(after.boundaryCacheHits > 0);
+        trials.push({ before, after });
+      }
+      console.log('     Card-boundary benchmark '+JSON.stringify(trials));
+      return;
     }
     if (growing) {
       for (const checkpoint of checkpoints) {

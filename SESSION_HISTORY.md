@@ -6,6 +6,29 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-03 — Phase 3A per-scan card-boundary rejection cache
+
+**Implementation.** A `WeakSet` of DOM elements now lives inside one synchronous dirty-scope flush or full reconciliation. Card lookup reuses shared-ancestor rejection only for more than 80,000 text characters or multiple distinct Library IDs. The reader still checks current visibility and navigation boundaries. A single different ID, repeated instances of the same ID, and other card-context decisions are evaluated during each lookup. Native insertions, replacements, root changes and later recovery or reconnect passes each get fresh state. The cache holds no DOM references past a scan. Diagnostic profiles count ancestor text reads and cache hits.
+
+**Direct Chromium comparison.** Ran the actual `f2935d9` and current card lookup functions on the same 30-, 250- and 824-card nonsemantic grids. Both selected the same 24 DOM elements per size. Shared-grid text reads fell from 24 to one per lookup block. Median block times moved from 1.40 to 1.00 ms, 6.75 to 1.20 ms, and 23.15 to 1.80 ms. These are lookup measurements on generated HTML.
+
+**Paired growing-grid runs.** `node tools/browser-test.mjs --research-boundary-benchmark` alternated the start order for two pairs against `f2935d9`. In every run, the trace's discovery and persisted lists matched the same 880 fixture IDs in order. Full normalized records had identical hashes. Each run made 264 moves, reported the explicit fixture end, and had zero timeouts. The candidate avoided 850 repeated ancestor reads per run and recorded 1,790 ancestor text reads through final discovery.
+
+| Synthetic metric (two-run mean) | `f2935d9` | Phase 3A |
+| --- | ---: | ---: |
+| Card-boundary lookup | 429.15 ms | 40.95 ms |
+| Boundary lookup per card | 0.488 ms | 0.047 ms |
+| Total reader scan | 611.90 ms | 185.20 ms |
+| Total reader scan per card | 0.695 ms | 0.210 ms |
+| Source-tab CPU (`TaskDuration`) | 2,057.5 ms | 1,690.0 ms |
+| Source-tab JS heap at completion | 2.31 MB | 2.20 MB |
+| Time to last ID | 17.455 s | 16.878 s |
+| Total completion | 17.542 s | 16.970 s |
+
+The completion heap samples moved in opposite directions between pairs, so the mean provides no sustained-memory conclusion. The fixture timings provide no live speed estimate. The latest authenticated paired result is still the previous PK benchmark. Chrome's extension-dashboard URL restriction and the absence of fresh `ALL` exports leave matched live verification pending. The Phase 3A Windows checkout fingerprint is `395772582fa7e9ce24d669721b434b518399e9bc9f4e710b89fd97280a67e45a`. Preserve the `342ded8` and `f2935d9` checkpoints and the release gate.
+
+**Regression verification.** `npm run check`, `npm test`, the existing growing-DOM benchmark and all 22 Chromium checks passed. The new replacement test first rejects a shared grid containing two distinct IDs, then accepts the same grid element after its children are replaced with one new card. It verifies the boundary-specific headline, duplicate-ID handling and grouped repetition metadata. The full suite also exercised the native grid, delayed final batch, source stall, full-width and nested/recycled scrollers, cancellation and partial persistence. The slow pagination fixture retained all 880 IDs after a dropped reply in 169.477 seconds.
+
 ## 2026-12-03 — Controlled live profiling setup and adaptive advancement diagnostics
 
 **Controlled run status:** The newer profiling exports available locally contained synthetic fixture IDs. No authenticated profiling pair or saved research CSV was available for analysis. Chrome’s dashboard URL restriction still requires a manual launch and export. Prepared a separate `342ded8` build using `git archive`, with the same source version and an independent unpacked extension path. Its LF archive fingerprint is `b65fa7d4e0c3771f32386231de05785f9266071b6b9d7164ca1c8b09ee4f3798`. The prior Windows CRLF baseline export has a different byte fingerprint for the same checkpoint. The candidate Windows checkout fingerprint is `5049d2a65b97b46ec8a5e86de58e0907da060c1b26bdf52951bfbf269d9e5e25`.

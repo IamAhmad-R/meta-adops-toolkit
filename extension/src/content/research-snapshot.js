@@ -11,14 +11,26 @@
   const lines = (text) => (text || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const visible = (element) => element.getClientRects().length > 0 && !element.closest(hidden);
 
-  function cardFor(marker, id, root) {
+  function cardFor(marker, id, root, rejectedAncestors, profile) {
     let candidate = null;
     for (let node = marker, depth = 0; node && node !== root && depth < 14; node = node.parentElement, depth += 1) {
       if (!visible(node) || node.matches('header, nav, [role="navigation"]')) break;
+      if (rejectedAncestors.has(node)) {
+        if (profile) profile.boundaryCacheHits += 1;
+        break;
+      }
       const text = node.textContent || '';
-      if (text.length > 80000) break;
+      if (profile) profile.boundaryTextReads += 1;
+      if (text.length > 80000) {
+        rejectedAncestors.add(node);
+        break;
+      }
       const ids = new Set([...text.matchAll(markerPattern)].map((match) => match[1]));
-      if (ids.size > 1 || (ids.size === 1 && !ids.has(id))) break;
+      if (ids.size > 1) {
+        rejectedAncestors.add(node);
+        break;
+      }
+      if (ids.size === 1 && !ids.has(id)) break;
       if (!ids.has(id)) continue;
       if (node.matches(semanticCard)) return node;
       if (node.querySelector('a[href], video') || /Sponsored/i.test(text)) candidate = node;
@@ -274,6 +286,7 @@
     let verifiedSteps = 0;
     const profile = diagnostics ? { cardReads: 0, seenMarkers: 0, pendingMarkers: 0,
       cardLookups: 0, cardLookupMs: 0, cardReadMs: 0, metadataMs: 0,
+      boundaryTextReads: 0, boundaryCacheHits: 0,
       platformQueries: 0, platformQueryMs: 0, platformCandidates: 0,
       rootScanMs: 0, observerMs: 0 } : null;
     const adaptiveReasons = diagnostics ? {} : null;
@@ -303,7 +316,7 @@
       return { id: scrollerIds.get(node), kind: node === document.scrollingElement ? 'document' : 'nested' };
     }
 
-    function read(scope, countResults = false) {
+    function read(scope, countResults, rejectedAncestors) {
       const before = performance.now();
       const visit = (text) => {
         if (!root?.contains(text)) return;
@@ -334,7 +347,7 @@
           }
           if (!visible(parent)) return;
           const lookupStarted = profile ? performance.now() : 0;
-          const card = cardFor(parent, id, root);
+          const card = cardFor(parent, id, root, rejectedAncestors, profile);
           if (profile) {
             profile.cardLookups += 1;
             profile.cardLookupMs += performance.now() - lookupStarted;
@@ -411,7 +424,7 @@
     }
     function reconcile() {
       reconciliations += 1;
-      read(root, true);
+      read(root, true, new WeakSet());
       reconciledMutations = mutationCount;
     }
     function flush() {
@@ -424,10 +437,12 @@
       const scopes = [...dirty];
       const selected = new Set(scopes);
       dirty.clear();
+      // Share structural rejections only within this synchronous scan of the DOM.
+      const rejectedAncestors = new WeakSet();
       for (const scope of scopes) {
         let parent = scope.parentElement;
         while (parent && !selected.has(parent)) parent = parent.parentElement;
-        if (!parent) read(scope, reportedCount === null);
+        if (!parent) read(scope, reportedCount === null, rejectedAncestors);
       }
     }
     function signalsAt(metrics) {

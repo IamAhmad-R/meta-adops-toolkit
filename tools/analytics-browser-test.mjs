@@ -132,6 +132,48 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
     });
   });
 
+  await run('Deep Research rechecks a rejected grid after native card replacement', async () => {
+    await withBrowser(async (browser) => {
+      const { worker, id } = await startExtension(browser);
+      const source = await browser.newPage();
+      await serveFixture(source, `<!doctype html><title>Recycled results</title><main>
+        <div id="grid"><div data-headline>Outer headline</div>
+          <div><span>Library ID: 6400000000</span><span>Library ID: 6400000000</span>
+            <div>2 ads use this creative and text.</div><div data-headline>Grouped creative</div><div>Sponsored</div></div>
+          <div><span>Library ID: 6400000001</span><div data-headline>Other creative</div><div>Sponsored</div></div>
+        </div></main>`, SOURCE, { navHost: 'https://www.facebook.com/' });
+      const tabId = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url).id, SOURCE);
+      const dashboard = await browser.newPage();
+      await dashboard.goto(`chrome-extension://${id}/ui/analytics.html?view=overview`);
+      await source.bringToFront();
+      const reader = await dashboard.evaluateHandle(async (tabId, url) => {
+        const { connectLibrary } = await import('../src/analytics/live-collection.js');
+        const connection = connectLibrary(tabId, url, 100, () => {});
+        if ((await connection.ready).state !== 'ready') throw new Error('Reader unavailable');
+        return connection;
+      }, tabId, SOURCE);
+      try {
+        const first = await reader.evaluate((connection) => connection.next(1000, false));
+        assert.deepEqual(first.records.map(({ id, headline, repetition }) => [id, headline, repetition]), [
+          ['6400000000', 'Grouped creative', 2], ['6400000001', 'Other creative', null],
+        ]);
+        await source.$eval('#grid', (grid) => {
+          const newCard = document.createElement('div');
+          newCard.textContent = 'Library ID: 6400000002';
+          newCard.append(document.createElement('div'));
+          newCard.lastElementChild.textContent = 'Sponsored';
+          const outerHeadline = grid.firstElementChild;
+          grid.replaceChildren(outerHeadline, newCard);
+        });
+        const second = await reader.evaluate((connection) => connection.next(1000, false));
+        assert.deepEqual(second.records.map(({ id, headline }) => [id, headline]), [['6400000002', 'Outer headline']]);
+      } finally {
+        await reader.evaluate((connection) => connection.close());
+        await reader.dispose();
+      }
+    });
+  });
+
   await run('research sidebar is isolated and persists an authorized file import', async () => {
     await withBrowser(async (browser) => {
       const { worker, id } = await startExtension(browser);
