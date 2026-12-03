@@ -172,6 +172,16 @@ const tests = [
     assert.match(csv, /user-file/);
   }],
 ];
+tests.push(['merges CTA case variants from old observations and filters unknown launch dates', () => {
+  const old = [{ ad: { ...rows[0].ad, cta: 'Order Now' }, observedAt: now },
+    { ad: { ...rows[1].ad, cta: 'Order now', start: null }, observedAt: now }];
+  assert.deepEqual(overview(old, now).ctas, [['Order now', 2]]);
+  assert.equal(filterBaseRows(old, { cta: 'ORDER NOW' }, now).length, 2);
+  assert.deepEqual(filterRows(old, { unknownLaunch: '1' }, now), [old[1]]);
+  assert.equal(normalizeAd({ id: '123', cta: 'Order Now' }).cta, 'Order now');
+  assert.equal(normalizeAd({ id: '123', cta: 10 }).cta, null);
+}]);
+
 tests.push(['separates a missing reply from a dead reader and retries the original request', async () => {
   for (const heartbeats of [false, true]) {
     const ports = [];

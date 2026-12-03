@@ -15,7 +15,9 @@ const image = { contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.o
 const RENDERED_ADS = `<!doctype html><html lang="en"><title>Mock Ad Library</title><body><main>
   <h1>~290 results</h1>
   <article><div>Active</div><span>Library ID: <strong>12345678901</strong></span>
-  <div>Started running on Nov 1, 2026</div>
+  <div>Started running on Nov 1, 2026 Platforms</div>
+  <div>Platforms <svg role="img" aria-label="Facebook" width="16" height="16"></svg><img alt="Instagram" width="16" height="16"></div>
+  <div>1,024 ads use this creative and text.</div>
   <div><a href="/profile.php?id=7654321">Fixture Wellness</a></div><div>Sponsored</div>
   <div>Magnesium sample offer</div>
   <div aria-roledescription="carousel"><img width="240" height="160" src="${FIRST_PREVIEW}" alt="">
@@ -102,6 +104,21 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       assert.equal(sample['Collected ads'], '290', JSON.stringify(rendered));
       assert.equal(sample['Matching ads'], '290');
       assert.equal(sample['Meta-reported matches'], 'About 290');
+      const metadata = await dashboard.evaluate(async () => {
+        const { listSessions, readSession } = await import('../src/analytics/database.js');
+        const [session] = await listSessions();
+        const { rows } = await readSession(session.id);
+        const { start, platforms, repetition } = rows.find(({ ad }) => ad.id === '12345678901').ad;
+        return { start, platforms, repetition };
+      });
+      assert.deepEqual(metadata, { start: '2026-11-01', platforms: ['facebook', 'instagram'], repetition: 1024 });
+      await dashboard.evaluate(() => {
+        const select = document.getElementById('ageWindow');
+        select.value = 'unknown';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      assert.equal((await sampleCounts(dashboard))['Matching ads'], '289');
+      await dashboard.evaluate(() => document.querySelector('#resetAge').click());
       assert.match(await dashboard.$eval('.sample-head', (node) => node.textContent), /Partial collection/);
       assert.match(await dashboard.$eval('.sample-details', (node) => node.textContent), /Source stalled/);
       assert.match(await dashboard.$eval('#report', (node) => node.textContent), /Carousel1 \(/);

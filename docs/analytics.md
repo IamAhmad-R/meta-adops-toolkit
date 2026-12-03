@@ -12,6 +12,9 @@ Use automated collection only where authorized. The isolated reader scrolls the 
 
 Media Mix includes **Carousel**, classified from the card's carousel label or horizontal media layout. Gallery cards show the available previews automatically. Landing Pages shows the ads grouped by destination, with pagination for larger samples. Ad tables show a thumbnail below the Library ID. Images load lazily, and videos use browser controls with playback off by default.
 
+### Research metadata
+
+Use **Unknown launch date** in the age window to inspect undated ads outside the longevity ranking. CTA filtering and summaries merge capitalization variants in new and saved research. The card reader uses explicit dates, platform labels and reported creative group counts. Labels that Meta leaves unavailable remain unknown. Rerun the original search to collect evidence that was absent from an older saved sample.
 ### Collection diagnostics
 
 To make a diagnostic report, open **New research**, choose the original Ad Library tab and collection limit, enable **Record collection diagnostics**, then choose **Analyze Ads**. When the run ends, open **Research Details** and select **Export collection diagnostics** before closing or reloading the dashboard.

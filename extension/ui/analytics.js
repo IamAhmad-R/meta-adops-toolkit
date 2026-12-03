@@ -5,9 +5,9 @@ import { backupResearch, changeSession, clearResearch, deleteSession, listSessio
   researchUsage, restoreResearch } from '../src/analytics/database.js';
 import { collectFile } from '../src/analytics/collector.js';
 import { researchCsv, saveFile } from '../src/analytics/exports.js';
-import { DAY, LIMITS, MAX_FILE_BYTES, MEDIA, parseAdFile, validLimit } from '../src/analytics/normalize.js';
+import { DAY, LIMITS, MAX_FILE_BYTES, MEDIA, ctaKey, parseAdFile, validLimit } from '../src/analytics/normalize.js';
 import { parsePastedAds } from '../src/analytics/pasted-ads.js';
-import { AGE_THRESHOLDS, AGE_WINDOWS, QUICK_MINIMUM_AGES, adAge, advertisers, ageWindowCounts, compareObservations,
+import { AGE_THRESHOLDS, AGE_WINDOWS, QUICK_MINIMUM_AGES, adAge, advertisers, ageWindowCounts, compareObservations, ctaOptions,
   filterBaseRows, filterRows, matchesAge, minimumAgeCounts, readAgeRange } from '../src/analytics/reports.js';
 import { element as el } from './research-panel.js';
 import { button, options, showCreativePreview, reportView, section } from './analytics-views.js';
@@ -53,18 +53,19 @@ function populateAgeWindows(counts) {
     const count = counts?.[index];
     return [key, `${label} (${minimum}${maximum === null ? '+' : '–' + maximum} days)` +
       (count === undefined ? '' : ` · ${number(count)} ${count === 1 ? 'ad' : 'ads'}`)];
-  }), ['custom', 'Custom range']]);
+  }), ['unknown', 'Unknown launch date'], ['custom', 'Custom range']]);
 }
 populateAgeWindows();
 
 function paintAge(range, counts) {
   const { minimum, maximum } = range;
-  $('ageWindow').value = minimum === null && maximum === null ? 'all' :
+  const unknown = control('unknownLaunch').value === '1';
+  $('ageWindow').value = unknown ? 'unknown' : minimum === null && maximum === null ? 'all' :
     AGE_WINDOWS.find(([, , min, max]) => min === minimum && max === maximum)?.[0] || 'custom';
   ageButtons.forEach((button, index) => {
     const value = QUICK_MINIMUM_AGES[index];
     if (counts) button.textContent = `${value === null ? 'All ages' : value + '+ days'} (${number(counts[index])})`;
-    button.setAttribute('aria-pressed', String(maximum === null && (minimum === value || (value === null && minimum === 0))));
+    button.setAttribute('aria-pressed', String(!unknown && maximum === null && (minimum === value || (value === null && minimum === 0))));
   });
 }
 
@@ -88,19 +89,23 @@ function validateAgeEditor() {
   return range;
 }
 
-function applyAge(minimum, maximum) {
+function applyAge(minimum, maximum, unknown = false) {
+  control('unknownLaunch').value = unknown ? '1' : '';
   control('minAge').value = minimum ?? '';
   control('maxAge').value = maximum ?? '';
   changeFilters();
 }
 
 for (const name of ['minAge', 'maxAge']) control(name).oninput = () => {
+  control('unknownLaunch').value = '';
   state.ageDraft = rangeFields();
   validateAgeEditor();
 };
 $('ageWindow').onchange = () => {
   const key = $('ageWindow').value;
-  if (key === 'custom') control('minAge').focus();
+  if (key === 'custom') {
+    control('minAge').focus();
+  } else if (key === 'unknown') applyAge(null, null, true);
   else if (key === 'all') applyAge(null, null);
   else {
     const [, , minimum, maximum] = AGE_WINDOWS.find(([value]) => value === key);
@@ -188,7 +193,8 @@ function renderFilterChoices() {
   options(control('advertiser'), [['', 'All advertisers'], ...advertisers(rows).map((group) => [group.id, group.label])]);
   options(control('media'), [['', 'All media'], ...MEDIA.map((kind) => [kind, kind])]);
   options(control('platform'), [['', 'All platforms'], ...list('platforms')]);
-  options(control('cta'), [['', 'All calls to action'], ...list('cta')]);
+  options(control('cta'), [['', 'All calls to action'], ...[...ctaOptions(rows)].sort((a, b) => a[1].localeCompare(b[1]))]);
+  if (state.filter.cta) state.filter.cta = ctaKey(state.filter.cta);
   for (const field of filters.querySelectorAll('[name]')) {
     if (['session', 'active'].includes(field.name)) continue;
     if (state.ageDraft && Object.hasOwn(state.ageDraft, field.name)) {
@@ -772,7 +778,7 @@ function importView() {
 }
 
 function reportRows(data, now = Date.now()) {
-  const { minAge, maxAge, ...filters } = state.filter;
+  const { minAge, maxAge, unknownLaunch, ...filters } = state.filter;
   filters.active = displayedStatus();
   const key = JSON.stringify([Math.floor(now / DAY), filters]);
   if (!baseCache || baseCache.rows !== data.rows || baseCache.key !== key || baseCache.drill !== state.drill) {
@@ -782,7 +788,7 @@ function reportRows(data, now = Date.now()) {
       active: data.rows.reduce((count, { ad }) => count + Number(ad.active === true), 0) };
   }
   const range = readAgeRange({ minAge, maxAge });
-  const entries = baseCache.candidates.filter(({ age }) => matchesAge(age, range, topAds()));
+  const entries = baseCache.candidates.filter(({ age }) => unknownLaunch === '1' ? !topAds() && age === null : matchesAge(age, range, topAds()));
   const counts = topAds() ? (baseCache.counts ??= minimumAgeCounts(baseCache.candidates)) : null;
   const windows = baseCache.windows ??= ageWindowCounts(baseCache.candidates);
   const undated = topAds() ? (baseCache.undated ??= baseCache.candidates.reduce((sum, { age }) => sum + Number(age === null), 0)) : 0;

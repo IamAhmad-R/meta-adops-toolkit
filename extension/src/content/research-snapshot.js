@@ -75,10 +75,52 @@
       cta: callToAction.test(cta || '') ? cta : null };
   }
 
-  function dateFrom(text) {
-    const value = text?.match(/^Started running on\s+([A-Za-z]+\s+\d{1,2},\s*\d{4}|\d{4}-\d{2}-\d{2})$/i)?.[1];
-    const time = value ? Date.parse(value + (value.includes(',') ? ' UTC' : '')) : NaN;
-    return Number.isFinite(time) ? new Date(time).toISOString().slice(0, 10) : null;
+  const dateToken = '(?:[A-Za-z]+\\s+\\d{1,2},\\s*\\d{4}|\\d{4}-\\d{2}-\\d{2})';
+  const started = new RegExp('^Started running on\\s+(' + dateToken + ')(?!\\d)', 'im');
+  const range = new RegExp('^(' + dateToken + ')\\s*[–—-]\\s*(' + dateToken + ')(?!\\d)', 'im');
+  const platformLabel = /^(Facebook|Instagram|Messenger|Audience Network|Threads|WhatsApp)$/i;
+  const platformList = /(?:^|\n)Platforms(?:[ \t]*:[ \t]*|[ \t]+|\n)([^\n]+)/i;
+  function calendar(value) {
+    if (!value) return null;
+    const time = Date.parse(value + (value.includes(',') ? ' UTC' : ''));
+    if (!Number.isFinite(time)) return null;
+    const iso = new Date(time).toISOString().slice(0, 10);
+    if (!value.includes(',')) return iso === value ? iso : null;
+    const day = Number(value.match(/\d{1,2}(?=,)/)?.[0]);
+    return day === Number(iso.slice(8, 10)) ? iso : null;
+  }
+
+  function metadata(node, header) {
+    const dates = header.match(range);
+    const start = calendar(header.match(started)?.[1] || dates?.[1]);
+    const end = calendar(dates?.[2]);
+    const platformNames = new Set();
+    const addPlatforms = (value) => {
+      for (const label of (value || '').split(/[,·•|]/)) {
+        const name = label.trim();
+        if (platformLabel.test(name)) platformNames.add(name.toLowerCase());
+      }
+    };
+    addPlatforms(header.match(platformList)?.[1]);
+    if (/\bPlatforms\b/i.test(header)) {
+      for (const item of node.querySelectorAll('[alt],[aria-label],[title],[aria-labelledby]')) {
+        const described = item.getAttribute('aria-labelledby')?.split(/\s+/).map((id) => document.getElementById(id))
+          .filter((label) => node.contains(label)).map((label) => label.textContent).join(' ');
+        const label = item.getAttribute('aria-label') || item.getAttribute('alt') || item.getAttribute('title') || described || '';
+        if (!platformLabel.test(label.trim()) || !visible(item)) continue;
+        for (let parent = item.parentElement, depth = 0; parent && parent !== node && depth < 4; parent = parent.parentElement, depth++) {
+          const value = (parent.textContent || '').trim();
+          if (value.length > 180 || /Library ID\s*:|Sponsored/i.test(value)) break;
+          if (/\bPlatforms\b/i.test(value)) {
+            addPlatforms(label);
+            break;
+          }
+        }
+      }
+    }
+    const group = header.match(/^\s*(\d{1,3}(?:,\d{3})+|\d+)\s+ads use this creative and text[.!]?\s*$/im);
+    return { start, end: start && end && end >= start ? end : null, platforms: [...platformNames],
+      repetition: group ? Number(group[1].replaceAll(',', '')) : null };
   }
 
   function readCard(node, id, sourcePageId, aroundMarker) {
@@ -100,7 +142,7 @@
     const explicitHeadline = [...node.querySelectorAll('[data-headline]')].find(visible);
     const status = text.find((line) => /^(?:Active|Inactive|Not active)$/i.test(line)) ||
       aroundMarker.match(/(?:^|\n)(Active|Inactive|Not active)\s*\n\s*Library ID/i)?.[1];
-    const repetition = text.find((line) => /^\d+ ads use this creative and text$/i.test(line));
+    const header = (sponsoredAt >= 0 ? text.slice(0, sponsoredAt) : text.slice(0, 8)).join('\n');
     const firstCopy = sponsoredAt >= 0 ? text[sponsoredAt + 1] : null;
     const mediaNodes = [...node.querySelectorAll('video, img')].filter((media) => visible(media) &&
       (media.tagName === 'VIDEO' || (media.clientWidth >= 110 && media.clientHeight >= 80)));
@@ -125,8 +167,7 @@
     return { id, pageId, advertiser: globalThis.AdsLibrary.cleanBrandName(brand?.innerText || displayedName),
       ...creative, headline: explicitHeadline?.innerText.trim().slice(0, 300) || creative.headline,
       active: status ? /^active$/i.test(status) : null,
-      start: dateFrom(text.find((line) => /^Started running on/i.test(line))),
-      repetition: repetition ? Number.parseInt(repetition, 10) : null,
+      ...metadata(node, header),
       primaryText: firstCopy && !callToAction.test(firstCopy) && !/^[\w.-]+\.[a-z]{2,}$/i.test(firstCopy) &&
         firstCopy !== creative.headline ? firstCopy.slice(0, 8000) : null,
       mediaType: carousel ? 'Carousel' : types.size > 1 ? 'Mixed' : [...types][0], assets };

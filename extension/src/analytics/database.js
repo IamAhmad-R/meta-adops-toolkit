@@ -1,5 +1,5 @@
 import { libraryContext } from '../core/context.js';
-import { normalizeAd, validLimit } from './normalize.js';
+import { ctaLabel, normalizeAd, validLimit } from './normalize.js';
 
 const NAME = 'ad-library-research';
 const VERSION = 2;
@@ -139,6 +139,7 @@ export function readSession(id) {
     const session = await result(sessions.get(id));
     if (!session) return null;
     const rows = await result(observations.index('bySession').getAll(id));
+    for (const row of rows) row.ad.cta = ctaLabel(row.ad.cta);
     return { session, rows: rows.sort((a, b) => a.position - b.position) };
   });
 }

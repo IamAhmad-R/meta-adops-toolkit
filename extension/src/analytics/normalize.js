@@ -11,6 +11,12 @@ const id = (value) => typeof value === 'string' && /^\d{1,30}$/.test(value) ? va
 const clean = (value, size = 12000) => typeof value === 'string' && value.trim() ? value.trim().slice(0, size) : null;
 export const textKey = (value) => value?.normalize('NFC').replace(/[\u00ad\u200b\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim() || '';
 
+export const ctaKey = (value) => typeof value === 'string' ? textKey(value).toLowerCase() : '';
+const ctaLabels = new Map(['Learn more', 'Shop now', 'Buy now', 'Order now', 'Sign up', 'Get offer',
+  'Contact us', 'Download', 'Apply now', 'Book now', 'Send message', 'Watch more', 'See more', 'See ad details']
+  .map((label) => [ctaKey(label), label]));
+export const ctaLabel = (value) => ctaLabels.get(ctaKey(value)) ?? clean(value, 80);
+
 export function calendarDate(value) {
   const input = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}(?:$|[T ])/u.test(value) ? value.slice(0, 10) : null;
   if (!input) return null;
@@ -68,7 +74,7 @@ export function normalizeAd(raw, provenance = 'user-file') {
   const descriptions = texts(raw.ad_creative_link_descriptions ?? raw.descriptions, clean(raw.description));
   return { id: libraryId, pageId: id(raw.pageId ?? raw.page_id), advertiser: clean(raw.advertiser ?? raw.page_name, 300),
     primaryText: copies[0] || null, headline: headlines[0] || null, description: descriptions[0] || null,
-    copies, headlines, descriptions, cta: clean(raw.cta, 80), mediaType: media || MEDIA[4], assets,
+    copies, headlines, descriptions, cta: ctaLabel(raw.cta), mediaType: media || MEDIA[4], assets,
     destination: destination(raw.destination), start: calendarDate(raw.start ?? raw.ad_delivery_start_time),
     end: calendarDate(raw.end ?? raw.ad_delivery_stop_time), active,
     platforms: [...new Set(strings(raw.platforms ?? raw.publisher_platforms).filter(Boolean)

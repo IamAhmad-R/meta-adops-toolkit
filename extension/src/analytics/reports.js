@@ -1,5 +1,5 @@
 import { sameSearch } from '../core/context.js';
-import { DAY, calendarDate, daysSince, textKey } from './normalize.js';
+import { DAY, calendarDate, ctaKey, ctaLabel, daysSince, textKey } from './normalize.js';
 
 export const AGE_THRESHOLDS = [7, 14, 30, 60, 90, 180, 365];
 export const AGE_WINDOWS = [
@@ -43,12 +43,13 @@ export function matchesAge(age, { minimum, maximum }, requireLaunch = false) {
 export function filterBaseRows(rows, filters, now = Date.now()) {
   const from = filters.preset && filters.preset !== 'custom' ? Math.floor(now / DAY) - Number(filters.preset) + 1 : null;
   const query = textKey(filters.text)?.toLowerCase();
+  const callToAction = ctaKey(filters.cta);
   return rows.filter(({ ad, observedAt }) => {
     if (filters.advertiser && filters.advertiser !== ad.pageId) return false;
     if (filters.media && filters.media !== ad.mediaType) return false;
     if (filters.active && filters.active !== 'any' && filters.active !== String(ad.active)) return false;
     if (filters.platform && !ad.platforms.includes(filters.platform)) return false;
-    if (filters.cta && filters.cta !== ad.cta) return false;
+    if (callToAction && callToAction !== ctaKey(ad.cta)) return false;
     const date = filters.dateBasis === 'observed' ? new Date(observedAt).toISOString().slice(0, 10) : ad.start;
     if (from !== null && (!date || Date.parse(date) / DAY < from || Date.parse(date) > now)) return false;
     if (filters.preset === 'custom' && ((filters.from && (!date || date < filters.from)) ||
@@ -62,6 +63,7 @@ export function filterBaseRows(rows, filters, now = Date.now()) {
 export function filterRows(rows, filters, now = Date.now()) {
   const range = readAgeRange(filters);
   const base = filterBaseRows(rows, filters, now);
+  if (filters.unknownLaunch === '1') return base.filter(({ ad }) => adAge(ad.start, now) === null);
   if (range.minimum === null && range.maximum === null) return base;
   return base.filter(({ ad }) => matchesAge(adAge(ad.start, now), range));
 }
@@ -128,11 +130,21 @@ export function groupStats(rows, now = Date.now()) {
     oldest: dates[0], newest: dates.at(-1), long, recent };
 }
 
+export function ctaOptions(rows) {
+  const labels = new Map();
+  for (const { ad } of rows) {
+    const key = ctaKey(ad.cta);
+    if (key && !labels.has(key)) labels.set(key, ctaLabel(ad.cta));
+  }
+  return labels;
+}
+
 export function overview(rows, now = Date.now()) {
+  const labels = ctaOptions(rows);
   return { ...groupStats(rows, now), copies: adGroups(rows, 'copies').length,
     headlines: adGroups(rows, 'headlines').length, destinations: adGroups(rows, 'destination').length,
     media: countBy(rows, (ad) => [ad.mediaType]), platforms: countBy(rows, (ad) => ad.platforms.length ? ad.platforms : ['Unknown']),
-    ctas: countBy(rows, (ad) => [ad.cta || 'Unknown']) };
+    ctas: countBy(rows, (ad) => [ctaKey(ad.cta)]).map(([key, count]) => [labels.get(key) || 'Unknown', count]) };
 }
 
 export function advertisers(rows, includeNameOnly = false) {
