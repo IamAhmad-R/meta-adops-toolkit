@@ -2,8 +2,9 @@
 
 - **Project** Meta AdOps Toolkit
 - **Repository** `IamAhmad-R/meta-adops-toolkit`
-- **Current source version** `v2.1.0`
-- **Last updated** 2026-12-02
+- **Local Windows checkout** `D:\opencode\meta-ads-ops-toolkit`
+- **Current source version** `v2.3.1` (manifest, package, and Ads Library build marker)
+- **Last updated** 2026-12-03
 
 This file records the current architecture, permanent rules, permissions and release
 workflow. For dated engineering history use `SESSION_HISTORY.md`. For the UI system use `DESIGN.md`. Do not put session
@@ -130,9 +131,9 @@ not ported; progress and errors are on the card button.
 
 ### 2.5 Ad Library Intelligence
 
-Research uses an extension-page dashboard and a scoped isolated content script. The launcher passes the current Ad Library tab, search, and sample limit to the dashboard. The collector reads rendered cards, scrolls the source tab to let Meta load successive batches, and deduplicates by Library ID. On each pass it checks that the source search is unchanged. The dashboard distinguishes Meta's visible result estimate from the collected sample and opens the saved overview. Optional file and pasted-text imports use the same storage and reporting pipeline. Normalized ads and historical observations are stored in IndexedDB. Research uses no Graph token or network interceptor. See [architecture](docs/architecture.md), [research](docs/analytics.md), and [permissions](docs/permissions.md).
+Research uses an extension-page dashboard and a scoped isolated content script. The launcher passes the current Ad Library tab, search, and sample limit to the dashboard. The collector reads rendered cards, scrolls the source tab to let Meta load successive batches, and deduplicates by Library ID. On each pass it checks that the source search is unchanged. The dashboard distinguishes Meta's visible result estimate from the collected sample and opens the saved overview. Optional file and pasted-text imports use the same storage and reporting pipeline. Limits are 100, 500, and 1,000 ads, with a six-minute safety deadline. The dashboard saves partial results on stop or source failure. Reader heartbeats, numbered requests, and replay of the last unacknowledged reply support bounded reconnection to the same source document. Normalized ads and historical observations are stored in IndexedDB. Research uses no Graph token or network interceptor. See [architecture](docs/architecture.md), [research](docs/analytics.md), and [permissions](docs/permissions.md).
 
-Research reports share inclusive UTC launch-age boundaries. Top Ads requires a valid non-future reported launch date and defaults to reported active. It ranks the full matching dataset before paginating, and its CSV exports the full sorted selection. Preset counts use candidates before age filtering.
+Research reports share inclusive UTC launch-age boundaries. Top Ads requires a valid non-future reported launch date and defaults to reported active. It ranks the full matching dataset before paginating, and its CSV exports the full sorted selection. Preset counts use candidates before age filtering. The general age filter can show **Unknown launch date**. Read-time CTA normalization also applies to saved sessions. Launch dates, platform names, and creative repetition counts require explicit card evidence, and unavailable labels stay unknown.
 
 ### 2.6 Ads Manager account utilities
 
@@ -233,23 +234,22 @@ Ads Library routing, popup ad-set loading, updater/ZIP parsing and the backgroun
 module graph. The browser suite uses real Chromium with a fresh temporary profile
 and mocked Graph/download/update responses.
 
-Browser tests currently cover:
+The browser suite covers popup races, the embedded sidebar, downloader and updater flows, account utilities, and research. Research fixtures cover automatic pagination, stale loading signals, partial results, cancellation, reply replay, recycled windows, dataset migration, and metadata preservation. The suite and targeted fixture commands are maintained in `tools/browser-test.mjs`.
 
-1. Paused filter wins over a stale All-statuses response.
-2. An old selection cannot submit while the new filter loads.
-3. Embedded sidebar on a fixture.
-5. Ads Library card control, settings, mocked download and offscreen ping.
-6. Partial carousel: one card saved, one failed, button shows amber **Partial**.
-7. GitHub release check with mocked latest release.
-8. Direct ZIP write into an OPFS test folder through the File System Access API.
-9. Research sidebar isolation, automatic loading from 30 to 290 fixture ads, carousel classification, in-report previews, file import, feature gating and safe text rendering.
-10. Research schema migration, batch cancellation, historical observations, backup/restore and 100–1,000 ads.
+#### Deep Research verification
+
+| Evidence | Distinct IDs saved | Time to last ID | Final completion | Source-tab CPU |
+| --- | ---: | ---: | ---: | ---: |
+| Authenticated live working baseline (`342ded8`) | 867 | 142.17 s | 175.50 s | Unmeasured |
+| Matched Chromium baseline fixtures (`342ded8`) | 880 | 7.94 s | 23.02 s | 1,004 ms |
+| Matched Chromium candidate fixtures (`172bfe9`) | 880 | 7.84 s | 19.90 s | 885 ms |
+
+The Chromium means come from two matched trial pairs with identical IDs and ad copy. Source-tab CPU is Chromium `TaskDuration`. Phase 2A (`f5d8812`) and the production Phase 2B passed Node and Chromium regression checks. Phase 2C (`0e6d822`) is an opt-in development fixture. Run `node tools/browser-test.mjs --research-phase2-benchmark` or `node tools/browser-test.mjs --research-shadow` as appropriate. The passive observer must stay outside production until live evidence supports adoption. See [research diagnostics](docs/analytics.md#collection-diagnostics).
 
 Use `npm run test:browser -- --screenshots --compare-idle` to regenerate the research screenshots and compare synthetic idle resource use against the v1.8.2 base.
 
 Automated tests must not mutate live Meta ads, follow live Graph tokens, or create
-real files. Live checks are manual and use public Ads Library pages only. Chrome
-downloads created by manual checks must be removed afterwards.
+real files. Deep Research live checks use the existing authorized Chrome profile on public Ads Library searches. Account utility checks must follow the safeguards in [account utilities](docs/account-utilities.md).
 
 ---
 
@@ -309,6 +309,9 @@ installable from Settings.
 
 ## 7. Known limits and follow-ups
 
+- **Phase 2 release gate:** The authenticated comparison for 2A and 2B is pending. On the original advertiser search (`102621872842707`, active ads, country `ALL`, 1,000-ad limit), reload the unpacked extension, enable **Record collection diagnostics**, and export the trace after the run. Compare distinct IDs and saved IDs, launch dates and platforms, CTA grouping, stop reason, time to last ID, and completion time against `342ded8`. Treat Meta’s approximate result count as context. Keep 2C separate and disabled in production.
+- **Chrome session access:** The project registry uses the current checkout. Older chats can retain a stale working directory. Use the explicit checkout path for commands. The remote chat returned “Local browser access is unavailable for this chat” before tab enumeration, even after the helper startup was restored. Validate `@Chrome` in a **This computer** chat on the Windows host, then check the same chat through paired Remote Control. [Remote host setup](https://learn.chatgpt.com/docs/remote-connections#what-comes-from-the-connected-host)
+
 - **Account metric discovery:** Meta’s visible picker can expose labels without stable identifiers. These entries require review before they can be applied.
 - **Live Paused filter:** verify against a large account with real pagination; the
   automated test uses mocked responses.
@@ -340,6 +343,8 @@ extension/
     content/
       ads-library-main.js         page-data capture
       ads-library.js              brand routing + control guard
+      research-snapshot.js        rendered-card reader and native pagination
+    analytics/                    IndexedDB, collector transport, normalization and reports
     features/
       enhancements.js             enhancement list
       carousel.js                 carousel conversion
@@ -353,6 +358,7 @@ extension/
     popup.html / popup.js / popup.css
     options.html / options.js / options.css
     update.js                     GitHub updater UI
+    analytics.js / analytics.html  research dashboard and diagnostics export
   vendor/adlibrary/               vendored downloader (MIT)
 tools/
   browser-test.mjs                real Chromium suite

@@ -6,7 +6,29 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
-## 2026-12-03 — Deep Research Phase 2 metadata and viewport costs
+## 2026-12-03 — Windows checkout relocation and remote Chrome access
+
+**Task and problem:** The checkout moved from `D:\opencode\meta-ads-clone` to `D:\opencode\meta-ads-ops-toolkit`. An existing chat kept the old working directory and helper startup failed with Windows error 267, “The directory name is invalid.”
+
+**Root cause and resolution:** The old chat directory no longer existed. Recreating the empty old directory restored helper startup. Codex’s project registry already points to the new checkout. Use the new checkout as the explicit working directory. The terminal UI supports `/cd` for an idle session, and supported App Server clients can update `cwd` for future turns. The active remote chat did not expose either control.
+
+**Verification and remaining issue:** Bundled PowerShell starts, the official ChatGPT extension is present in the last-used Chrome profile, the native messaging registry and manifest resolve to an existing helper, and the desktop `@Chrome` reference is enabled. The remote chat still reports “Local browser access is unavailable for this chat” before listing tabs. The host-side bridge and remote session capability must be checked separately. Compare a Windows **This computer** chat with the same chat over paired Remote Control. Authenticated Phase 2 verification is pending.
+
+**Files modified:** `MASTER_CLAUDE.md`, `AGENTS.md`, and `SESSION_HISTORY.md`. This documentation work did not change the shipped extension or Codex databases.
+
+## 2026-12-03 — Deep Research Phase 2C response shadow experiment (`0e6d822`)
+
+**Task and decision:** Evaluate whether passive observation adds value before making it a collector dependency. Used the desktop downloader’s bounded response processing as a reference and kept the extension’s DOM collector independent.
+
+**Solution:** Added opt-in browser fixtures for paired baseline measurements and shadow observation. The observer reads responses already received by the fixture tab, bounds response processing, and makes no collection decisions. The production extension gained no requests, permissions, or runtime dependency.
+
+**Files modified:** `tools/research-shadow.mjs`, `tools/research-performance.mjs`, `tools/browser-test.mjs`, and `docs/analytics.md`.
+
+**Verification:** Both sources found the same 880 IDs and matched 880 launch dates. The observer saw 30 fixture responses and one explicit end signal. Response IDs were available a median 222 ms earlier with a fixture-imposed render delay. Parsing took approximately 16 ms CPU, with a sampled Node heap increase of 1.44 MB. The paired result established neither a live speedup nor a reduction in DOM work.
+
+**Future notes:** Keep the observer opt-in. Require live evidence for schema stability, metadata accuracy, measurable benefit, and native completion signals before reconsidering production use.
+
+## 2026-12-03 — Deep Research Phase 2 metadata and viewport costs (`f5d8812`, `172bfe9`)
 
 **Date:** 2026-12-03
 
@@ -16,17 +38,17 @@ rules live in `MASTER_CLAUDE.md`.
 
 **Root Cause:** The reader rediscovered scroll candidates and loading indicators on every viewport step. Capture assumed an exact date line and had no platform parser. CTA grouping used raw display strings.
 
-**Solution:** Index loading indicators, cache scroll candidates between captured windows, and reuse measured layout when checking progress. Allow larger steps only inside a captured full-width card. Treat a short batch followed by a stable, quiet list and a successful retry as a probable end. Normalize historical CTA labels on read, add the unknown-date filter, and use explicit labels for card metadata.
+**Solution:** Phase 2A (`f5d8812`) normalizes stored and new CTA labels, adds the unknown-date filter, and parses explicit dates, platform names, and creative repetition labels. Phase 2B (`172bfe9`) indexes loading indicators, caches scroll candidates between captured windows, and reuses measured layout. Larger steps are allowed only inside a captured full-width card. A short batch followed by a stable, quiet list and a successful retry can establish a probable end. Verified exhaustion still requires a positive native end signal.
 
 **Files Modified:** Research content reader, dashboard and filters, analytics normalization and reporting, research database read path, browser fixtures, and architecture and user documentation.
 
-**Verification:** Two paired Chromium fixture runs saved the same 880 IDs. Average time to the last ID went from 7.94 to 7.84 seconds, completion from 23.02 to 19.90 seconds, and source-tab CPU time from 1,004 to 885 ms. Targeted browser checks exercised rendered metadata, unknown dates, larger steps, and recycled cards.
+**Verification:** Two paired Chromium fixture runs saved the same 880 IDs. Average time to the last ID went from 7.94 to 7.84 seconds, completion from 23.02 to 19.90 seconds, and source-tab CPU time from 1,004 to 885 ms. `npm run check`, `npm test`, the 19-check Chromium suite, and the additional targeted long-scroll regression passed. Targeted browser checks also exercised rendered metadata, unknown dates, and recycled cards. No authenticated post-change run was completed.
 
 **Lessons Learned:** Measure time to the last ID separately from time to the final status. A probable end is useful for responsiveness and still falls short of independently verified exhaustion.
 
 **Future Notes:** Compare the new builds on the same authenticated advertiser search. Some cards lack readable platform labels, and older samples cannot recover metadata that Meta did not expose in the captured record. The native response experiment remains separate.
 
-## 2026-12-03 — Deep Research reader timeout and batch replay
+## 2026-12-03 — Deep Research reader timeout, batch replay, and live checkpoint (`342ded8`)
 
 **Date:** 2026-12-03
 
@@ -44,7 +66,9 @@ rules live in `MASTER_CLAUDE.md`.
 
 **Lessons Learned:** Native waiting and reader liveness are independent signals. A reconnect must retain both the source document and the request sequence to avoid missing a batch.
 
-**Future Notes:** Repeat the original live run and compare the schema 2 communication timeline if collection stops early.
+**Live baseline and rollback:** The original active advertiser search (`102621872842707`, country `ALL`) estimated about 880 matches. The live run saved 867 distinct IDs, reached its final ID at 142.173 seconds, and completed at 175.504 seconds. Diagnostics recorded 294/294 scroll movements, 41/41 successful requests, 59 heartbeats, one recovery, and no duplicate discoveries or persistence losses. The terminal state was Source stalled. The estimate leaves the true available count unverified. Checkpoint `342ded8` preserves this implementation for rollback and matched comparisons.
+
+**Future Notes:** Use the schema 2 trace to compare later live runs. The authenticated baseline is the live reference for all Phase 2 gates.
 
 ## 2026-12-03 — Deep Research pagination blocked by loading indicators
 
@@ -64,7 +88,7 @@ rules live in `MASTER_CLAUDE.md`.
 
 **Lessons Learned:** A persistent spinner may be stale. Scroll movement and changes to the rendered result list are better signals for collection progress.
 
-**Future Notes:** Rerun the original advertiser search in the authenticated Chrome profile and export the trace. The browser helper still couldn’t start from the stale chat directory.
+**Future Notes:** The later `342ded8` entry records the live rerun and working rollback checkpoint. See the checkout relocation entry for the separate browser-helper issue.
 
 ## 2026-12-03 — Deep Research collection coverage and pacing
 
@@ -86,7 +110,7 @@ rules live in `MASTER_CLAUDE.md`.
 
 **Future Notes:** Repeat the timing and coverage comparison on the original live search. A temporary Chrome profile received HTTP 403. Revisit the adaptive wait values with live batch timings.
 
-## 2026-12-02 — Ads Library advertiser identity routing
+## 2026-12-02 — Ads Library advertiser identity routing (`8a7b9f5`)
 
 **Date:** 2026-12-02
 
@@ -106,7 +130,7 @@ rules live in `MASTER_CLAUDE.md`.
 
 **Future Notes:** Verify the affected advertiser clicks on live Ads Library results. Synthetic fixtures exercise the routing logic independently of Meta’s current response layout.
 
-## 2026-12-02 — Campaigns preset mapping for legacy labels
+## 2026-12-02 — Campaigns preset mapping for legacy labels (v2.3.0, `6cfe7a6`)
 
 **Date:** 2026-12-02
 
@@ -222,7 +246,7 @@ rules live in `MASTER_CLAUDE.md`.
 
 **Future Notes:** Live same-page behavior still needs a check with the updated unpacked build. Complete account catalogs depend on the identifiers and choices Meta exposes in the native picker.
 
-## 2026-12-02 — Inline Column Preset Manager replacement
+## 2026-12-02 — Inline Column Preset Manager replacement (v2.2.0, `e50bc79`)
 
 **Date:** 2026-12-02
 
@@ -282,7 +306,7 @@ rules live in `MASTER_CLAUDE.md`.
 
 **Future Notes:** The browser connection blocked extension-page access, so end-to-end capture and other live reporting layouts remain to be verified.
 
-## 2026-12-01 — Top Ads ranking and shared ad-age filters (v2.1.0)
+## 2026-12-01 — Top Ads ranking and shared ad-age filters (v2.1.0, `cc12bdc`, `c1c00c0`)
 
 **Date:** 2026-12-01
 
@@ -302,7 +326,7 @@ rules live in `MASTER_CLAUDE.md`.
 
 **Future Notes:** Track ranking initialization with repeated runs before tuning performance. The [initial benchmark](docs/analytics.md#top-ads-before-and-after) combines navigation, IndexedDB reads, and the first rendered frame.
 
-## 2026-12-01 — Meta AdOps Toolkit 2.0
+## 2026-12-01 — Meta AdOps Toolkit 2.0 (`e41bf88`)
 
 **Date:** 2026-12-01
 
@@ -322,7 +346,7 @@ rules live in `MASTER_CLAUDE.md`.
 
 **Future Notes:** Verify remaining live Ads Manager column-capture gaps with the sanitized export when an authenticated tab is available. Complete trademark and Chrome Web Store publication review before distribution through a store.
 
-## 2026-12-01 — Account utility progress and column capture reliability (v1.10.1)
+## 2026-12-01 — Account utility progress and column capture reliability (v1.10.1, `0f38bab`)
 
 **Date:** 2026-12-01
 
@@ -342,7 +366,7 @@ rules live in `MASTER_CLAUDE.md`.
 
 **Future Notes:** Capture an opt-in diagnostic export from affected live English Meta accounts to validate or extend the DOM profile.
 
-## 2026-12-01 — Ads Manager Account Utilities (v1.10.0)
+## 2026-12-01 — Ads Manager Account Utilities (v1.10.0, `92df6c2`)
 
 **Task:** Add a configured budget calculator and a cross-account reporting column workflow alongside Creative Operations and Ad Library Intelligence.
 
@@ -358,7 +382,7 @@ rules live in `MASTER_CLAUDE.md`.
 
 **Future Notes:** Validate English native UI selectors on live accounts, including the complete native preset list and save controls. Use Meta's own controls when verification is unavailable, and map unsupported custom metrics manually.
 
-## 2026-12-01 — Load successive results and show previews in reports (v1.9.2)
+## 2026-12-01 — Load successive results and show previews in reports (v1.9.2, `db150d1`)
 
 **Date:** 2026-12-01
 
@@ -392,7 +416,7 @@ Feature Management controls Creative Operations, Native Draft Automation, brand 
 
 Local build only.
 
-## 2026-11-30 — Partial Ads Library downloads shown as warnings
+## 2026-11-30 — Partial Ads Library downloads shown as warnings (`daa0114`)
 
 **Date:** 2026-11-30  
 **Task:** Explain and fix the red error icon shown after an Ads Library video/card had already downloaded.  
@@ -437,7 +461,7 @@ Local build only.
 
 ---
 
-## 2026-11-30 — GitHub release updater in Settings (v1.8.1)
+## 2026-11-30 — GitHub release updater in Settings (v1.8.1, `3dd22d0`)
 
 **Date:** 2026-11-30  
 **Task:** Add a Settings update feature that installs the latest GitHub release.  
@@ -486,7 +510,7 @@ Local build only.
 
 ---
 
-## 2026-11-30 — Ads Library media downloader integrated (v1.8.1)
+## 2026-11-30 — Ads Library media downloader integrated (v1.8.1, `dd0db32`)
 
 **Date:** 2026-11-30  
 **Task:** Add the attached AdLibrary Bulk Downloader extension’s per-card media download function to the helper without breaking existing workflows.  
@@ -531,7 +555,7 @@ Local build only.
 
 ---
 
-## 2026-11-29 — Paused ad-set filter race and popup hardening (v1.7.9)
+## 2026-11-29 — Paused ad-set filter race and popup hardening (v1.7.9, `936a808`)
 
 **Date:** 2026-11-29  
 **Task:** Fix the duplication dialog’s status filter race and add a deterministic regression test.  
@@ -575,3 +599,13 @@ Local build only.
 **Future Notes:**
 - Verify the Paused filter against a large live Ads Manager account with real pagination.
 - Native draft selectors still need live Ads Manager validation; automated tests use synthetic fixtures.
+
+---
+
+## 2026-11-28 — Native draft experiments and advertiser routing (`aa24bf3`)
+
+**Implementation:** Kept paused API duplication alongside experimental UI workflows for unpublished drafts and attaching existing posts. Added exact-brand Ad Library background links, toggles, and fixture coverage. Live reliability of the draft automation remained unverified. The v2.0 entry records its subsequent removal.
+
+## 2026-11-15 — Initial release and sidebar clipboard fallback (`9155fae`, `25d2251`, `85fa6ac`)
+
+**Implementation and failed approach:** The v1.5.0 release established the original Chrome extension. A clipboard policy error in the embedded sidebar prompted an offscreen clipboard implementation. The offscreen script fetch failed, so clipboard copying moved back into the sidebar frame with a legacy fallback. The two commits preserve the sequence and the reason the first approach was replaced.
