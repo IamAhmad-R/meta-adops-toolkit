@@ -12,6 +12,7 @@ const FIRST_PREVIEW = 'https://scontent.fbcdn.net/fixture-creative.svg';
 const SECOND_PREVIEW = 'https://scontent.fbcdn.net/fixture-creative-2.svg';
 const VIDEO_PREVIEW = 'https://scontent.fbcdn.net/fixture-video.mp4';
 const image = { contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"><rect width="240" height="160" fill="#a3d6bb"/></svg>' };
+const nativeGridCheck = 'Deep Research preserves native-grid metadata and delayed final results';
 const RENDERED_ADS = `<!doctype html><html lang="en"><title>Mock Ad Library</title><body><main>
   <h1>~290 results</h1>
   <article><div>Active</div><span>Library ID: <strong>12345678901</strong></span>
@@ -55,6 +56,82 @@ const RENDERED_ADS = `<!doctype html><html lang="en"><title>Mock Ad Library</tit
 </script></body></html>`;
 
 export async function analyticsBrowserTests({ run, withBrowser, startExtension, serveFixture, until, delay, root }) {
+  await run(nativeGridCheck, async () => {
+    await withBrowser(async (browser) => {
+      const { worker, id } = await startExtension(browser);
+      for (const delayed of [true, false]) {
+        const url = SOURCE.replace('outdoor+lighting', delayed ? 'native-final-batch' : 'native-stall');
+        const source = await browser.newPage();
+        await serveFixture(source, `<!doctype html><title>Native card structure</title>
+          <style>#grid{display:grid;grid-template-columns:repeat(3,1fr)}.tile{height:330px}.tile:nth-child(4n){height:470px}</style>
+          <h1>~20 results</h1><div id="grid"></div>
+          <div id="loading" role="progressbar" hidden>Loading results</div><div id="end" role="status"></div>
+          <script>
+          const grid = document.getElementById('grid');
+          const loading = document.getElementById('loading');
+          const end = document.getElementById('end');
+          let requested = false;
+          function add(first, count) {
+            const fragment = document.createDocumentFragment();
+            for (let i = first; i < first + count; i++) {
+              const wrapper = document.createElement('div');
+              wrapper.className = 'tile';
+              wrapper.innerHTML = '<div><div><div><span>Library ID: ' + (6300000000 + i) + '</span>'
+                + '<div>Started running on Dec 2, 2026 · Total active time 8 hrs</div>'
+                + '<div><span>Platforms</span><div><div role="presentation">&#8203;<svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4"/></svg></div></div></div>'
+                + '</div><div><a href="/profile.php?id=7654321">Fixture advertiser</a><strong>Sponsored</strong><div>Creative ' + i + '</div></div></div></div>';
+              fragment.append(wrapper);
+            }
+            grid.append(fragment);
+          }
+          add(0, 15);
+          addEventListener('scroll', () => {
+            if (requested || scrollY + innerHeight < document.documentElement.scrollHeight - 4) return;
+            requested = true;
+            loading.hidden = false;
+            if (${delayed}) {
+              setTimeout(() => {
+                add(15, 3);
+                end.textContent = 'No more results to show';
+                setTimeout(() => { loading.hidden = true; }, 1000);
+              }, 7000);
+            } else {
+              setTimeout(() => { loading.hidden = true; }, 750);
+            }
+          });
+          </script>`, url, { navHost: 'https://www.facebook.com/' });
+        const tabId = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url).id, url);
+        const dashboard = await browser.newPage();
+        const params = new URLSearchParams({ view: 'import', source: url, tab: String(tabId), limit: '1000' });
+        await dashboard.goto(`chrome-extension://${id}/ui/analytics.html?${params}`);
+        await dashboard.waitForFunction(() => document.getElementById('sourceTab')?.value);
+        await dashboard.click('#collectionDiagnostics');
+        await dashboard.click('#report button.primary');
+        const progress = await until(async () => {
+          const value = await worker.evaluate(async (sourceId) => {
+            const key = 'researchProgress:' + sourceId;
+            return (await chrome.storage.session.get(key))[key];
+          }, tabId);
+          return value && value.status !== 'collecting' && value;
+        }, 'native grid terminal state', 55000);
+        const records = await dashboard.evaluate(async (id) => {
+          const { readSession } = await import('../src/analytics/database.js');
+          const { rows } = await readSession(id);
+          return rows.map(({ ad }) => [ad.id, ad.start, ad.platforms]);
+        }, progress.id);
+        assert.deepEqual(records, Array.from({ length: delayed ? 18 : 15 }, (_, i) => [String(6300000000 + i), '2026-12-02', []]));
+        assert.equal(progress.status, delayed ? 'exhausted' : 'partial');
+        assert.match(progress.reason, delayed ? /explicit end/ : /Source stalled/);
+        assert.ok(progress.telemetry.adaptiveReasons['no-semantic-card'] > 0);
+        assert.equal(progress.telemetry.verifiedSteps, 0);
+        if (delayed) assert.ok(progress.elapsedMs >= 7000);
+        console.log(`     native-grid ${delayed ? 'delayed batch' : 'stall'}: ${records.length} IDs in ${Math.round(progress.elapsedMs)} ms`);
+        await dashboard.close();
+        await source.close();
+      }
+    });
+  });
+
   await run('research sidebar is isolated and persists an authorized file import', async () => {
     await withBrowser(async (browser) => {
       const { worker, id } = await startExtension(browser);
