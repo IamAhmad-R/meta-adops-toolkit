@@ -69,6 +69,27 @@
     return null;
   }
 
+  function destinationIdentity(url) {
+    const query = url.search.slice(1).split('&');
+    // Keep the spelling and order of every parameter other than Meta's click ID.
+    const retained = query.filter((part) => {
+      const key = new URLSearchParams(`?${part}`).keys().next().value;
+      return key?.toLowerCase() !== 'fbclid';
+    });
+    if (retained.length === query.length) return url.href;
+    const identity = new URL(url.href);
+    identity.search = retained.join('&');
+    return identity.href;
+  }
+
+  function creativeLabels({ anchor, url, labels }) {
+    const title = anchor.querySelector('h1,h2,h3,h4,[role="heading"],[data-headline]');
+    const cta = labels.find((line) => callToAction.test(line)) || anchor.getAttribute('aria-label');
+    const hostname = url.hostname.replace(/^www\./, '');
+    const headline = title && visible(title) ? title.innerText.trim().slice(0, 300) : previewCaption(anchor, hostname, labels);
+    return { headline, cta: callToAction.test(cta || '') ? cta : null };
+  }
+
   function linkCreative(anchors) {
     const external = anchors.flatMap((anchor) => {
       const url = destinationOf(anchor);
@@ -77,14 +98,17 @@
     const ctas = external.filter(({ anchor, labels }) => labels.some((text) => callToAction.test(text)) ||
       callToAction.test(anchor.getAttribute('aria-label') || ''));
     const candidates = ctas.length ? ctas : external;
-    if (!candidates.length || new Set(candidates.map(({ url }) => url.href)).size !== 1) return {};
-    const { anchor, url, labels } = candidates[0];
-    const title = anchor.querySelector('h1,h2,h3,h4,[role="heading"],[data-headline]');
-    const cta = labels.find((line) => callToAction.test(line)) || anchor.getAttribute('aria-label');
-    const hostname = url.hostname.replace(/^www\./, '');
-    const caption = previewCaption(anchor, hostname, labels);
-    return { destination: url.href, headline: title && visible(title) ? title.innerText.trim().slice(0, 300) : caption || null,
-      cta: callToAction.test(cta || '') ? cta : null };
+    const first = candidates[0];
+    if (!first) return {};
+    if (candidates.every(({ url }) => url.href === first.url.href)) {
+      return { destination: first.url.href, ...creativeLabels(first) };
+    }
+    const destination = destinationIdentity(first.url);
+    if (!candidates.every(({ url }) => destinationIdentity(url) === destination)) return {};
+    const metadata = candidates.map(creativeLabels);
+    const { headline, cta } = metadata[0];
+    return { destination, headline: metadata.every((item) => item.headline === headline) ? headline : null,
+      cta: metadata.every((item) => item.cta?.toLowerCase() === cta?.toLowerCase()) ? cta : null };
   }
 
   const dateToken = '(?:[A-Za-z]+\\s+\\d{1,2},\\s*\\d{4}|\\d{4}-\\d{2}-\\d{2})';

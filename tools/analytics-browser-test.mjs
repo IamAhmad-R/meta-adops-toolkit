@@ -174,6 +174,58 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
     });
   });
 
+  await run('Deep Research recovers unambiguous carousel metadata across Facebook click IDs', async () => {
+    await withBrowser(async (browser) => {
+      const { worker, id } = await startExtension(browser);
+      const source = await browser.newPage();
+      const destination = 'https://example.com/products/bzolve-chewables';
+      const headline = 'Give Your Body The B12 It Needs';
+      const variant = `${destination}?size=two%20packs&variant=1`;
+      const carousel = (libraryId, urls, grouped = false, lastHeadline = headline, lastCta = 'Order Now') =>
+        `<article><span>Library ID: ${libraryId}</span>
+          ${grouped ? '<div>7 ads use this creative and text.</div>' : '<div>This ad has multiple versions</div>'}
+          <div>Sponsored</div><div aria-roledescription="carousel">${urls.map((url, index) =>
+            `<a href="${url.replaceAll('&', '&amp;')}"><div>EXAMPLE.COM</div>
+              <div>${index === urls.length - 1 ? lastHeadline : headline}</div>
+              <div>${index === urls.length - 1 ? lastCta : 'Order Now'}</div></a>`).join('')}</div></article>`;
+      await serveFixture(source, `<!doctype html><title>Carousel link evidence</title><main>
+        ${carousel('1058158197278812', Array.from({ length: 7 }, (_, index) => `${destination}?fbclid=fixture${index}`))}
+        ${carousel('6400000010', [variant, variant])}
+        ${carousel('6400000011', [`${destination}?variant=1&fbclid=a`, `${destination}?variant=2&fbclid=b`])}
+        ${carousel('6400000012', [`${destination}?fbclid=a`, 'https://example.com/products/other?fbclid=b'])}
+        ${carousel('6400000013', [`${variant}&fbclid=a`, `${variant}&FBCLID=b`], true)}
+        ${carousel('6400000014', [`${destination}?fbclid=a`, `${destination}?fbclid=b`], true, 'Alternate headline', 'Shop Now')}
+        ${carousel('6400000015', [`${destination}?fbclid=exact`, `${destination}?fbclid=exact`])}
+        ${carousel('6400000016', [`${destination}?utm_content=one&fbclid=a`, `${destination}?utm_content=two&fbclid=b`])}
+      </main>`, SOURCE, { navHost: 'https://www.facebook.com/' });
+      const tabId = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url).id, SOURCE);
+      const dashboard = await browser.newPage();
+      await dashboard.goto(`chrome-extension://${id}/ui/analytics.html?view=overview`);
+      await source.bringToFront();
+      const records = await dashboard.evaluate(async (tabId, url) => {
+        const { connectLibrary } = await import('../src/analytics/live-collection.js');
+        const connection = connectLibrary(tabId, url, 100);
+        try {
+          if ((await connection.ready).state !== 'ready') throw new Error('Reader unavailable');
+          return (await connection.next(1000, false)).records;
+        } finally {
+          connection.close();
+        }
+      }, tabId, SOURCE);
+      assert.deepEqual(records.map(({ id, cta, headline, destination, mediaType, repetition }) =>
+        [id, cta, headline, destination, mediaType, repetition]), [
+        ['1058158197278812', 'Order Now', headline, destination, 'Carousel', null],
+        ['6400000010', 'Order Now', headline, variant, 'Carousel', null],
+        ['6400000011', undefined, undefined, undefined, 'Carousel', null],
+        ['6400000012', undefined, undefined, undefined, 'Carousel', null],
+        ['6400000013', 'Order Now', headline, variant, 'Carousel', 7],
+        ['6400000014', null, null, destination, 'Carousel', 7],
+        ['6400000015', 'Order Now', headline, `${destination}?fbclid=exact`, 'Carousel', null],
+        ['6400000016', undefined, undefined, undefined, 'Carousel', null],
+      ]);
+    });
+  });
+
   await run('research sidebar is isolated and persists an authorized file import', async () => {
     await withBrowser(async (browser) => {
       const { worker, id } = await startExtension(browser);
