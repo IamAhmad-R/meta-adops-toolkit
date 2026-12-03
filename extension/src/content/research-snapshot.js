@@ -246,6 +246,22 @@
     const offsets = new WeakMap();
     const scrollerIds = diagnostics ? new WeakMap() : null;
     let nextScrollerId = 0;
+    const signalNodes = new Set();
+    let signalRootQueries = 0;
+    let candidateQueries = 0;
+    let frameWaitMs = 0;
+    let candidateMarker;
+    let cachedCandidates = [];
+    let reconciledMutations = -1;
+    const batchSizes = [];
+    let lastBatchAt;
+    let longestBatchMs = 0;
+    let shortBatch = false;
+    let reentry;
+    let reentryAt = 0;
+    let stableSince = 0;
+    let capturedCard;
+    let verifiedSteps = 0;
 
     function trace(event) {
       if (!diagnostics || closed || diagnosticEvents >= 1800) return;
@@ -257,7 +273,7 @@
     function transition(next, reason) {
       if (phase === next) return;
       const now = performance.now();
-      trace({ kind: 'state', from: phase, to: next, durationMs: Math.round(now - phaseSince), reason,
+      if (diagnostics) trace({ kind: 'state', from: phase, to: next, durationMs: Math.round(now - phaseSince), reason,
         visible: document.visibilityState === 'visible', focused: document.hasFocus(), mutations: mutationCount });
       phase = next;
       phaseSince = now;
@@ -285,15 +301,17 @@
         }
         if (pending.size >= limit || !/Library ID\s*:/i.test(value)) return;
         const parent = text.parentElement;
-        if (!parent || !visible(parent)) return;
+        if (!parent) return;
         const inline = parent.textContent || '';
         const aroundMarker = inline.length <= 1000 ? inline : value;
         for (const match of aroundMarker.matchAll(markerPattern)) {
           const id = match[1];
           if (seen.has(id) || pending.has(id) || pending.size >= limit) continue;
+          if (!visible(parent)) return;
           const card = cardFor(parent, id, root);
           if (card) {
             marker = parent;
+            capturedCard = card;
             cards.add(parent);
             pending.set(id, readCard(card, id, sourcePageId, aroundMarker));
           }
@@ -307,9 +325,21 @@
     function queue(changes) {
       mutationCount += changes.length;
       for (const change of changes) {
-        for (const added of change.addedNodes) {
-          if (added.nodeType === Node.ELEMENT_NODE || /\S/.test(added.nodeValue || '')) dirty.add(added);
+        if (change.type === 'attributes') {
+          if (change.target !== root && change.target.matches(signals)) signalNodes.add(change.target);
+          else signalNodes.delete(change.target);
+          if (change.attributeName !== 'hidden' && change.attributeName !== 'aria-hidden') continue;
+          if (dirty.size < 400 && !dirty.has(root)) dirty.add(change.target);
+          continue;
         }
+        for (const added of change.addedNodes) {
+          if (added.nodeType === Node.ELEMENT_NODE) {
+            if (added.matches(signals)) signalNodes.add(added);
+            for (const signal of added.querySelectorAll(signals)) signalNodes.add(signal);
+          }
+          if (!dirty.has(root) && (added.nodeType === Node.ELEMENT_NODE || /\S/.test(added.nodeValue || ''))) dirty.add(added);
+        }
+        if (dirty.has(root)) continue;
         if (change.type === 'characterData') dirty.add(change.target);
         // A recycled card can replace only the numeric node beside its label.
         const parent = change.target.nodeType === Node.TEXT_NODE ? change.target.parentElement : change.target;
@@ -325,7 +355,6 @@
         if (dirty.size >= 400) {
           dirty.clear();
           dirty.add(root);
-          break;
         }
       }
     }
@@ -335,14 +364,24 @@
       if (port && request && paint === undefined) schedule();
     });
     function observe() {
-      observer.observe(root, { childList: true, subtree: true, characterData: true });
+      signalNodes.clear();
+      for (const signal of root.querySelectorAll(signals)) signalNodes.add(signal);
+      signalRootQueries += 1;
+      observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true,
+        attributeFilter: ['role', 'aria-busy', 'hidden', 'aria-hidden'] });
     }
     function reconcile() {
       reconciliations += 1;
       read(root, true);
+      reconciledMutations = mutationCount;
     }
     function flush() {
       queue(observer.takeRecords());
+      if (!dirty.size) return;
+      if (dirty.delete(root)) {
+        dirty.clear();
+        return reconcile();
+      }
       const scopes = [...dirty];
       const selected = new Set(scopes);
       dirty.clear();
@@ -352,11 +391,15 @@
         if (!parent) read(scope, reportedCount === null);
       }
     }
-    function signalsAt(scroller) {
-      const bottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4;
+    function signalsAt(metrics) {
+      const bottom = atBottom(metrics);
       let loading = root.matches('[aria-busy="true"]');
       let end = false;
-      for (const node of root.querySelectorAll(signals)) {
+      for (const node of signalNodes) {
+        if (!root.contains(node) || !node.matches(signals)) {
+          signalNodes.delete(node);
+          continue;
+        }
         if (!visible(node) || node.closest(semanticCard)) continue;
         if (node.matches('[role="progressbar"],[aria-busy="true"]')) loading = true;
         if (!node.matches('[role="status"],[role="alert"]')) continue;
@@ -368,6 +411,15 @@
       }
       return { bottom, loading, state: end ? 'end' : undefined };
     }
+    function completion(metrics, signal) {
+      if (signal?.loading || !metrics || !atBottom(metrics)) return;
+      const now = performance.now();
+      if (shortBatch && reentryAt && now - reentryAt >= 2500 &&
+          now - stableSince >= Math.max(12000, longestBatchMs + 1000)) {
+        return 'probable-end';
+      }
+    }
+
     function finish(state = 'cards') {
       const requestId = request?.id;
       if (!requestId || closed) return;
@@ -379,15 +431,27 @@
       workTimer = undefined;
       request = null;
       if (closed) return;
-      transition(state === 'cards' ? 'capture' : state === 'end' || state === 'access' || state === 'changed' ? 'complete' : 'await',
+      transition(state === 'cards' ? 'capture' : ['end', 'probable-end', 'access', 'changed'].includes(state) ? 'complete' : 'await',
         state === 'cards' ? 'New Library IDs captured' : state);
       const records = [...pending.values()];
+      if (records.length) {
+        const now = performance.now();
+        if (lastBatchAt !== undefined) longestBatchMs = Math.max(longestBatchMs, now - lastBatchAt);
+        lastBatchAt = now;
+        stableSince = now;
+        shortBatch = batchSizes.length === 3 && records.length * 2 < Math.min(...batchSizes);
+        batchSizes.push(records.length);
+        if (batchSizes.length > 3) batchSizes.shift();
+        reentry = undefined;
+        reentryAt = 0;
+      }
       for (const record of records) seen.add(record.id);
       pending.clear();
       if (diagnostics && records.length) trace({ kind: 'discovered', ids: records.map(({ id }) => id) });
       if (state === 'idle' || state === 'loading') lastLoading ||= { nativeLoading: false, awaitMs: 0 };
       lastReply = { requestId, records, state, reportedCount, reportedCountApproximate, paginationAttempted, progress,
         ...lastLoading, timings: { scanMs: workMs, scans, reconciliations, steps, attempts, recoveries,
+          signalRootQueries, candidateQueries, verifiedSteps, frameWaitMs: Math.round(frameWaitMs), mutationCount,
           elapsedMs: performance.now() - startedAt } };
       lastLoading = undefined;
       post(lastReply);
@@ -396,9 +460,13 @@
     function schedule(delay = 30) {
       if (workTimer === undefined) workTimer = setTimeout(() => guarded(tick), delay);
     }
-    function measure(node, loading) {
-      const metrics = scrollMetrics(node);
+    function measure(node, loading, metrics = scrollMetrics(node)) {
       const previous = heights.get(node);
+      if (previous !== undefined && Math.abs(metrics.height - previous) > 4) {
+        reentry = undefined;
+        reentryAt = 0;
+        stableSince = performance.now();
+      }
       if (previous !== undefined && metrics.height > previous + 4) {
         progress += 1;
         request.grew = true;
@@ -406,6 +474,18 @@
       }
       heights.set(node, metrics.height);
       return metrics;
+    }
+
+    function capturedStep(node, viewport, step) {
+      // Only cross a larger interval when it lies inside one already-read, full-width,
+      // ordinary-flow result. Grid, nested and recycled layouts keep the overlap.
+      if (node !== document.scrollingElement || !capturedCard?.matches(semanticCard) ||
+          capturedCard.parentElement !== root || root.lastElementChild !== capturedCard) return step;
+      const rect = capturedCard.getBoundingClientRect();
+      if (rect.top > 0 || rect.left > 1 || rect.right < node.clientWidth - 1 ||
+          rect.bottom - viewport <= step || !['static', 'relative'].includes(getComputedStyle(capturedCard).position) ||
+          !['static', 'relative'].includes(getComputedStyle(root).position)) return step;
+      return Math.min(Math.floor(viewport * 1.4), Math.floor(rect.bottom - viewport));
     }
 
     function move(node, before, delta, reason, loading, anchor) {
@@ -422,10 +502,19 @@
         progress += 1;
         offsets.set(node, after.top);
       }
-      if (after.top > before.top && atBottom(after)) paginationAttempted = true;
+      if (reason === 'Move above the native loading trigger' && atBottom(before)) reentry = node;
+      if (after.top > before.top && atBottom(after)) {
+        paginationAttempted = true;
+        if (reentry === node && !loading && after.height === before.height) {
+          reentryAt = performance.now();
+          reentry = undefined;
+        }
+      }
+      const frameStart = diagnostics ? performance.now() : 0;
       // Allow the page's scroll handler and render frame to update recycled cards.
       paint = requestAnimationFrame(() => {
         paint = requestAnimationFrame(() => {
+          if (diagnostics) frameWaitMs += performance.now() - frameStart;
           paint = undefined;
           guarded(tick);
         });
@@ -444,7 +533,11 @@
         dirty.clear();
         root = current;
         marker = undefined;
+        capturedCard = undefined;
         scroller = undefined;
+        cachedCandidates = [];
+        reentry = undefined;
+        reentryAt = 0;
         observe();
         reconcile();
       }
@@ -452,15 +545,24 @@
       if (pending.size) return finish();
 
       const markerNode = marker?.isConnected ? marker : undefined;
-      const candidates = scrollCandidates(markerNode, root);
+      if (markerNode !== candidateMarker || !cachedCandidates.length || request.recover || cachedCandidates.some((node) => !node.isConnected)) {
+        candidateMarker = markerNode;
+        cachedCandidates = scrollCandidates(markerNode, root);
+        candidateQueries += 1;
+      }
+      const candidates = cachedCandidates;
       if (!candidates.includes(scroller)) scroller = candidates[0];
       if (!scroller) {
         transition('recover', 'No scrollable results container');
         return;
       }
-      const { loading, state } = signalsAt(scroller);
+      const metrics = scrollMetrics(scroller);
+      const { loading, state } = signalsAt(metrics);
       if (state) return finish(state);
-      const before = measure(scroller, loading);
+      if (loading) { reentryAt = 0; stableSince = performance.now(); }
+      const before = measure(scroller, loading, metrics);
+      const likelyEnd = completion(before, { loading });
+      if (likelyEnd) return finish(likelyEnd);
       if (rewind) {
         rewind = false;
         if (before.top > 0 && move(scroller, before, -before.top, 'Inspect the first result window', loading)) return;
@@ -480,7 +582,11 @@
         const metrics = node === scroller ? before : measure(node, loading);
         const step = Math.max(1, Math.floor(metrics.viewport * 0.7));
         if (!atBottom(metrics)) {
-          if (move(node, metrics, step, 'Advance', loading)) return;
+          const advance = !recovering && !loading ? capturedStep(node, metrics.viewport, step) : step;
+          if (move(node, metrics, advance, advance > step ? 'Advance within a captured card' : 'Advance', loading)) {
+            if (advance > step) verifiedSteps += 1;
+            return;
+          }
           transition('recover', 'Scroll did not move the selected container. Checking alternatives.');
         }
         if (!recovering || metrics.top <= 0 || request.grew) continue;
@@ -492,6 +598,7 @@
             move(node, metrics, gap, 'Bring the last captured card into view', loading, card)) return;
         if (move(node, metrics, -step, 'Move above the native loading trigger', loading)) return;
       }
+      cachedCandidates = [];
       transition('await', 'No scroll movement after checking the results containers');
     }
     function guarded(operation) {
@@ -523,6 +630,9 @@
       request = null;
       lastReply = undefined;
       marker = undefined;
+      capturedCard = undefined;
+      signalNodes.clear();
+      cachedCandidates = [];
       scroller = undefined;
       channel?.disconnect();
     }
@@ -549,15 +659,17 @@
       deadlineTimer = setTimeout(() => guarded(() => {
         if (!sameLocation(expected)) return finish('changed');
         flush();
-        if (!pending.size && request.fallback) reconcile();
-        const signal = scroller?.isConnected && signalsAt(scroller);
-        if (scroller?.isConnected) measure(scroller, signal?.loading);
+        if (!pending.size && request.fallback && reconciledMutations !== mutationCount) reconcile();
+        const metrics = scroller?.isConnected ? scrollMetrics(scroller) : null;
+        const signal = metrics && signalsAt(metrics);
+        if (signal?.loading) { reentryAt = 0; stableSince = performance.now(); }
+        if (metrics) measure(scroller, signal?.loading, metrics);
         const activeLoading = signal?.loading && request.grew;
         lastLoading = { nativeLoading: Boolean(signal?.loading),
           awaitMs: phase === 'await' ? Math.round(performance.now() - phaseSince) : 0 };
         if (signal?.loading) trace({ kind: 'loading', state: activeLoading ? 'active' : 'unconfirmed',
           reason: activeLoading ? 'Results height grew during this wait' : 'Indicator persisted without height growth' });
-        finish(pending.size ? 'cards' : signal?.state || (activeLoading ? 'loading' : 'idle'));
+        finish(pending.size ? 'cards' : signal?.state || completion(metrics, signal) || (activeLoading ? 'loading' : 'idle'));
       }), waitMs);
       if (firstRequest && pending.size) {
         rewind = true;

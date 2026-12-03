@@ -15,6 +15,7 @@ Media Mix includes **Carousel**, classified from the card's carousel label or ho
 ### Research metadata
 
 Use **Unknown launch date** in the age window to inspect undated ads outside the longevity ranking. CTA filtering and summaries merge capitalization variants in new and saved research. The card reader uses explicit dates, platform labels and reported creative group counts. Labels that Meta leaves unavailable remain unknown. Rerun the original search to collect evidence that was absent from an older saved sample.
+
 ### Collection diagnostics
 
 To make a diagnostic report, open **New research**, choose the original Ad Library tab and collection limit, enable **Record collection diagnostics**, then choose **Analyze Ads**. When the run ends, open **Research Details** and select **Export collection diagnostics** before closing or reloading the dashboard.
@@ -23,7 +24,7 @@ The optional local JSON contains a build fingerprint, scroller choices, scroll a
 
 The live reader can reconnect twice to the same tab and replay its last unacknowledged reply. Saved ads are retained. Reloading the source page replaces the reader session and ends the current run.
 
-A progress indicator is advisory. The reader captures each window before advancing, verifies actual movement, and checks another results container during bounded recovery when needed. If the reader cannot trigger pagination, the report identifies that failure separately from a source stall.
+A progress indicator is advisory. The reader captures each window before advancing, verifies actual movement, and checks another results container during bounded recovery when needed. If the reader cannot trigger pagination, the report identifies that failure separately from a source stall. **Probable end** means a short batch was followed by a stable result list, absent loading indicators, and a completed retry that produced no new cards. It remains a partial result until Meta exposes an explicit end signal.
 
 ## Analyze copied ad cards
 

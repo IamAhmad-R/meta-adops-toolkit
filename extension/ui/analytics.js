@@ -297,7 +297,7 @@ function sampleContent(session, count, active) {
   const tone = ['completed', 'exhausted'].includes(status) ? 'success' :
     ['partial', 'stopped', 'interrupted', 'failed', 'error', 'access limited'].includes(status) ? 'warning' : '';
   context.append(el('strong', type), el('time', date(session.createdAt), { datetime: new Date(session.createdAt).toISOString() }),
-    el('span', sessionStatus[status] || status, { class: 'badge', 'data-tone': tone }), source);
+    el('span', status === 'partial' && session.reason?.startsWith('Probable end.') ? 'Probable end' : sessionStatus[status] || status, { class: 'badge', 'data-tone': tone }), source);
   const coverage = el('dl', null, { class: 'sample-counts' });
   for (const [label, value] of [['Collected ads', number(session.count)], ['Matching ads', number(count)],
     ['Meta-reported matches', match], ['Reported active in sample', number(active)]]) {
@@ -602,6 +602,7 @@ function importView() {
           let batchMs = 0;
           let lastCount = 0;
           const endFor = (state) => ({
+            'probable-end': { status: 'partial', reason: 'Probable end. The final short batch was followed by a stable result list and an unsuccessful request for more ads. Native exhaustion remains unverified.' },
             end: { status: 'exhausted', reason: 'Meta displayed an explicit end of results.' },
             access: { status: 'access limited', reason: 'Meta displayed a loading or access error.' },
             changed: { status: 'interrupted', reason: 'The source search or filters changed during collection.' },

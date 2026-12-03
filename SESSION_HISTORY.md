@@ -6,6 +6,26 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-03 — Deep Research Phase 2 metadata and viewport costs
+
+**Date:** 2026-12-03
+
+**Task:** Reduce collector overhead and improve research metadata after verifying reliable live coverage.
+
+**Problem:** The live baseline saved 867 distinct IDs in 142.17 seconds and returned at 175.50 seconds. Viewport moves slowed as the result list grew. Platform labels were absent from the collector output, some launch labels were missed, and capitalization split CTA groups.
+
+**Root Cause:** The reader rediscovered scroll candidates and loading indicators on every viewport step. Capture assumed an exact date line and had no platform parser. CTA grouping used raw display strings.
+
+**Solution:** Index loading indicators, cache scroll candidates between captured windows, and reuse measured layout when checking progress. Allow larger steps only inside a captured full-width card. Treat a short batch followed by a stable, quiet list and a successful retry as a probable end. Normalize historical CTA labels on read, add the unknown-date filter, and use explicit labels for card metadata.
+
+**Files Modified:** Research content reader, dashboard and filters, analytics normalization and reporting, research database read path, browser fixtures, and architecture and user documentation.
+
+**Verification:** Two paired Chromium fixture runs saved the same 880 IDs. Average time to the last ID went from 7.94 to 7.84 seconds, completion from 23.02 to 19.90 seconds, and source-tab CPU time from 1,004 to 885 ms. Targeted browser checks exercised rendered metadata, unknown dates, larger steps, and recycled cards.
+
+**Lessons Learned:** Measure time to the last ID separately from time to the final status. A probable end is useful for responsiveness and still falls short of independently verified exhaustion.
+
+**Future Notes:** Compare the new builds on the same authenticated advertiser search. Some cards lack readable platform labels, and older samples cannot recover metadata that Meta did not expose in the captured record. The native response experiment remains separate.
+
 ## 2026-12-03 — Deep Research reader timeout and batch replay
 
 **Date:** 2026-12-03

@@ -422,6 +422,44 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
     });
   });
 
+  await run('Deep Research advances farther only within a captured full-width card', async () => {
+    await withBrowser(async (browser) => {
+      const { worker, id } = await startExtension(browser);
+      const source = await browser.newPage();
+      await serveFixture(source, `<!doctype html><title>Captured scroll window</title>
+        <style>body{margin:0} article{height:4400px}</style>
+        <main><h1>~2 results</h1><article>Library ID: 6100000000</article></main>
+        <script>
+        addEventListener('scroll', () => {
+          if (scrollY + innerHeight < document.documentElement.scrollHeight - 4 ||
+              document.querySelectorAll('article').length > 1) return;
+          const card = document.createElement('article');
+          card.textContent = 'Library ID: 6100000001';
+          document.querySelector('main').append(card);
+        });
+        </script>`, SOURCE, { navHost: 'https://www.facebook.com/' });
+      const tabId = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url).id, SOURCE);
+      const dashboard = await browser.newPage();
+      await dashboard.goto(`chrome-extension://${id}/ui/analytics.html?view=overview`);
+      await source.bringToFront();
+      const result = await dashboard.evaluate(async (tabId, url) => {
+        const { connectLibrary } = await import('../src/analytics/live-collection.js');
+        const trace = [];
+        const reader = connectLibrary(tabId, url, 100, (event) => trace.push(event));
+        try {
+          if ((await reader.ready).state !== 'ready') throw new Error('Reader unavailable');
+          const first = await reader.next(1000, false);
+          const second = await reader.next(4000, false);
+          return { ids: [...first.records, ...second.records].map(({id})=>id),
+            faster: trace.filter(({reason})=>reason === 'Advance within a captured card') };
+        } finally { reader.close(); }
+      }, tabId, SOURCE);
+      assert.deepEqual(result.ids, ['6100000000','6100000001']);
+      assert.ok(result.faster.length > 0);
+      assert.ok(result.faster.every(({before,after})=>after.top-before.top > before.viewport*0.7));
+    });
+  });
+
   await run('live research reads recycled cards in a nested scroller and verifies the native end', async () => {
     await withBrowser(async (browser) => {
       const { worker, id } = await startExtension(browser);
