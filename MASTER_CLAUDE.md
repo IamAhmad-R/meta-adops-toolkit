@@ -4,7 +4,10 @@
 - **Repository** `IamAhmad-R/meta-adops-toolkit`
 - **Local Windows checkout** `D:\opencode\meta-ads-ops-toolkit`
 - **Current source version** `v2.3.2` (manifest, package, and Ads Library build marker)
-- **Last updated** 2026-12-03
+- **Latest published version** [`v2.3.2`](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.3.2), released 2026-12-04
+- **Tagged release commit** `411b762f0855dd1707f623010f6b675422f9ccda`
+- **Published ZIP SHA-256** `34b31d1ab67644f6979dfaa5cc6007d51f688af180cb62ae0fa9291ff76df935`
+- **Last updated** 2026-12-04
 
 This file records the current architecture, permanent rules, permissions and release
 workflow. For dated engineering history use `SESSION_HISTORY.md`. For the UI system use `DESIGN.md`. Do not put session
@@ -319,7 +322,7 @@ installable from Settings.
 
 ## 7. Known limits and follow-ups
 
-- **Deep Research readiness.** The owner waived further authenticated performance verification for `v2.3.2`. Existing `ALL` runs saved the same 859 IDs in the same 29 batches with zero duplicates, losses or communication failures. The `PK` pair improved under Phase 2, and `ALL` completed more slowly under Phase 3A despite a 90.5% measured reduction in card-boundary lookup time from Phase 2. The post-boundary delay remains unattributed. The adaptive idle budget accounted for most of the longer final wait and retains its 12–30 s range and delayed-batch protection. Preserve `342ded8`, `f2935d9` and `aec8a0d` as rollback checkpoints. Phase 2C and native request profiling remain deferred. See [development finalization](SESSION_HISTORY.md#2026-12-03--deep-research-development-finalization).
+- **Deep Research milestone complete.** Published in `v2.3.2` after Node, manifest, 23 Chromium, and controlled DOM benchmark checks passed. The downloaded ZIP matched all 79 committed extension files byte for byte. The owner accepted the existing authenticated coverage and waived further live performance verification. The `ALL` runs saved the same 859 IDs in the same 29 batches with zero duplicates, losses or communication failures. Phase 2 completed faster in the `PK` pair. Phase 3A completed more slowly in `ALL` despite a 90.5% reduction in measured card-boundary lookup time from Phase 2. The post-boundary delay remains unattributed. The adaptive idle budget explained most of the longer final wait and retains its 12–30 s range and delayed-batch protection. Preserve `342ded8`, `f2935d9` and `aec8a0d` as rollback checkpoints. Phase 2C remains experimental and outside production. See [release verification](SESSION_HISTORY.md#2026-12-04--published-meta-adops-toolkit-v232).
 - **Deep Research metadata.** The reader compares link identities after removing only `fbclid`, retaining other query parameters and fragments. Identical raw URLs keep their existing selection behavior. When click IDs differ, the reader retains a common destination and only the headline and CTA supported across matching links. Keep ambiguous values and unavailable platform labels blank.
 - **Chrome session access:** Use the explicit checkout path for commands. A remote chat failed before tab enumeration after the checkout move. Desktop Chrome can list the authenticated source and saved dashboard tabs, but its URL policy can block access to `chrome-extension:` pages. Use the dashboard directly to export CSVs and diagnostics when that policy applies.
 

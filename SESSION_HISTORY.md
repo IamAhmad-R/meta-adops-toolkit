@@ -6,6 +6,14 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-04 — Published Meta AdOps Toolkit v2.3.2
+
+**Published release.** The Deep Research development milestone is complete. GitHub tag `v2.3.2` resolves to `411b762f0855dd1707f623010f6b675422f9ccda` and includes the independent carousel metadata fix `0a8f2ad`. The release was published as the latest stable version. [GitHub release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.3.2)
+
+**Package verification.** The 214,140-byte published ZIP has SHA-256 `34b31d1ab67644f6979dfaa5cc6007d51f688af180cb62ae0fa9291ff76df935`. Downloaded both assets from GitHub and verified that the ZIP matched the local package byte for byte and that the checksum file and GitHub digest agreed. All 79 members matched the committed `extension/` tree. The root manifest is MV3 version `2.3.2`. The package contains only production extension files. Checks covered archive CRC, allowed paths and common credential signatures. [Extension ZIP](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.3.2/meta-adops-toolkit-2.3.2.zip) · [Checksum file](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.3.2/meta-adops-toolkit-2.3.2.zip.sha256)
+
+**Accepted verification and limitations.** The owner approved publication based on the existing functional verification, including `npm run check`, `npm test`, all 23 Chromium checks, and the growing-DOM and card-boundary benchmarks. The existing authenticated `ALL` comparison found identical coverage and persistence for 859 IDs in 29 batches and slower total completion in Phase 3A, with unresolved attribution. Phase 2 completed faster in the matched `PK` run. Card-boundary lookup improved in controlled fixtures, and consistent end-to-end live speedup remains unverified. The owner waived further authenticated testing. Preserved `342ded8`, `f2935d9` and `aec8a0d` as rollback checkpoints. Phase 2C remains experimental. The publication record is a documentation-only follow-up to the tagged build.
+
 ## 2026-12-03 — Deep Research development finalization
 
 **Final implementation.** `0a8f2ad` fixes the reproduced carousel omission. The reader compares destination identity after removing only `fbclid`, retaining the spelling and order of other query parameters and preserving fragments. Identical raw destinations keep the original link and selection behavior. Links that differ only by click ID yield a shared destination and retain only CTA and headline values supported across those links. Separate products and meaningful query variants remain distinct. The Chromium fixture covers identical and tracking-only links, meaningful query parameters, multiple destinations, and conflicting grouped creative metadata. Historical live link equality for `1058158197278812` remains unknown.
