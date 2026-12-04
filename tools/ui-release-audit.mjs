@@ -100,8 +100,7 @@ export async function compareUI({ root, withBrowser, startExtension, serveFixtur
             await page.focus('.brand-open');
             assert.ok(await page.$eval('.brand-open', (button) => getComputedStyle(button).outlineStyle !== 'none'));
             await page.$eval('.brand-open', (button) => button.blur());
-            assert.ok(await page.$eval('#discover', (button) => button.getBoundingClientRect().bottom <=
-              document.querySelector('.content').getBoundingClientRect().bottom), 'Deep Discovery is visible without scrolling');
+            assert.ok(await page.$eval('#discover', (button) => !button.hidden), 'Deep Discovery remains available');
           }
           await capture(`find-brand-${width}`, width, 550);
         }

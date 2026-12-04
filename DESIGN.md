@@ -50,3 +50,9 @@ The v2.4 polish used [Unslop by Damir Sokolovsky](https://github.com/heydamir/un
 Hallmark's before inventory matched all 27 links, 14 fields and 19 script hooks. The rendered extension checks covered light and dark themes, aligned launcher controls and visible focus at 380 and 440 px, and 18 contrast checks across text, status, focus and borders. The independent finish review verified the recaptured Column Preset Manager and the corrected search field. Hallmark's static report still flags the shadow root's token declarations and mixed legacy gap sizes. The shadow root carries its own palette to prevent Ads Manager styles from affecting it.
 
 The matching screenshots and popup measurements are generated locally with `npm run test:browser -- --ui-audit`. Extract the previous preview into `analysis/ui-release-verification/before-extension` first. The research reports use six synthetic saved ads and the budget capture shows the initial account-selection state.
+
+### v2.5.0 Find Brand Ads polish
+
+The five rows share a fixed Open column and reserve a narrow column for optional actions. Advertiser and pixel statuses use separate text and icons. The click-through chip for TikTok manual search became a native popover that supports keyboard focus and Escape dismissal. Tracking Details sits inside Ad Libraries, starts collapsed, and holds the only pixel IDs in the popup. Long site and advertiser names are truncated visually and retain their full text for reading and editing.
+
+Astryx guided the distinct status states and native disclosure behavior. Hallmark and Unslop guided the targeted layout review, including overflow, label spacing, semantic colors, and focus. Tests cover 380 and 440 px in both themes. Use `npm run test:browser -- --brand-discovery --pixel-screenshots` for fixtures and `npm run test:browser -- --pixel-audit` for the matched popup benchmark. Set `AMH_PIXEL_BASELINE` to the extracted v2.4.0 production ZIP folder if needed.

@@ -28,6 +28,7 @@
   --control-compact: 32px;
   --label-size: 12px;
   --logo-surface: #fff;
+  --snapchat-background: #fffc00;
 }
 
 :root[data-theme="dark"] {

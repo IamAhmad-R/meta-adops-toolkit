@@ -5,6 +5,7 @@ export const FEATURE_DEFAULTS = Object.freeze({
   adsLibraryBrandTab: true,
   adLibraryIntelligence: true,
   findBrandAds: true,
+  findBrandPixels: true,
 });
 
 export const FEATURES = Object.freeze([

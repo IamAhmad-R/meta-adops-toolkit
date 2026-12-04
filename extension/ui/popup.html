@@ -240,9 +240,18 @@
       </div>
     </section>
     <section class="brand-libraries" aria-label="Advertising platforms">
-      <div class="brand-section-title"><h2>Ad libraries</h2><button id="brandOpenAll" type="button" class="tool-control">Open all four</button></div>
+      <div class="brand-section-title"><h2>Ad libraries</h2><button id="brandOpenAll" type="button" class="tool-control">Open all</button></div>
       <div id="platforms"></div>
-      <details id="brandFilters"><summary>Meta filters <span id="brandFilterSummary"></span></summary>
+      <details id="trackingDetails" class="brand-disclosure" hidden>
+        <summary>Tracking details <span id="trackingSummary" role="status"></span></summary>
+        <div class="tracking-content">
+          <div id="trackingEvidence"></div>
+          <p id="trackingNotice" class="tracking-note" role="status"></p>
+          <p class="tracking-note">Consent, blockers and browser isolation can hide tags. This check only covers browser-side evidence.</p>
+          <button id="trackingRescan" type="button" class="tool-control">Rescan</button>
+        </div>
+      </details>
+      <details id="brandFilters" class="brand-disclosure"><summary>Meta filters <span id="brandFilterSummary"></span></summary>
         <div class="brand-fields">
           <label>Country <select id="country"></select></label>
           <label>Ad start dates <select id="dates"><option value="all">All available</option><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="180">Last 180 days</option><option value="custom">Custom range</option></select></label>

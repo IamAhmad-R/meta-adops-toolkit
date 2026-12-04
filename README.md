@@ -23,7 +23,7 @@ Runs in your browser. Ads Manager tools use your existing Meta session. Research
 | **Ads Library brand → brand ads** | In Meta Ads Library search results, clicking a brand name — or opening it in a new tab via middle-click, Ctrl/Cmd-click, or right-click — goes to that brand’s Ads Library instead of its Facebook Page, without switching away from the results. Opens the advertiser by Page ID when it can be verified. If the identity is ambiguous, it searches Ad Library for the clicked advertiser’s full name. Toggle in Settings. |
 | **Ads Library media downloads** | Adds a compact Download control to every image, video and carousel card in Meta Ads Library. Saves original/displayed images, HD/SD videos and stitched WebP carousels under `Downloads/AdLibrary/ad-&lt;LibraryID&gt;/`. Quality and carousel output are configured in Settings. |
 | **Ad Library Intelligence** | Analyze 100, 500 or 1,000 unique ads per saved sample. Explore creatives, advertiser activity, ad copy, headlines, landing pages and launch trends. |
-| **Find Brand Ads** | From a brand website, open Meta (Facebook and Instagram), TikTok, LinkedIn or Google. Run bounded Meta discovery using website signals, saved ads and destination evidence, and save confirmed Page mappings locally. See [Find Brand Ads](docs/find-brand-ads.md). |
+| **Find Brand Ads** | From a brand website, open Meta (Facebook and Instagram), TikTok, LinkedIn, Google or Snapchat. See browser-side tag evidence in each row, run bounded Meta discovery, and save confirmed Page mappings locally. See [Find Brand Ads](docs/find-brand-ads.md). |
 | **Column Preset Manager** | Capture reporting columns into a draft, keep saved views at the top of the dropdown, discover metrics for the open account, and preview what can be transferred before applying. |
 | **Active Budget Calculator** | Review configured campaign and ad set budgets by day, lifetime, and budget type, then export the breakdown. |
 | **Update from GitHub** | Settings → Updates checks the latest GitHub release. **Update now** downloads the release ZIP, asks you to select the extension folder, verifies the folder and ZIP `manifest.json`, writes the new files and reloads. A manual **Download ZIP** path remains when the folder picker is unavailable. |
@@ -230,6 +230,8 @@ folder. Nothing is uploaded. It is adapted from the MIT-licensed
 
 Use **Settings → Feature Management** to enable or disable Creative Operations, Active Budget Calculator, Column Preset Manager, Ad Library Intelligence, and Find Brand Ads independently. Find Brand Ads defaults to on and saves its toggle with your other Chrome sync settings. Turning it off hides its popup tools and mappings editor, stops an open discovery, and keeps saved mappings for re-enabling. Ad Library Intelligence and Deep Research retain their own setting. See [Find Brand Ads](docs/find-brand-ads.md).
 
+**Enable pixel detection** is a default-on preference under Find Brand Ads. Turn it off to hide tag evidence and skip tag inspection while keeping the library shortcuts and advertiser discovery available.
+
 **Session**
 - Forget the current token. Tokens live in `chrome.storage.session` only.
 
@@ -245,7 +247,7 @@ to `graph.facebook.com`.
 | Permission | Why |
 | --- | --- |
 | `storage` | settings, session token, local run log |
-| `activeTab`, `scripting` | read public website identity fields on the selected tab after opening the toolbar popup with Find Brand Ads enabled |
+| `activeTab`, `scripting` | read public website identity fields and optional bounded tag evidence in the authorized tab when Find Brand Ads opens |
 | `tabs` | read the current tab URL (ad selection) and reload the page |
 | `webRequest` | observe the Ads Manager Graph request that carries the token |
 | `clipboardWrite` | copy previews and post IDs from the sidebar iframe with the legacy command, because the host page’s Permissions-Policy blocks the async Clipboard API there |
@@ -294,6 +296,7 @@ CDN to Chrome’s Downloads folder.
 ## Privacy
 
 - No backend, no account, no telemetry.
+- Pixel inspection keeps validated tag IDs and evidence types in the popup until it closes. It reads browser-side evidence, sends no events of its own, and skips inaccessible frames. [Permissions review](docs/permissions.md#website-tag-inspection)
 - The token never leaves your browser except as the auth header to `graph.facebook.com`.
 - The updater contacts `api.github.com` only when you click **Check for updates**;
   it sends no Ads Manager token, cookies or account data. A release ZIP is fetched

@@ -5,6 +5,7 @@ export const platforms = {
   tiktok: { label: 'TikTok', filters: 'Use country and dates in TikTok' },
   linkedin: { label: 'LinkedIn', filters: 'Use country and dates in LinkedIn' },
   google: { label: 'Google', filters: 'Uses the website domain. Set country and dates in Google' },
+  snapchat: { label: 'Snapchat', filters: 'Snap Ads Gallery covers the EU and other supported jurisdictions' },
 };
 
 export function domain(value) {
@@ -61,6 +62,12 @@ export function metaUrl({ query, pageId, country = 'ALL', range = {} }) {
   return url.href;
 }
 
+function snapchatUrl({ query, base = false }) {
+  const url = new URL('https://adsgallery.snap.com/');
+  if (!base && term(query)) url.searchParams.set('advertiser', term(query));
+  return url.href;
+}
+
 const adapters = {
   meta: metaUrl,
   tiktok: ({ query, base = false }) => {
@@ -81,6 +88,7 @@ const adapters = {
     if (domain(website)) url.searchParams.set('domain', domain(website));
     return url.href;
   },
+  snapchat: snapchatUrl,
 };
 
 export function platformUrl(platform, input) {

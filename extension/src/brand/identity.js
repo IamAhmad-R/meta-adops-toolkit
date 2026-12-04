@@ -27,6 +27,7 @@ export function socialProfile(value) {
       'tiktok.com': ['TikTok', /^\/@([\w.]+)$/, '/@'],
       'linkedin.com': ['LinkedIn', /^\/company\/([\w-]+)$/, '/company/'],
       'youtube.com': ['YouTube', /^\/(@[\w.-]+|(?:c|user|channel)\/[\w.-]+)$/, '/'],
+      'snapchat.com': ['Snapchat', /^\/(?:add\/|@)([a-z][a-z0-9._-]{2,29})$/i, '/add/'],
     };
     if (!Object.hasOwn(platforms, host)) return null;
     const [platform, pattern, prefix] = platforms[host];
@@ -35,19 +36,34 @@ export function socialProfile(value) {
   } catch { return null; }
 }
 
+function domainLabel(host) {
+  const labels = host.split('.');
+  const sharedSuffix = labels.at(-1)?.length === 2 && /^(?:com|co|net|org|ac|gov)$/.test(labels.at(-2));
+  return labels.at(sharedSuffix ? -3 : -2) || '';
+}
+
 export function websiteIdentity(raw, fallback) {
   const website = domain(raw?.origin || fallback);
   const canonical = domain(raw?.canonical);
   const profiles = new Map();
-  for (const item of (raw?.profiles || []).slice(0, 90)) {
-    const profile = socialProfile(item.url);
+  for (const item of (Array.isArray(raw?.profiles) ? raw.profiles : []).slice(0, 90)) {
+    const profile = socialProfile(item?.url);
     if (!profile) continue;
     const identity = profile.platform + ':' + key(profile.handle);
     if (!profiles.has(identity)) profiles.set(identity, { ...profile, source: item.source === 'structured' ? 'structured' : 'link' });
   }
-  const names = unique([raw?.siteName, ...(raw?.names || []), raw?.logo, raw?.ogTitle, raw?.title]
-    .map((value) => term(value).split(/\s+[|–—]\s+/)[0]).filter((value) => !/^(?:logo|home|welcome)$/i.test(value)));
-  return { website, canonical, names, products: unique((raw?.products || []).map(term)).slice(0, 5),
+  const label = domainLabel(website);
+  const compact = (value) => key(value).replace(/[^\p{L}\p{N}]/gu, '');
+  const aligned = (value) => Boolean(label && compact(value) === compact(label));
+  const domainName = label.replace(/(^|-)([a-z])/g, (_, separator, first) => (separator ? ' ' : '') + first.toUpperCase())
+    .replace(/gpt$/i, 'GPT');
+  const productBrands = Array.isArray(raw?.brands) ? raw.brands : [];
+  const titles = [raw?.title, raw?.ogTitle].flatMap((value) => term(value).split(/\s+[|–—-]\s+|\s*:\s+/)).filter(aligned);
+  const corroborated = [...profiles.values()].find(({ handle, source }) => source === 'structured' && aligned(handle) && /[A-Z]/.test(handle));
+  const names = unique([...(Array.isArray(raw?.names) ? raw.names : []), ...productBrands.filter(aligned), raw?.siteName,
+    corroborated?.handle, raw?.applicationName, raw?.logo, ...titles, domainName, ...(Array.isArray(raw?.aliases) ? raw.aliases : [])]
+    .map((value) => term(value).replace(/\s+logo$/i, '')).filter((value) => !/^(?:logo|home|welcome)$/i.test(value)));
+  return { website, canonical, names, products: unique((Array.isArray(raw?.products) ? raw.products : []).map(term)).slice(0, 5),
     profiles: [...profiles.values()].slice(0, 32), brandName: names[0] || website };
 }
 

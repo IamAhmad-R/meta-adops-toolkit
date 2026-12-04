@@ -33,7 +33,7 @@ if (context === 'manager') {
   showResearchPanel(tab, libraryContext(tab.url), settings);
 } else if (settings.findBrandAds && !isSidebar && /^https?:\/\//.test(tab?.url || '')) {
   const { attachFindBrand } = await import('./find-brand.js');
-  attachFindBrand(tab);
+  attachFindBrand(tab, settings.findBrandPixels);
 } else {
   showNavigation();
 }

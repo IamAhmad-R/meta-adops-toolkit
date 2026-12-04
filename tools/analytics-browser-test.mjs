@@ -91,7 +91,7 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       assert.deepEqual(sprite.scriptReferences, []);
       assert.equal(await popup.$eval('#brandDisplay', (heading) => heading.textContent), 'Fixture Store');
       assert.equal(await popup.$eval('#website', (website) => website.textContent), 'facebook.com');
-      assert.equal(await popup.$$eval('#platforms .brand-row', (rows) => rows.length), 4);
+      assert.equal(await popup.$$eval('#platforms .brand-row', (rows) => rows.length), 5);
       const logos = await popup.$$eval('#platforms .brand-mark img', async (images) => Promise.all(images.map(async (image) => {
         await image.decode();
         const response = await fetch(image.src);
@@ -100,10 +100,10 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
           type: response.headers.get('content-type'), svg: svg.documentElement.localName,
           scripts: svg.querySelectorAll('script, foreignObject').length };
       })));
-      assert.deepEqual(logos.map(({ name }) => name), ['meta.svg', 'tiktok.svg', 'linkedin.svg', 'google.svg']);
+      assert.deepEqual(logos.map(({ name }) => name), ['meta.svg', 'tiktok.svg', 'linkedin.svg', 'google.svg', 'snapchat.svg']);
       assert.ok(logos.every(({width, type, svg, scripts}) => width > 0 && /^image\/svg\+xml\b/.test(type) && svg === 'svg' && scripts === 0));
       assert.equal(await popup.$eval('#platforms .brand-state', (state) => state.dataset.state), 'search');
-      assert.match(await popup.$$eval('#platforms .brand-state', (states) => states.at(-1).textContent), /Domain search/);
+      assert.match(await popup.$eval('[data-platform="google"] .brand-state', (state) => state.textContent), /Domain search/);
       assert.ok(!(await worker.evaluate(() => chrome.tabs.query({}))).some((tab) => tab.url.includes('/ui/find-brand')));
       await popup.click('#brandOtherTools');
       await popup.waitForFunction(() => document.querySelector('main h1')?.textContent === 'Choose a workspace');
@@ -168,20 +168,32 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       assert.equal(new URL(individual[0].url).searchParams.get('adv_name'), 'Corrected Brand');
       const individualActions = [
         ['Meta (Facebook & Instagram)', 'www.facebook.com'], ['LinkedIn', 'www.linkedin.com'], ['Google', 'adstransparency.google.com'],
+        ['Snapchat', 'adsgallery.snap.com'],
       ];
-      for (const [name] of individualActions) await popup.click(`[aria-label="Open ${name}"]`);
-      const individuallyOpened = await until(() => worker.evaluate(() => brandRequests.length >= 4 && brandRequests.slice(1, 4)), 'three remaining individual launches');
+      for (const [name] of individualActions) {
+        await popup.$eval('#progress', (status) => { status.textContent = ''; });
+        await popup.click(`[aria-label="Open ${name}"]`);
+        await popup.waitForFunction(() => document.querySelector('#progress')?.textContent === 'Opened in a background tab.', { polling: 100 });
+      }
+      const individuallyOpened = await until(() => worker.evaluate(() => brandRequests.length >= 5 && brandRequests.slice(1, 5)), 'four remaining individual launches');
       assert.deepEqual(individuallyOpened.map(({ url }) => new URL(url).hostname).sort(), individualActions.map(([, host]) => host).sort());
-      await delay(750);
+      await delay(1050);
       await popup.click('#brandOpenAll');
-      await popup.waitForFunction(() => document.querySelector('#progress')?.textContent === 'Opened four ad libraries in background tabs.');
-      const opened = await worker.evaluate(() => brandRequests.slice(4));
+      await popup.waitForFunction(() => document.querySelector('#progress')?.textContent === 'Opened 5 ad libraries in background tabs.');
+      const opened = await worker.evaluate(() => brandRequests.slice(5));
       assert.deepEqual(opened.map(({ url, active }) => [new URL(url).hostname, active]), [
-        ['www.facebook.com', false], ['library.tiktok.com', false], ['www.linkedin.com', false], ['adstransparency.google.com', false],
+        ['www.facebook.com', false], ['library.tiktok.com', false], ['www.linkedin.com', false], ['adstransparency.google.com', false], ['adsgallery.snap.com', false],
       ]);
+      assert.equal(new URL(opened.at(-1).url).searchParams.get('advertiser'), 'Corrected Brand');
       await delay(750);
+      await popup.click('[aria-label="TikTok options"]');
+      await popup.waitForSelector('#brand-menu-tiktok:popover-open');
       await popup.click('[aria-label="Open TikTok Library for a manual search"]');
       await until(() => worker.evaluate(() => brandRequests.some(({ url }) => url === 'https://library.tiktok.com/ads')), 'TikTok manual search');
+      await popup.click('[aria-label="Snapchat options"]');
+      await popup.waitForSelector('#brand-menu-snapchat:popover-open');
+      await popup.click('[aria-label="Open Snapchat Library for a manual search"]');
+      await until(() => worker.evaluate(() => brandRequests.some(({ url }) => url === 'https://adsgallery.snap.com/')), 'Snapchat manual search');
       await popup.evaluate(async () => {
         const port = chrome.runtime.connect({ name: 'find-brand:sample-tab' });
         globalThis.testBrandLease = port;
@@ -192,6 +204,7 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       });
       const temporary = await worker.evaluate(() => [...brandMockUrls].find(([, url]) => url.includes('#find-brand-ads-'))[0]);
       const platform = await worker.evaluate(() => [...brandMockUrls].find(([, url]) => url.includes('library.tiktok.com'))[0]);
+      const snapchat = await worker.evaluate(() => [...brandMockUrls].find(([, url]) => url.includes('adsgallery.snap.com'))[0]);
       await delay(750);
       const previousIds = await worker.evaluate(() => [...brandMockUrls.keys()]);
       await popup.click('[aria-label="Open TikTok"]');
@@ -201,6 +214,7 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       await popup.close();
       await until(() => worker.evaluate((tab) => brandNativeGet(tab).then(() => false, () => true), temporary), 'released temporary tab');
       assert.ok(await worker.evaluate((id) => brandNativeGet(id), platform));
+      assert.ok(await worker.evaluate((id) => brandNativeGet(id), snapchat));
       assert.ok(await worker.evaluate((id) => brandNativeGet(id), extraPlatform));
       popup = await open();
       assert.equal(await popup.$eval('#brandDisplay', (heading) => heading.textContent), 'Corrected Brand');

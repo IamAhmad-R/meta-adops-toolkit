@@ -195,6 +195,10 @@ restoreAdlib();
 initUpdatePanel();
 
 function restoreFeatures() {
+  const pixels = document.getElementById('findBrandPixels');
+  pixels.checked = initialFeatures.findBrandPixels;
+  pixels.disabled = !initialFeatures.findBrandAds;
+  bindFeature(pixels);
   for (const { key, label } of FEATURES) {
     if (key === 'adsLibraryBrandTab') continue;
     const row = document.createElement('label');
@@ -207,21 +211,24 @@ function restoreFeatures() {
     title.textContent = label;
     row.append(input, title);
     document.getElementById('featureSwitches').append(row);
-    input.addEventListener('change', async () => {
-      const enabled = input.checked;
-      input.disabled = true;
-      try {
-        const response = await chrome.runtime.sendMessage({ action: 'setFeature', key, enabled });
-        if (!response?.ok) throw new Error(response?.error || 'Settings could not be saved.');
-        setStatus('Saved.');
-      } catch (error) {
-        input.checked = !enabled;
-        setStatus(error.message);
-      } finally {
-        input.disabled = false;
-      }
-    });
+    bindFeature(input);
   }
+}
+function bindFeature(input) {
+  input.addEventListener('change', async () => {
+    const enabled = input.checked;
+    input.disabled = true;
+    try {
+      const response = await chrome.runtime.sendMessage({ action: 'setFeature', key: input.id, enabled });
+      if (!response?.ok) throw new Error(response?.error || 'Settings could not be saved.');
+      setStatus('Saved.');
+    } catch (error) {
+      input.checked = !enabled;
+      setStatus(error.message);
+    } finally {
+      input.disabled = input.id === 'findBrandPixels' && mappingLink.hidden;
+    }
+  });
 }
 restoreFeatures();
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -233,6 +240,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
   if (changes.findBrandAds) {
     mappingLink.hidden = changes.findBrandAds.newValue === false;
+    document.getElementById('findBrandPixels').disabled = mappingLink.hidden;
     if (location.hash === mappingLink.hash) showSection();
   }
+  if (changes.findBrandPixels) document.getElementById('findBrandPixels').checked = changes.findBrandPixels.newValue !== false;
 });

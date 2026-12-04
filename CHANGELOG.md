@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.5.0
+
+- Added Snapchat Ads Gallery with a verified advertiser prefill, manual search, and a locally bundled Snapchat Ghost logo. Open all launches the five libraries in background tabs.
+- Added browser-side advertising tag detection inside the platform rows. Tracking details shows deduplicated IDs, configuration and request evidence, and optional GA4 and GTM IDs. The default-on preference lives under Find Brand Ads in Feature Management.
+- Moved TikTok manual search into a keyboard-accessible overflow menu, aligned launch buttons, and kept long brand names within their column.
+- Improved brand selection on product, article and conversation pages by prioritizing website-level signals and saved corrections.
+
 ## v2.4.0
 
 - Added Find Brand Ads with four ad library shortcuts, including one shared Meta shortcut for Facebook and Instagram, bounded advertiser discovery, explainable destination evidence and local mapping management.

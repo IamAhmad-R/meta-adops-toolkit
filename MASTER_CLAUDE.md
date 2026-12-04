@@ -3,7 +3,7 @@
 - **Project** Meta AdOps Toolkit
 - **Repository** `IamAhmad-R/meta-adops-toolkit`
 - **Local Windows checkout** `D:\opencode\meta-ads-ops-toolkit`
-- **Current source version** `v2.4.0` (manifest, package, and Ads Library build marker)
+- **Current source version** `v2.5.0` (manifest and package). The Ads Library reader build marker remains `2.4.0` so this popup update needs no source-tab refresh.
 - **Latest published version** [`v2.4.0`](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.4.0), released 2026-12-04
 - **Tagged release commit** `95d012d8fb21cc8ea509464e837b0f857d48142e`
 - **Published ZIP SHA-256** `1501a7663652a839c94d4d689f33db4cdde69fd6e6c2d327efd3f9175f6ef0a8`
@@ -29,7 +29,7 @@ Supported surfaces:
   settings and updates.
 - **Meta Ads Library card downloader** on public Ads Library pages.
 - **Ad Library Intelligence** in the popup and sidebar, with a full-screen local research dashboard.
-- **Find Brand Ads** in the existing toolbar popup on brand websites, with one Meta launcher for Facebook and Instagram, three other library launchers, explicitly started Meta discovery and local advertiser mappings. The default-on Feature Management switch gates website inspection, launches and mappings access independently from Ad Library Intelligence. User library tabs are separate from discovery leases and survive popup dismissal. See [Find Brand Ads](docs/find-brand-ads.md).
+- **Find Brand Ads** in the existing toolbar popup on brand websites, with one Meta launcher for Facebook and Instagram and four other library launchers, including Snapchat Ads Gallery. It reads bounded site identity and browser-side tag evidence, starts Meta discovery only on request, and keeps user-confirmed mappings locally. Feature Management independently controls Find Brand Ads, its pixel preference, and Ad Library Intelligence. User library tabs are separate from discovery leases and survive popup dismissal. See [Find Brand Ads](docs/find-brand-ads.md).
 - **Ads Library brand → brand Ads Library** routing.
 
 Current workflows:

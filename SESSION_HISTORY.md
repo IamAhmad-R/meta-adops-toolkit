@@ -6,6 +6,14 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-04 — Snapchat and browser-side tag inspection for v2.5.0
+
+Find Brand Ads now opens five libraries with one combined Meta shortcut. Live Snap Ads Gallery populated its advertiser input when opened with `?advertiser=Spotify`. The gallery describes EU and other covered jurisdictions over the past 12 months. TikTok and Snapchat expose manual search through keyboard-accessible overflow menus. The compact view keeps the existing popup height, places long names within their own column, and leaves Deep Discovery available by scrolling.
+
+The optional, default-on tag preference under Find Brand Ads uses the existing `activeTab` and `scripting` grants. The isolated scanner reads bounded inline configuration, tracking markup and existing Resource Timing entries. It returns validated IDs, evidence types and fixed-vocabulary event names. A single delayed resource-only pass can detect late activity, and a manual rescan stays on the authorized document. Closing the popup or disabling inspection cancels deferred work and drops the results. The focus regression verifies that arriving evidence preserves the same Copy ID control.
+
+Public QA found Meta configuration and Google Ads request activity on Ace Blend and Allbirds. Brumano exposed a Meta loader, Google Ads configuration and GA4. Nike exposed Meta and TikTok configuration and a Snapchat loader. Example.com showed no tag evidence. The NHS page showed a visible consent choice and gated script markup, with no advertising tags visible during the inspection. ChatGPT returned HTTP 403 in the public QA browser. The synthetic conversation regression verifies the domain-derived ChatGPT name. These checks used a public QA profile. The existing authenticated Chrome profile was outside the verification after the connector returned kernel asset initialization error 3.
+
 ## 2026-12-04 — Published Meta AdOps Toolkit v2.4.0
 
 The `v2.4.0` tag points to `95d012d8fb21cc8ea509464e837b0f857d48142e`. The production ZIP contains 94 files and is 245,262 bytes, up 9,632 bytes (4.1%) from the 235,630-byte Find Brand Ads preview used for the visual comparison. Its SHA-256 is `1501a7663652a839c94d4d689f33db4cdde69fd6e6c2d327efd3f9175f6ef0a8`. The GitHub download matched the local ZIP and checksum, and every file matched the tagged `extension/` tree. [GitHub release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.4.0) · [ZIP](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.4.0/meta-adops-toolkit-2.4.0.zip) · [SHA-256 file](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.4.0/meta-adops-toolkit-2.4.0.zip.sha256)

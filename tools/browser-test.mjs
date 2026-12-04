@@ -3,6 +3,7 @@ import { compareResearchCheckpoint } from './research-performance.mjs';
 import { analyticsBrowserTests, compareIdle } from './analytics-browser-test.mjs';
 import { accountUtilitiesBrowserTests } from './account-utilities-browser-test.mjs';
 import { columnManagerBrowserTests } from './column-manager-browser-test.mjs';
+import { pixelBrowserTests } from './pixel-browser-test.mjs';
 // Real-browser regression tests for the extension. Loads extension/ as an
 // unpacked Chromium extension, drives the actual popup and sidebar, mocks every
 // Meta Graph response in the service worker. No live Meta request or mutation is made.
@@ -450,6 +451,7 @@ async function waitForSelection(page, text) {
 }
 
 async function run(name, task) {
+  if (process.argv.includes('--pixel-audit') && name !== 'Matched pixel popup benchmark') return;
   if (process.argv.includes('--ui-audit') && name !== 'Matched extension UI audit') return;
   if (process.argv.includes('--brand-discovery') && !name.startsWith('Find Brand Ads')) return;
   if (process.argv.includes('--research-shadow') && name !== 'Research response shadow experiment') return;
@@ -469,6 +471,10 @@ async function run(name, task) {
 if (process.argv.includes('--ui-audit')) {
   const { compareUI } = await import('./ui-release-audit.mjs');
   await run('Matched extension UI audit', () => compareUI({ root: ROOT, withBrowser, startExtension, serveFixture }));
+}
+if (process.argv.includes('--pixel-audit')) {
+  const { comparePixelPopup } = await import('./pixel-popup-benchmark.mjs');
+  await run('Matched pixel popup benchmark', () => comparePixelPopup({ root: ROOT, withBrowser, startExtension, serveFixture, delay }));
 }
 
 await run('real popup: Paused wins over a stale All response and creates only PAUSED ads', async () => {
@@ -1044,6 +1050,7 @@ await run('in-place rebrand preserves Chrome identity, local research, presets, 
 });
 
 await analyticsBrowserTests({ run, withBrowser, startExtension, serveFixture, until, delay, root: ROOT });
+await pixelBrowserTests({ run, withBrowser, startExtension, serveFixture, until, root: ROOT });
 await accountUtilitiesBrowserTests({ run, withBrowser, startExtension, serveFixture, until, root: ROOT });
 await columnManagerBrowserTests({ run, withBrowser, startExtension, serveFixture, until, root: ROOT });
 if (process.argv.some((arg) => ['--research-phase2-benchmark', '--research-growing-benchmark', '--research-boundary-benchmark'].includes(arg))) {

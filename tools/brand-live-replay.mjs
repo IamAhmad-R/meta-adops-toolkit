@@ -86,25 +86,24 @@ try {
       return { opened: keys.length };
     } },
   };
-  attachFindBrand({ id: 1, url: site.url });
+  attachFindBrand({ id: 1, url: site.url }, false);
   const byId = (id) => popup.window.document.getElementById(id);
   for (let i = 0; !byId('brandDisplay') && i < 40; i += 1) await delay(10);
   assert.equal(byId('brandDisplay')?.textContent, identity.brandName);
   assert.equal(byId('website')?.textContent, identity.website);
   const states = [...popup.window.document.querySelectorAll('#platforms .brand-state')].map((node) => node.textContent);
-  assert.equal(states.length, 4);
+  assert.equal(states.length, 5);
   assert.ok(states.every((state) => !state.includes('Confirmed')));
-  const shortcuts = [...popup.window.document.querySelectorAll('#platforms button[aria-label]')]
-    .filter((button) => button.textContent !== 'Manual');
-  assert.equal(shortcuts.length, 4);
+  const shortcuts = [...popup.window.document.querySelectorAll('#platforms .brand-open')];
+  assert.equal(shortcuts.length, 5);
   for (const shortcut of shortcuts) shortcut.click();
   await delay(0);
-  assert.deepEqual(launches.map(([key]) => key), ['meta', 'tiktok', 'linkedin', 'google']);
+  assert.deepEqual(launches.map(([key]) => key), ['meta', 'tiktok', 'linkedin', 'google', 'snapchat']);
   const individual = launches.splice(0);
   await delay(750);
   byId('brandOpenAll').click();
   await delay(0);
-  assert.deepEqual(launches.map(([key]) => key), ['meta', 'tiktok', 'linkedin', 'google']);
+  assert.deepEqual(launches.map(([key]) => key), ['meta', 'tiktok', 'linkedin', 'google', 'snapchat']);
   assert.equal(new URL(launches[1][1]).searchParams.get('adv_name'), identity.brandName);
   assert.equal(new URL(launches[3][1]).searchParams.get('domain'), identity.website);
   assert.deepEqual(individual, launches);

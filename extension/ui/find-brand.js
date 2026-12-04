@@ -1,9 +1,9 @@
 import { platforms, metaUrl, dateRange, term } from '../src/brand/platforms.js';
-import { quickMetaIdentity, rankAdvertisers } from '../src/brand/identity.js';
+import { quickMetaIdentity, rankAdvertisers, websiteIdentity } from '../src/brand/identity.js';
 import { allMappings, editMapping, cleanMapping, relationships } from '../src/brand/store.js';
 import { discover, discoveryCacheKey } from '../src/brand/discovery.js';
 import { readFindBrand } from '../src/brand/launch.js';
-import { element, panel, showNavigation } from './research-panel.js';
+import { element, icon, panel, showNavigation } from './research-panel.js';
 
 const $ = (id) => document.getElementById(id);
 const button = (text, action) => {
@@ -31,17 +31,17 @@ const countries = ('AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE 
   'NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ ' +
   'TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW').split(' ');
 
-export function attachFindBrand(tab) {
+export function attachFindBrand(tab, pixelsEnabled = true) {
   const nav = $('findBrandNav');
   const find = $('findBrandAds');
   const other = $('brandOtherTools');
   let generation = 0;
-  let dispose;
-  let identity;
+  let mounted;
+  let inspected;
   const stop = () => {
     generation += 1;
-    dispose?.();
-    dispose = undefined;
+    mounted?.dispose();
+    mounted = undefined;
   };
   function select(isBrand) {
     find.setAttribute('aria-pressed', String(isBrand));
@@ -54,11 +54,14 @@ export function attachFindBrand(tab) {
     select(true);
     panel().append(element('p', 'Reading website identity…', { role: 'status' }));
     try {
-      identity ||= await readFindBrand(tab);
-      const mapping = (await allMappings())[identity.website] || cleanMapping(null);
+      inspected ||= readFindBrand(tab).catch(() => ({ identity: websiteIdentity({}, tab.url), restricted: true }));
+      const [{ identity, documentId, restricted }, mappings] = await Promise.all([inspected, allMappings()]);
+      if (!identity.website) throw new Error('Find Brand Ads needs a website with a public domain.');
+      const mapping = mappings[identity.website] || cleanMapping(null);
       if (version !== generation) return;
       panel().append($('findBrandTemplate').content.cloneNode(true));
-      dispose = initialize(identity, tab, mapping);
+      mounted = initialize(identity, tab, mapping, { documentId, restricted });
+      mounted.tracking(pixelsEnabled);
     } catch (error) {
       if (version === generation) panel().append(element('p', error.message || 'Could not inspect this website.', { role: 'status' }));
     }
@@ -67,11 +70,16 @@ export function attachFindBrand(tab) {
   find.onclick = show;
   other.onclick = () => { stop(); select(false); showNavigation(); };
   const onSetting = (changes, area) => {
-    if (area !== 'sync' || changes.findBrandAds?.newValue !== false) return;
-    teardown();
-    nav.hidden = true;
-    select(false);
-    showNavigation();
+    if (area !== 'sync') return;
+    if (changes.findBrandAds?.newValue === false) {
+      teardown();
+      nav.hidden = true;
+      select(false);
+      showNavigation();
+    } else if (changes.findBrandPixels) {
+      pixelsEnabled = changes.findBrandPixels.newValue !== false;
+      mounted?.tracking(pixelsEnabled);
+    }
   };
   function teardown() {
     stop();
@@ -84,20 +92,54 @@ export function attachFindBrand(tab) {
   void show();
 }
 
-function initialize(identity, tab, savedMapping) {
+function platformOverflow(row, platform, label, brand, launch) {
+  const toggle = element('button', null, { type: 'button', class: 'icon-btn brand-overflow',
+    'aria-label': `${label} options`, 'aria-expanded': 'false', popovertarget: `brand-menu-${platform}` });
+  toggle.append(icon('more'));
+  const menu = element('div', null, { id: `brand-menu-${platform}`, class: 'brand-overflow-menu', popover: 'auto' });
+  function action(text, handler, name) {
+    const item = button(text, () => {
+      menu.hidePopover();
+      toggle.focus();
+      return handler();
+    });
+    if (name) item.setAttribute('aria-label', name);
+    menu.append(item);
+  }
+  action('Open manual search', () => launch(platform, true), `Open ${label} Library for a manual search`);
+  action('Copy search term', async () => { await navigator.clipboard.writeText(brand()); report('Search term copied.'); });
+  if (platform === 'snapchat') menu.append(element('p', 'EU and other supported jurisdictions, last 12 months.', { class: 'brand-coverage' }));
+  menu.addEventListener('beforetoggle', (event) => toggle.setAttribute('aria-expanded', String(event.newState === 'open')));
+  menu.addEventListener('toggle', (event) => {
+    if (event.newState === 'open') {
+      const rect = toggle.getBoundingClientRect();
+      menu.style.insetInlineEnd = Math.max(8, document.documentElement.clientWidth - rect.right) + 'px';
+      const height = menu.getBoundingClientRect().height;
+      menu.style.top = (rect.bottom + height + 8 <= innerHeight ? rect.bottom + 4 : Math.max(4, rect.top - height - 4)) + 'px';
+      menu.querySelector('button').focus();
+    }
+  });
+  row.append(toggle, menu);
+}
+
+function initialize(identity, tab, savedMapping, { documentId, restricted }) {
   let mapping = savedMapping;
   let rows = [];
   let controller;
   let disposed = false;
   const launches = new Set();
   const platformRows = new Map();
+  const trackingRows = new Map();
   const selected = new Set();
+  let trackingGeneration = 0;
+  let stopTracking;
+  const trackingDetails = $('trackingDetails');
   const brand = () => term($('brand').value) || identity.brandName;
   const localRows = () => rankAdvertisers({ identity, brand: brand(), mapping });
   const updateQuick = () => {
     if (disposed) return;
-    $('brandDisplay').textContent = brand();
-    $('identityStatus').textContent = mapping.brandName ? 'Saved brand name' : 'Detected brand name';
+    $('brandDisplay').title = $('brandDisplay').textContent = brand();
+    $('identityStatus').textContent = mapping.brandName ? 'Saved brand name' : restricted ? 'Name from website address' : 'Detected brand name';
     const resolved = quickMetaIdentity(mapping, rows);
     for (const [platform, { subtitle, state, statusGlyph, statusLabel }] of platformRows) {
       const meta = platform === 'meta';
@@ -108,8 +150,9 @@ function initialize(identity, tab, savedMapping) {
       statusGlyph.setAttribute('href', '../icons/popup-symbols.svg#' + (warning ? 'warning' : confirmed ? 'check' : 'search'));
       statusLabel.textContent = warning ? 'Review Pages' : confirmed ?
         (resolved.state === 'profile' ? 'Profile match' : 'Confirmed') : google ? 'Domain search' : 'Keyword search';
-      state.title = meta && !warning && !confirmed && identity.profiles.some(({ platform }) => platform === 'Facebook') ?
-        'Website profiles are hints until matched or confirmed.' : state.textContent;
+      state.title = platform === 'snapchat' ? 'Snap Ads Gallery covers the EU and other supported jurisdictions.' :
+        meta && !warning && !confirmed && identity.profiles.some(({ platform }) => platform === 'Facebook') ?
+          'Website profiles are hints until matched or confirmed.' : state.textContent;
       subtitle.textContent = google ? identity.website : confirmed ? resolved.advertiser.name || resolved.advertiser.id : brand();
       subtitle.title = subtitle.textContent;
     }
@@ -128,7 +171,7 @@ function initialize(identity, tab, savedMapping) {
     try {
       const result = await chrome.runtime.sendMessage({ action: 'findBrandPlatforms', platform, input });
       if (result?.error) throw new Error(result.error);
-      if (!disposed) report(result?.opened === 4 ? 'Opened four ad libraries in background tabs.' : 'Opened in a background tab.');
+      if (!disposed) report(result?.opened > 1 ? `Opened ${result.opened} ad libraries in background tabs.` : 'Opened in a background tab.');
     } finally {
       setTimeout(() => { for (const key of choices) launches.delete(key); }, 700);
     }
@@ -293,6 +336,7 @@ function initialize(identity, tab, savedMapping) {
   for (const [platform, details] of Object.entries(platforms)) {
     const row = node('div', '', $('platforms'));
     row.className = 'brand-row';
+    row.dataset.platform = platform;
     const mark = node('span', '', row);
     mark.className = 'brand-mark';
     mark.dataset.platform = platform;
@@ -306,7 +350,9 @@ function initialize(identity, tab, savedMapping) {
     const detailLine = node('div', '', copy);
     detailLine.className = 'brand-row-detail';
     const subtitle = node('span', '', detailLine);
-    const state = node('span', '', row);
+    const statuses = node('div', '', row);
+    statuses.className = 'brand-row-states';
+    const state = node('span', '', statuses);
     state.className = 'brand-state';
     const statusIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     statusIcon.classList.add('icon');
@@ -316,18 +362,16 @@ function initialize(identity, tab, savedMapping) {
     state.append(statusIcon);
     const statusLabel = node('span', '', state);
     platformRows.set(platform, { subtitle, state, statusGlyph, statusLabel });
+    const pixel = node('span', '', statuses);
+    pixel.className = 'brand-pixel-state';
+    pixel.hidden = true;
+    trackingRows.set(platform, pixel);
     const shortcut = button('Open', () => launch(platform));
     shortcut.className = 'tool-control brand-open';
     shortcut.title = details.filters;
     shortcut.setAttribute('aria-label', 'Open ' + details.label);
     row.append(shortcut);
-    if (platform === 'tiktok') {
-      const fallback = button('Manual', () => launch(platform, true));
-      fallback.className = 'link brand-manual';
-      fallback.title = 'Open TikTok Library for a manual search';
-      fallback.setAttribute('aria-label', fallback.title);
-      detailLine.append(fallback);
-    }
+    if (platform === 'tiktok' || platform === 'snapchat') platformOverflow(row, platform, details.label, brand, launch);
   }
   $('brandOpenAll').onclick = () => launch('all').catch((error) => report(error.message));
   $('open-selected').onclick = async () => {
@@ -390,5 +434,27 @@ function initialize(identity, tab, savedMapping) {
   }
 
   render();
-  return () => { disposed = true; controller?.abort(); };
+  return {
+    tracking(enabled) {
+      const version = ++trackingGeneration;
+      stopTracking?.();
+      stopTracking = undefined;
+      for (const indicator of trackingRows.values()) {
+        indicator.hidden = !enabled;
+        indicator.textContent = enabled ? 'Detecting…' : '';
+        indicator.dataset.tone = '';
+      }
+      if (!enabled) return;
+      import('./tracking-details.js').then(({ mountTracking }) => {
+        if (version === trackingGeneration && !disposed) {
+          stopTracking = mountTracking({ tab, documentId, restricted, indicators: trackingRows, details: trackingDetails });
+        }
+      }).catch(() => {
+        if (version === trackingGeneration && !disposed) {
+          for (const indicator of trackingRows.values()) indicator.textContent = 'Unable to inspect';
+        }
+      });
+    },
+    dispose() { disposed = true; trackingGeneration += 1; stopTracking?.(); controller?.abort(); },
+  };
 }
