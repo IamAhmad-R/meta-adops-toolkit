@@ -6,6 +6,12 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-04 — Published Meta AdOps Toolkit v2.4.0
+
+The `v2.4.0` tag points to `95d012d8fb21cc8ea509464e837b0f857d48142e`. The production ZIP contains 94 files and is 245,262 bytes, up 9,632 bytes (4.1%) from the 235,630-byte Find Brand Ads preview used for the visual comparison. Its SHA-256 is `1501a7663652a839c94d4d689f33db4cdde69fd6e6c2d327efd3f9175f6ef0a8`. The GitHub download matched the local ZIP and checksum, and every file matched the tagged `extension/` tree. [GitHub release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.4.0) · [ZIP](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.4.0/meta-adops-toolkit-2.4.0.zip) · [SHA-256 file](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.4.0/meta-adops-toolkit-2.4.0.zip.sha256)
+
+`npm run check`, `npm test`, `npm run test:brand`, all 26 Chromium integration checks, and the matched visual audit passed. The slow-pagination regression recovered all 880 fixture IDs after a dropped reply. The extracted release ZIP installed in a temporary Chromium profile with the default-on feature setting and four valid platform logos. The existing updater accepted the published release metadata. Historical authenticated collection limitations remain documented. Preserved the `342ded8`, `f2935d9`, `aec8a0d` and `v2.3.2` rollback checkpoints. Phase 2C remains experimental and outside production.
+
 ## 2026-12-04 — Find Brand Ads and cross-workspace visual refinement for v2.4.0
 
 Find Brand Ads is now independently configurable in Feature Management and defaults to on for both new and existing installations. Switching it off hides the website and mapping UI, skips automatic site inspection, rejects new launch and discovery requests, and keeps saved mappings. Ad Library Intelligence, Deep Research, and the independently configured brand-link menu retain their behavior. Discovery tab listeners attach only while the worker owns a temporary sample. User-launched tabs remain outside that ownership.
