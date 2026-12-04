@@ -6,6 +6,14 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-04 — Published Meta AdOps Toolkit v2.5.0
+
+The `v2.5.0` tag points to `c09d48e5cab5a31fe2497bd63b59e36d835a36f4`. The 255,763-byte ZIP contains 97 production files and has SHA-256 `b391919caa38f8dcfb28e2f0bfda0434b020131e58bd96fefe51278d306ff2d6`. The downloaded ZIP passed CRC, matched the checksum file, matched the local package and every file in the tagged extension tree, installed in temporary Chromium, and was accepted by the Toolkit updater. Both manifest permission lists match v2.4.0. [GitHub release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.5.0) · [ZIP](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.5.0/meta-adops-toolkit-2.5.0.zip) · [SHA-256 file](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.5.0/meta-adops-toolkit-2.5.0.zip.sha256)
+
+`npm run check`, `npm test`, `npm run test:brand`, all 27 Chromium integration checks, the focused popup screenshots and the matched benchmark passed. Hallmark's independent finish reviewer resolved both the count wording and focus-retention findings. The scoped static audit reported nine pre-existing spacing findings in the shared popup stylesheet. The standard collector recovered 880 synthetic ads after a dropped reply. Preserved `342ded8`, `f2935d9`, `aec8a0d` and the v2.4.0 tag. Phase 2C stays experimental.
+
+The v2.4.0 ZIP was 245,262 bytes. v2.5.0 adds 10,501 bytes (4.3%). In 12 matched warm opens per build, median popup time to identity was 182.0 ms and 228.9 ms respectively. Median initial tag evidence appeared at 263.6 ms from the toolbar action, with a paired median of 28.9 ms after identity. Median JavaScript heap at identity was 3.50 MB and 3.72 MB. The sample ranges overlapped. Default operation uses one identity injection plus one pixel scan and at most one resource-only follow-up. With pixel detection off the popup skips the pixel injections. Neither build made the monitored worker calls during its three-second idle windows. These are synthetic popup measurements and do not quantify live collection speed.
+
 ## 2026-12-04 — Snapchat and browser-side tag inspection for v2.5.0
 
 Find Brand Ads now opens five libraries with one combined Meta shortcut. Live Snap Ads Gallery populated its advertiser input when opened with `?advertiser=Spotify`. The gallery describes EU and other covered jurisdictions over the past 12 months. TikTok and Snapchat expose manual search through keyboard-accessible overflow menus. The compact view keeps the existing popup height, places long names within their own column, and leaves Deep Discovery available by scrolling.
