@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { pixelFixture, pixelFixtureUrl } from './pixel-browser-test.mjs';
 
 export async function comparePixelPopup({ root, withBrowser, startExtension, serveFixture, delay }) {
-  const output = join(root, 'analysis', 'snap-pixel-verification');
+  const output = join(root, 'analysis', 'pixel-release-verification');
   mkdirSync(output, { recursive: true });
-  const baseline = process.env.AMH_PIXEL_BASELINE || join(root, 'analysis', 'ui-release-verification', 'verified-extension-95d012d');
-  assert.equal(JSON.parse(readFileSync(join(baseline, 'manifest.json'), 'utf8')).version, '2.4.0');
+  const baseline = process.env.AMH_PIXEL_BASELINE || join(output, 'baseline-v2.5.0');
+  assert.equal(JSON.parse(readFileSync(join(baseline, 'manifest.json'), 'utf8')).version, '2.5.0');
   const results = { before: [], after: [], idle: [] };
   // Reverse the build order in the second round to limit sequential browser warmup bias.
   for (const label of ['before', 'after', 'after', 'before']) {
@@ -19,6 +19,7 @@ export async function comparePixelPopup({ root, withBrowser, startExtension, ser
       const base = `chrome-extension://${id}/ui/`;
       const tab = await worker.evaluate(async (url) => (await chrome.tabs.query({ url }))[0], pixelFixtureUrl);
       for (let sample = 0; sample < 7; sample += 1) {
+        await source.reload({ waitUntil: 'load' });
         await source.bringToFront();
         const existing = new Set(browser.targets());
         const started = performance.now();
@@ -31,13 +32,9 @@ export async function comparePixelPopup({ root, withBrowser, startExtension, ser
         const readyMs = performance.now() - started;
         const cdp = await popup.createCDPSession();
         const heap = (await cdp.send('Runtime.getHeapUsage')).usedSize;
-        let pixelMs = null;
-        let pixelsHeap = null;
-        if (label === 'after') {
-          await popup.waitForFunction(() => /^\d of 5 ad platforms detected$/.test(document.getElementById('trackingSummary')?.textContent));
-          pixelMs = performance.now() - started;
-          pixelsHeap = (await cdp.send('Runtime.getHeapUsage')).usedSize;
-        }
+        await popup.waitForFunction(() => /^\d of [56] ad platforms detected$/.test(document.getElementById('trackingSummary')?.textContent));
+        const pixelMs = performance.now() - started;
+        const pixelsHeap = (await cdp.send('Runtime.getHeapUsage')).usedSize;
         await cdp.detach();
         await popup.close();
         if (sample) results[label].push({ readyMs, heap, pixelMs, pixelsHeap });
@@ -58,7 +55,8 @@ export async function comparePixelPopup({ root, withBrowser, startExtension, ser
         (await import('./find-brand.js')).attachFindBrand(tab);
       }, tab);
       await capture.waitForSelector('#brandDisplay', { visible: true });
-      if (label === 'after') await capture.waitForFunction(() => injections.some(({ resourcesOnly }) => resourcesOnly));
+      await capture.waitForFunction(() => /^\d of [56] ad platforms detected$/.test(document.getElementById('trackingSummary')?.textContent));
+      if (label === 'after') await capture.waitForFunction(() => !document.getElementById('trackingRescan')?.hasAttribute('aria-disabled'));
       const injections = await capture.evaluate(() => injections);
       for (const theme of ['light', 'dark']) {
         await capture.evaluate((theme) => chrome.storage.local.set({ adLibraryTheme: theme }), theme);

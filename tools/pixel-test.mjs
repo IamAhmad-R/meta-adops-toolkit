@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { inspectPixels } from '../extension/src/brand/pixels.js';
+import { inspectPixels, inspectPixelRuntime } from '../extension/src/brand/pixels.js';
 import { inspectWebsite } from '../extension/src/brand/website.js';
 import { socialProfile, websiteIdentity } from '../extension/src/brand/identity.js';
-import { platformUrl } from '../extension/src/brand/platforms.js';
+import { platformUrl, pixelState } from '../extension/src/brand/platforms.js';
 
 const source = 'https://store.example/';
 const snapId = 'ec6da5b8-5bd8-4300-95b5-3bc828ada61e';
@@ -75,6 +75,69 @@ assert.deepEqual(evidence(scanWith('<p>No tags</p>'), 'meta'), []);
 assert.deepEqual(evidence(scanWith("<script>fbq('init', id);</script>"), 'meta'), ['initializer']);
 assert.deepEqual(evidence(scanWith('<script type="text/plain" data-cookieconsent="marketing" src="https://www.googletagmanager.com/gtag/js?id=AW-123456789"></script>'), 'google'), ['deferred']);
 assert.deepEqual(ids(scanWith("<script>gtag('event', 'conversion', {'send_to': 'AW-123456789/private-label'});</script>"), 'google'), ['AW-123456789']);
+
+const regressionMeta = '583645616123545';
+const regressionTikTok = 'D2VT0J3C77UEPCPINF90';
+const shopifyRecords = [
+  { type: 'APP', apiClientId: 4383523, configuration: JSON.stringify({ pixelCode: regressionTikTok }) },
+  { type: 'APP', apiClientId: 2329312, configuration: JSON.stringify({ pixel_id: regressionMeta, pixel_type: 'facebook_pixel' }) },
+  { type: 'APP', apiClientId: 123, configuration: JSON.stringify({ pixelCode: 'C1D2E3F4G5H6I7J8K9L0' }) },
+];
+// Redacted shape of the public storefront bootstrap, with no runtime or loaded trackers.
+const configMarkup = `<script>(function(){const wpmLoader = function(){};
+  window.webPixelsManager.init(config); /* web-pixels-manager */
+  const config = {webPixelsConfigList: ${JSON.stringify(shopifyRecords)}};
+})();</script>`;
+const deferredShopify = scanWith(configMarkup + '<script>const unrelated = 1;</script>'.repeat(150));
+assert.deepEqual(ids(deferredShopify, 'meta'), [regressionMeta]);
+assert.deepEqual(ids(deferredShopify, 'tiktok'), [regressionTikTok]);
+assert.deepEqual(evidence(deferredShopify, 'meta'), ['shopify']);
+assert.equal(pixelState(deferredShopify.platforms.tiktok), 'detected');
+assert.deepEqual(ids(scanWith('<script>const other = ' + JSON.stringify(shopifyRecords) + ';</script>'), 'tiktok'), []);
+assert.equal(pixelState(scanWith('<script src="https://analytics.tiktok.com/i18n/pixel/events.js"></script>').platforms.tiktok), 'possible');
+assert.equal(pixelState(scanWith('<main>No evidence is exposed</main>').platforms.tiktok), 'absent');
+
+const variables = scanWith(`<script>
+  const first = '${regressionMeta}'; const second = '${regressionTikTok}';
+  window.fbq('init', first); fbq.queue.push(['init', first]); ttq.load(second);
+  twq('config','abc12'); twq.queue.push(['init','bc123']); twq('event','tw-abc12-10001');
+  twttr.conversion.trackPid('cd234');
+</script>`);
+assert.deepEqual(ids(variables, 'meta'), [regressionMeta]);
+assert.deepEqual(ids(variables, 'tiktok'), [regressionTikTok]);
+assert.deepEqual(ids(variables, 'x'), ['abc12', 'bc123', 'cd234']);
+const long = scanWith(`<script>/* ${'a'.repeat(20000)} */\nfbq('init','${regressionMeta}');</script>`);
+assert.deepEqual(ids(long, 'meta'), [regressionMeta]);
+const oldTiming = scanWith('', ['https://analytics.tiktok.com/i18n/pixel/events.js?sdkid=' + regressionTikTok,
+  ...Array.from({ length: 350 }, (_, i) => 'https://example.com/item/' + i)]);
+assert.deepEqual(ids(oldTiming, 'tiktok'), [regressionTikTok]);
+const xTiming = scanWith('<a href="https://twitter.com/intent/tweet">Share</a>', [
+  'https://analytics.twitter.com/i/adsct?txn_id=abc12&event_id=tw-abc12-12345',
+  'https://analytics.twitter.com/i/adsct?event_id=tw-abc12-12345',
+  'https://analytics.twitter.com/other?txn_id=xyz98', 'https://analytics.twitter.com.invalid/i/adsct?txn_id=xyz98',
+  'https://static.ads-twitter.com/oct.js',
+]);
+assert.deepEqual(ids(xTiming, 'x'), ['abc12']);
+assert.deepEqual(evidence(xTiming, 'x').sort(), ['loader', 'request']);
+assert.deepEqual(evidence(scanWith('<script src="https://platform.twitter.com/widgets.js"></script>'), 'x'), []);
+
+const runtime = dom('<main>Runtime evidence</main>');
+runtime.window.fbq = { queue: [['init', regressionMeta, { private: 'never-read' }]] };
+runtime.window.TiktokAnalyticsObject = 'recognizedAlias';
+runtime.window.recognizedAlias = { _i: { [regressionTikTok]: [] } };
+runtime.window.twq = { queue: [['config', 'abc12'], ['init', 'abc12'], ['event', 'tw-abc12-12345']] };
+Object.defineProperty(runtime.window.fbq.queue[0], '2', { get() { assert.fail('Runtime inspection read an event payload'); } });
+Object.defineProperty(runtime.window, 'ttq', { get() { assert.fail('Runtime inspection invoked a tagged getter'); } });
+const runtimeResult = evaluate(runtime, inspectPixelRuntime)(domain);
+assert.deepEqual(JSON.parse(JSON.stringify(runtimeResult)), { meta: [regressionMeta], tiktok: [regressionTikTok], x: ['abc12'] });
+runtime.window.close();
+assert.deepEqual(socialProfile('https://twitter.com/northwind?ref=fixture'), {
+  platform: 'X', handle: 'northwind', url: 'https://x.com/northwind',
+});
+for (const path of ['/home', '/intent/tweet', '/search', '/hashtag/Foo', '/somebody/status/123', '/login']) {
+  assert.equal(socialProfile('https://x.com' + path), null);
+}
+assert.equal(platformUrl('x', { query: '@northwind', country: 'DE' }), 'https://ads.x.com/ads-repository');
 
 const framed = dom('<iframe></iframe><iframe id="blocked" sandbox></iframe>');
 framed.window.performance.getEntriesByType = () => [];

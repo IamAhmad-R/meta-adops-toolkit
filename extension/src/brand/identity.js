@@ -22,6 +22,11 @@ export function socialProfile(value) {
       const handle = alias || id;
       return { platform: 'Facebook', handle, id, alias, url: 'https://www.facebook.com/' + handle };
     }
+    if (host === 'x.com' || host === 'twitter.com') {
+      const handle = cleanHandle(match(/^\/([a-z0-9_]{1,15})$/i));
+      if (!handle || /^(?:analytics|communities|compose|download|hashtag|i|jobs|lists|logout|messages|notifications|premium|settings|signup|tos|widgets)$/i.test(handle)) return null;
+      return { platform: 'X', handle, url: 'https://x.com/' + handle };
+    }
     const platforms = {
       'instagram.com': ['Instagram', /^\/(?:_u\/)?([\w.]+)$/, '/'],
       'tiktok.com': ['TikTok', /^\/@([\w.]+)$/, '/@'],

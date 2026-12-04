@@ -12,10 +12,12 @@ export const pixelFixture = `<!doctype html><meta charset="utf-8"><title>Product
   fbq('init','111222333444555'); fbq('init','222333444555666');
   gtag('config','AW-123456789'); gtag('config','G-AB1234567');
   ttq.load('C1D2E3F4G5H6I7J8K9L0');
+  window.twq = { queue: [['config', 'abc12'], ['event', 'tw-abc12-z9y87']] };
 </script>
 <script src="https://sc-static.net/scevent.min.js"></script>
 <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-A1B2C3"></iframe></noscript>
-<footer><a href="https://www.snapchat.com/add/fixturestore">Snapchat</a></footer>`;
+<footer><a href="https://www.snapchat.com/add/fixturestore">Snapchat</a>
+<a href="https://twitter.com/fixturestore">X</a></footer>`;
 
 export async function pixelBrowserTests({ run, withBrowser, startExtension, serveFixture, until, root }) {
   await run('Find Brand Ads renders local pixel evidence, preferences and accessible overflow', async () => {
@@ -31,13 +33,15 @@ export async function pixelBrowserTests({ run, withBrowser, startExtension, serv
       const testTab = await worker.evaluate(async (url) => (await chrome.tabs.query({ url }))[0], pixelFixtureUrl);
       const popup = await browser.newPage();
       const scanned = () => popup.$$eval('.brand-pixel-state', (items) => items.map((item) => item.dataset.detection));
+      const badge = (tabId = testTab.id) => worker.evaluate((tabId) => chrome.action.getBadgeText({ tabId }), tabId);
       await popup.goto(base + 'popup.html?navigation=1');
       await popup.waitForFunction(() => document.querySelector('main h1')?.textContent === 'Choose a workspace');
-      await popup.evaluate(async (tab) => {
+      await worker.evaluate(() => {
         const original = chrome.scripting.executeScript.bind(chrome.scripting);
         globalThis.instrumentedScans = [];
         chrome.scripting.executeScript = (options) => {
-          instrumentedScans.push({ name: options.func.name, document: Boolean(options.target.documentIds?.length), args: options.args });
+          instrumentedScans.push({ name: options.func.name, document: Boolean(options.target.documentIds?.length),
+            world: options.world, args: options.args });
           if (options.func.name === 'inspectPixels') {
             if (globalThis.blockPixelScan) return Promise.reject(new Error('Fixture document unavailable'));
             if (!globalThis.initialPixelGate) return new Promise((resolve, reject) => {
@@ -46,14 +50,20 @@ export async function pixelBrowserTests({ run, withBrowser, startExtension, serv
           }
           return original(options);
         };
-        (await import('./find-brand.js')).attachFindBrand(tab);
-      }, testTab);
-      await popup.waitForFunction(() => document.querySelector('.brand-pixel-state')?.dataset.detection === 'loading');
-      assert.equal(await popup.$$eval('.brand-open', (buttons) => buttons.length), 5);
+      });
+      await popup.evaluate(async (tab) => (await import('./find-brand.js')).attachFindBrand(tab), testTab);
+      await popup.waitForFunction(() => document.querySelector('#brandPixelStatus')?.textContent === 'Detecting pixels…');
+      assert.equal(await popup.$$eval('.brand-open', (buttons) => buttons.length), 6);
       assert.equal(await popup.$eval('#trackingDetails', (detail) => detail.open), false);
-      await popup.evaluate(() => { globalThis.initialPixelGate(); });
-      await popup.waitForFunction(() => document.getElementById('trackingSummary')?.textContent === '3 of 5 ad platforms detected');
-      assert.deepEqual(await scanned(), ['detected', 'detected', 'absent', 'detected', 'possible']);
+      await until(() => worker.evaluate(() => Boolean(globalThis.initialPixelGate)), 'worker pixel probe');
+      await worker.evaluate(() => { globalThis.initialPixelGate(); });
+      await popup.waitForFunction(() => document.getElementById('trackingSummary')?.textContent === '4 of 6 ad platforms detected');
+      assert.deepEqual(await scanned(), ['detected', 'detected', 'detected', 'detected', 'possible', 'absent']);
+      assert.equal(await popup.$eval('#brandUndetected', (details) => details.open), false);
+      assert.deepEqual(await popup.$$eval('#brandDetectedRows .brand-row', (rows) => rows.map((node) => node.dataset.platform)),
+        ['meta', 'tiktok', 'google', 'x']);
+      await until(async () => await badge() === '4', 'badge counts unique advertising platforms');
+      assert.equal(await popup.$eval('[data-platform="x"] .brand-row-detail', (node) => node.textContent), '@fixturestore');
       assert.equal(await popup.$eval('.brand-state', (state) => state.dataset.state), 'search');
       await popup.click('#trackingDetails summary');
       const copy = '[aria-label="Copy Meta Pixel ID 111222333444555"]';
@@ -64,13 +74,15 @@ export async function pixelBrowserTests({ run, withBrowser, startExtension, serv
       assert.equal(await popup.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Copy Meta Pixel ID 111222333444555');
       await popup.click('#trackingDetails summary');
       await popup.$eval('.content', (main) => { main.scrollTop = 0; });
-      const scans = await popup.evaluate(() => instrumentedScans);
-      assert.deepEqual(scans.map((scan) => scan.name), ['inspectWebsite', 'inspectPixels', 'inspectPixels']);
-      assert.ok(scans.slice(1).every(({ document }) => document));
-      assert.equal(scans.at(-1).args[1], true);
+      const scans = await worker.evaluate(() => instrumentedScans);
+      assert.deepEqual(scans.map((scan) => scan.name), ['inspectPixels', 'inspectPixelRuntime', 'inspectPixels', 'inspectPixelRuntime']);
+      assert.ok(scans.every(({ document }) => document));
+      assert.deepEqual(scans.map(({ world }) => world), ['ISOLATED', 'MAIN', 'ISOLATED', 'MAIN']);
+      assert.equal(scans[0].args[1], false);
+      assert.equal(typeof scans[2].args[1], 'number');
       assert.equal(await source.evaluate(() => tagCalls), 5);
 
-      const output = join(root, 'analysis', 'snap-pixel-verification');
+      const output = join(root, 'analysis', 'pixel-release-verification');
       const capture = process.argv.includes('--pixel-screenshots');
       if (capture) mkdirSync(output, { recursive: true });
       for (const theme of ['light', 'dark']) {
@@ -78,24 +90,27 @@ export async function pixelBrowserTests({ run, withBrowser, startExtension, serv
         await popup.waitForFunction((theme) => document.documentElement.dataset.theme === theme, {}, theme);
         for (const width of [380, 440]) {
           await popup.setViewport({ width, height: 550, deviceScaleFactor: 1 });
-          const geometry = await popup.$$eval('.brand-open', (buttons) => buttons.map((button) => Math.round(button.getBoundingClientRect().left)));
+          const geometry = await popup.$$eval('.brand-open', (buttons) => buttons.filter((button) => button.offsetWidth)
+            .map((button) => Math.round(button.getBoundingClientRect().left)));
           assert.equal(new Set(geometry).size, 1);
           assert.ok(await popup.$eval('#platforms', (rows) => rows.scrollWidth <= rows.clientWidth));
           assert.ok(await popup.$$eval('.brand-row', (rows) => rows.every((row) =>
             row.querySelector('.brand-row-detail span').getBoundingClientRect().right <= row.querySelector('.brand-row-states').getBoundingClientRect().left)));
-          const statuses = await popup.$$eval('.brand-pixel-state', (items) => items.map((item) => {
-            const tone = item.dataset.tone;
-            return getComputedStyle(item).color === getComputedStyle(item).getPropertyValue('--' + (tone || 'muted')).trim().replace(
-              /^#([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i, (_, r, g, b) => `rgb(${[r, g, b].map((x) => parseInt(x, 16)).join(', ')})`);
-          }));
-          assert.ok(statuses.every(Boolean));
-          if (capture) await popup.screenshot({ path: join(output, `after-${theme}-${width}.png`) });
+          const glyphs = await popup.$$eval('#brandDetectedRows .brand-pixel-glyph', (items) => items.map((item) => ({
+            size: item.offsetWidth, radius: getComputedStyle(item).borderRadius, fill: getComputedStyle(item).backgroundColor,
+            color: getComputedStyle(item).color,
+          })));
+          assert.equal(glyphs.length, 4);
+          assert.ok(glyphs.every(({ size, radius, fill, color }) =>
+            size === 16 && radius === '50%' && fill === 'rgb(24, 114, 69)' && color === 'rgb(255, 255, 255)'));
+          if (capture) await popup.screenshot({ path: join(output, `detected-${theme}-${width}.png`) });
         }
       }
       await popup.click('#trackingDetails summary');
       await popup.waitForSelector('.tracking-id');
       const visible = await popup.$eval('#trackingEvidence', (evidence) => evidence.textContent);
-      for (const value of ['111222333444555', '222333444555666', 'AW-123456789', 'G-AB1234567', 'GTM-A1B2C3', 'pageview']) assert.ok(visible.includes(value), value);
+      for (const value of ['111222333444555', '222333444555666', 'AW-123456789', 'G-AB1234567', 'GTM-A1B2C3', 'pageview', 'abc12']) assert.ok(visible.includes(value), value);
+      assert.doesNotMatch(visible, /tw-abc12-z9y87/);
       assert.doesNotMatch(visible, /https:|private=|do-not-retain/);
       if (capture) {
         await popup.$eval('#trackingDetails summary', (summary) => summary.scrollIntoView({ block: 'start' }));
@@ -104,7 +119,8 @@ export async function pixelBrowserTests({ run, withBrowser, startExtension, serv
         await popup.screenshot({ path: join(output, 'after-tracking-details-more.png') });
       }
       await popup.click('#trackingRescan');
-      await popup.waitForFunction(() => instrumentedScans.length === 4 && document.querySelector('#trackingSummary').textContent === '3 of 5 ad platforms detected');
+      await popup.waitForFunction(() => document.querySelector('#trackingSummary').textContent === '4 of 6 ad platforms detected');
+      await until(() => worker.evaluate(() => instrumentedScans.length === 8), 'manual scan and bounded follow-up');
       assert.equal(await source.evaluate(() => tagCalls), 5);
       await popup.click('#trackingDetails summary');
       const more = '[aria-label="TikTok options"]';
@@ -119,6 +135,14 @@ export async function pixelBrowserTests({ run, withBrowser, startExtension, serv
       if (capture) await popup.screenshot({ path: join(output, 'after-tiktok-overflow.png') });
       await popup.keyboard.press('Escape');
       await popup.waitForFunction(() => document.activeElement.getAttribute('aria-label') === 'TikTok options');
+      await popup.click('#brandUndetected summary');
+      assert.equal(await popup.$eval('#brandUndetected', (details) => details.open), true);
+      if (capture) await popup.screenshot({ path: join(output, 'not-detected-expanded.png') });
+      const other = await browser.newPage();
+      await serveFixture(other, '<main>No tracking tags</main>', pixelFixtureUrl + '-empty', { navHost: 'https://www.facebook.com/' });
+      const secondTab = await worker.evaluate(async (url) => (await chrome.tabs.query({ url }))[0], pixelFixtureUrl + '-empty');
+      assert.equal(await badge(secondTab.id), '');
+      assert.equal(await badge(), '4');
 
       const settings = await browser.newPage();
       await settings.goto(base + 'options.html#feature-management');
@@ -127,17 +151,71 @@ export async function pixelBrowserTests({ run, withBrowser, startExtension, serv
       await settings.click('#findBrandPixels');
       await until(() => worker.evaluate(async () => (await chrome.storage.sync.get('findBrandPixels')).findBrandPixels === false), 'pixel setting saved');
       await popup.waitForFunction(() => document.querySelector('#trackingDetails').hidden && [...document.querySelectorAll('.brand-pixel-state')].every((item) => item.hidden));
-      assert.equal(await popup.$$eval('.brand-open', (buttons) => buttons.length), 5);
-      assert.equal(await popup.evaluate(() => instrumentedScans.length), 4);
+      assert.equal(await popup.$$eval('.brand-open', (buttons) => buttons.length), 6);
+      await until(async () => await badge() === '', 'badge cleared when tracking disabled');
+      assert.equal(await worker.evaluate(() => instrumentedScans.length), 8);
       await settings.reload();
       await settings.bringToFront();
       await settings.waitForSelector('#findBrandPixels:not(:disabled)', { visible: true });
       assert.equal(await settings.$eval('#findBrandPixels', (input) => input.checked), false);
-      await popup.evaluate(() => { globalThis.blockPixelScan = true; });
+      await worker.evaluate(() => { globalThis.blockPixelScan = true; });
       await settings.click('#findBrandPixels');
       await until(() => worker.evaluate(async () => (await chrome.storage.sync.get('findBrandPixels')).findBrandPixels === true), 'pixel setting re-enabled');
       await popup.waitForFunction(() => document.querySelector('#trackingSummary').textContent === 'Unable to inspect', { polling: 100 });
-      assert.deepEqual(await scanned(), Array(5).fill('unavailable'));
+      assert.deepEqual(await scanned(), Array(6).fill('unavailable'));
+    });
+  });
+  await run('Find Brand Ads badge follows the authorized document after popup dismissal', async () => {
+    await withBrowser(async (browser) => {
+      const { worker, id } = await startExtension(browser);
+      const source = await browser.newPage();
+      const url = pixelFixtureUrl + '-badge';
+      await serveFixture(source, `<main>Delayed runtime pixel</main><script>
+        window.finishPixel = () => {
+          window.fbq = {queue: [['init', String(765432100 + 1)], ['init', String(765432100 + 2)]]};
+          window.twq = {queue: [['config', 'abc12']]};
+        };
+      </script>`, url, { navHost: 'https://www.facebook.com/' });
+      const tab = await worker.evaluate(async (url) => (await chrome.tabs.query({ url }))[0], url);
+      const badge = () => worker.evaluate((tabId) => chrome.action.getBadgeText({ tabId }), tab.id);
+      const openProbe = async () => {
+        const popup = await browser.newPage();
+        await popup.goto(`chrome-extension://${id}/ui/popup.html?navigation=1`);
+        await popup.waitForFunction(() => document.querySelector('main h1')?.textContent === 'Choose a workspace');
+        await popup.evaluate(async (tab) => (await import('./find-brand.js')).attachFindBrand(tab), tab);
+        return popup;
+      };
+      const popup = await openProbe();
+      await popup.waitForFunction(() => document.getElementById('trackingSummary')?.textContent === '0 of 6 ad platforms detected');
+      assert.equal(await badge(), '');
+      await popup.close();
+      await source.evaluate(() => window.finishPixel());
+      await until(async () => await badge() === '2', 'two unique platforms shown after dismissal');
+      const color = await worker.evaluate((tabId) => chrome.action.getBadgeBackgroundColor({ tabId }), tab.id);
+      assert.deepEqual(color, [8, 109, 100, 255]);
+      await worker.evaluate(() => chrome.action.setBadgeText({ text: '1' }));
+      assert.equal(await badge(), '2');
+      await source.reload();
+      await until(async () => await badge() === '1', 'new document restores the existing global badge');
+      await worker.evaluate(() => chrome.action.setBadgeText({ text: '' }));
+      assert.equal(await badge(), '');
+      await source.evaluate(() => window.finishPixel());
+      const newPopup = await openProbe();
+      await until(async () => await badge() === '2', 'explicit open with a new authorized document');
+      await newPopup.close();
+      const reloadPage = await browser.newPage();
+      await reloadPage.goto('chrome://extensions/');
+      const developerMode = 'pierce/#devMode';
+      await reloadPage.waitForSelector(developerMode, { visible: true });
+      if (!await reloadPage.$eval(developerMode, (toggle) => toggle.checked)) await reloadPage.click(developerMode);
+      const reloadButton = 'pierce/#dev-reload-button';
+      await reloadPage.waitForSelector(reloadButton, { visible: true });
+      await reloadPage.click(reloadButton);
+      const restarted = await browser.newPage();
+      await until(async () => {
+        await restarted.goto(`chrome-extension://${id}/ui/popup.html?navigation=1`, { timeout: 4000 });
+        return await restarted.evaluate((tabId) => chrome.action.getBadgeText({ tabId }), tab.id) === '';
+      }, 'native tab badge clears after extension reload', 12000);
     });
   });
 }

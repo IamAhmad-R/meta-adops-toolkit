@@ -9,6 +9,7 @@ import { turnOffEnhancements as removeEnhancements } from './features/enhancemen
 import { convertCarousels as convertCarouselBatch, duplicateAds as duplicateAdBatch } from './features/duplicate.js';
 import { getSyncSettings } from './config.js';
 import { popupUrl, registerBrandTabs } from './brand/tabs.js';
+import { registerPixelScans } from './brand/pixel-scan.js';
 import './lib/adsLibrary.js';
 import '../vendor/adlibrary/background.js';
 
@@ -53,6 +54,7 @@ chrome.runtime.onInstalled.addListener(applyActionMode);
 chrome.runtime.onStartup.addListener(applyActionMode);
 applyActionMode();
 registerBrandTabs();
+registerPixelScans();
 chrome.tabs.onUpdated.addListener(async (_id, change, tab) => {
   if (!change.url) return;
   const { sidebarMode } = await getSyncSettings();

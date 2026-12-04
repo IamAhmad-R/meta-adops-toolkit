@@ -6,7 +6,18 @@ export const platforms = {
   linkedin: { label: 'LinkedIn', filters: 'Use country and dates in LinkedIn' },
   google: { label: 'Google', filters: 'Uses the website domain. Set country and dates in Google' },
   snapchat: { label: 'Snapchat', filters: 'Snap Ads Gallery covers the EU and other supported jurisdictions' },
+  x: { label: 'X (Twitter)', filters: 'Search by handle or advertiser in X Ads Repository' },
 };
+
+export function pixelState(record) {
+  const evidence = record?.evidence || [];
+  if (evidence.includes('request')) return 'observed';
+  if (record?.ids.length && evidence.some((value) =>
+    ['initialization', 'configuration', 'shopify', 'runtime', 'reference', 'deferred'].includes(value))) return 'detected';
+  return evidence.length ? 'possible' : 'absent';
+}
+
+export const detectedPixel = (state) => state === 'observed' || state === 'detected';
 
 export function domain(value) {
   if (typeof value !== 'string' || value.length > 4096) return '';
@@ -89,6 +100,7 @@ const adapters = {
     return url.href;
   },
   snapchat: snapchatUrl,
+  x: () => 'https://ads.x.com/ads-repository',
 };
 
 export function platformUrl(platform, input) {

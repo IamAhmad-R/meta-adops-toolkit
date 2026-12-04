@@ -92,7 +92,7 @@ export function attachFindBrand(tab, pixelsEnabled = true) {
   void show();
 }
 
-function platformOverflow(row, platform, label, brand, launch) {
+function platformOverflow(row, platform, label, searchTerm, launch) {
   const toggle = element('button', null, { type: 'button', class: 'icon-btn brand-overflow',
     'aria-label': `${label} options`, 'aria-expanded': 'false', popovertarget: `brand-menu-${platform}` });
   toggle.append(icon('more'));
@@ -107,8 +107,9 @@ function platformOverflow(row, platform, label, brand, launch) {
     menu.append(item);
   }
   action('Open manual search', () => launch(platform, true), `Open ${label} Library for a manual search`);
-  action('Copy search term', async () => { await navigator.clipboard.writeText(brand()); report('Search term copied.'); });
+  action('Copy search term', async () => { await navigator.clipboard.writeText(searchTerm()); report('Search term copied.'); });
   if (platform === 'snapchat') menu.append(element('p', 'EU and other supported jurisdictions, last 12 months.', { class: 'brand-coverage' }));
+  if (platform === 'x') menu.append(element('p', 'Country filters and recent history depend on repository coverage.', { class: 'brand-coverage' }));
   menu.addEventListener('beforetoggle', (event) => toggle.setAttribute('aria-expanded', String(event.newState === 'open')));
   menu.addEventListener('toggle', (event) => {
     if (event.newState === 'open') {
@@ -135,6 +136,13 @@ function initialize(identity, tab, savedMapping, { documentId, restricted }) {
   let stopTracking;
   const trackingDetails = $('trackingDetails');
   const brand = () => term($('brand').value) || identity.brandName;
+  const xSearch = () => {
+    const candidates = identity.profiles.filter(({ platform }) => platform === 'X');
+    const structured = candidates.filter(({ source }) => source === 'structured');
+    const match = candidates.find(({ handle }) => handle.replaceAll('_', '').toLowerCase() === brand().replace(/[^a-z0-9]/gi, '').toLowerCase());
+    const account = match || (structured.length === 1 ? structured[0] : candidates.length === 1 ? candidates[0] : null);
+    return account ? '@' + account.handle : brand();
+  };
   const localRows = () => rankAdvertisers({ identity, brand: brand(), mapping });
   const updateQuick = () => {
     if (disposed) return;
@@ -144,16 +152,17 @@ function initialize(identity, tab, savedMapping, { documentId, restricted }) {
     for (const [platform, { subtitle, state, statusGlyph, statusLabel }] of platformRows) {
       const meta = platform === 'meta';
       const google = platform === 'google';
+      const x = platform === 'x';
       const confirmed = meta && resolved.advertiser;
       const warning = meta && resolved.state === 'conflict';
       state.dataset.state = warning ? 'conflict' : confirmed ? 'confirmed' : 'search';
       statusGlyph.setAttribute('href', '../icons/popup-symbols.svg#' + (warning ? 'warning' : confirmed ? 'check' : 'search'));
       statusLabel.textContent = warning ? 'Review Pages' : confirmed ?
-        (resolved.state === 'profile' ? 'Profile match' : 'Confirmed') : google ? 'Domain search' : 'Keyword search';
+        (resolved.state === 'profile' ? 'Profile match' : 'Confirmed') : google ? 'Domain search' : x ? 'Manual search' : 'Keyword search';
       state.title = platform === 'snapchat' ? 'Snap Ads Gallery covers the EU and other supported jurisdictions.' :
         meta && !warning && !confirmed && identity.profiles.some(({ platform }) => platform === 'Facebook') ?
           'Website profiles are hints until matched or confirmed.' : state.textContent;
-      subtitle.textContent = google ? identity.website : confirmed ? resolved.advertiser.name || resolved.advertiser.id : brand();
+      subtitle.textContent = google ? identity.website : confirmed ? resolved.advertiser.name || resolved.advertiser.id : x ? xSearch() : brand();
       subtitle.title = subtitle.textContent;
     }
   };
@@ -334,7 +343,7 @@ function initialize(identity, tab, savedMapping, { documentId, restricted }) {
   $('dates').onchange = $('country').onchange = updateFilters;
   updateFilters();
   for (const [platform, details] of Object.entries(platforms)) {
-    const row = node('div', '', $('platforms'));
+    const row = node('div', '', $('brandAllRows'));
     row.className = 'brand-row';
     row.dataset.platform = platform;
     const mark = node('span', '', row);
@@ -350,6 +359,9 @@ function initialize(identity, tab, savedMapping, { documentId, restricted }) {
     const detailLine = node('div', '', copy);
     detailLine.className = 'brand-row-detail';
     const subtitle = node('span', '', detailLine);
+    const pixelId = node('div', '', row);
+    pixelId.className = 'brand-row-pixel-id';
+    pixelId.hidden = true;
     const statuses = node('div', '', row);
     statuses.className = 'brand-row-states';
     const state = node('span', '', statuses);
@@ -365,13 +377,13 @@ function initialize(identity, tab, savedMapping, { documentId, restricted }) {
     const pixel = node('span', '', statuses);
     pixel.className = 'brand-pixel-state';
     pixel.hidden = true;
-    trackingRows.set(platform, pixel);
+    trackingRows.set(platform, { row, pixel, pixelId });
     const shortcut = button('Open', () => launch(platform));
     shortcut.className = 'tool-control brand-open';
     shortcut.title = details.filters;
     shortcut.setAttribute('aria-label', 'Open ' + details.label);
     row.append(shortcut);
-    if (platform === 'tiktok' || platform === 'snapchat') platformOverflow(row, platform, details.label, brand, launch);
+    if (['tiktok', 'snapchat', 'x'].includes(platform)) platformOverflow(row, platform, details.label, platform === 'x' ? xSearch : brand, launch);
   }
   $('brandOpenAll').onclick = () => launch('all').catch((error) => report(error.message));
   $('open-selected').onclick = async () => {
@@ -439,19 +451,17 @@ function initialize(identity, tab, savedMapping, { documentId, restricted }) {
       const version = ++trackingGeneration;
       stopTracking?.();
       stopTracking = undefined;
-      for (const indicator of trackingRows.values()) {
-        indicator.hidden = !enabled;
-        indicator.textContent = enabled ? 'Detecting…' : '';
-        indicator.dataset.tone = '';
-      }
+      const status = $('brandPixelStatus');
+      status.hidden = !enabled;
+      status.textContent = enabled ? 'Detecting pixels…' : '';
       if (!enabled) return;
       import('./tracking-details.js').then(({ mountTracking }) => {
         if (version === trackingGeneration && !disposed) {
-          stopTracking = mountTracking({ tab, documentId, restricted, indicators: trackingRows, details: trackingDetails });
+          stopTracking = mountTracking({ tab, documentId, restricted, rows: trackingRows, details: trackingDetails });
         }
       }).catch(() => {
         if (version === trackingGeneration && !disposed) {
-          for (const indicator of trackingRows.values()) indicator.textContent = 'Unable to inspect';
+          status.textContent = 'Unable to inspect pixels';
         }
       });
     },

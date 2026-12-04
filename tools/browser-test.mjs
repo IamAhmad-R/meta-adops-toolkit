@@ -452,6 +452,7 @@ async function waitForSelection(page, text) {
 
 async function run(name, task) {
   if (process.argv.includes('--pixel-audit') && name !== 'Matched pixel popup benchmark') return;
+  if (process.argv.includes('--pixel-storefronts') && name !== 'Public storefront markup with uBO Lite') return;
   if (process.argv.includes('--ui-audit') && name !== 'Matched extension UI audit') return;
   if (process.argv.includes('--brand-discovery') && !name.startsWith('Find Brand Ads')) return;
   if (process.argv.includes('--research-shadow') && name !== 'Research response shadow experiment') return;
@@ -475,6 +476,10 @@ if (process.argv.includes('--ui-audit')) {
 if (process.argv.includes('--pixel-audit')) {
   const { comparePixelPopup } = await import('./pixel-popup-benchmark.mjs');
   await run('Matched pixel popup benchmark', () => comparePixelPopup({ root: ROOT, withBrowser, startExtension, serveFixture, delay }));
+}
+if (process.argv.includes('--pixel-storefronts')) {
+  const { replayStorefronts } = await import('./pixel-storefront-replay.mjs');
+  await run('Public storefront markup with uBO Lite', () => replayStorefronts({ root: ROOT, withBrowser, serveFixture, until }));
 }
 
 await run('real popup: Paused wins over a stale All response and creates only PAUSED ads', async () => {

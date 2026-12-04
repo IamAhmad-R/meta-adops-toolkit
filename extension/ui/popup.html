@@ -241,7 +241,25 @@
     </section>
     <section class="brand-libraries" aria-label="Advertising platforms">
       <div class="brand-section-title"><h2>Ad libraries</h2><button id="brandOpenAll" type="button" class="tool-control">Open all</button></div>
-      <div id="platforms"></div>
+      <div id="platforms">
+        <div class="brand-group-feedback">
+          <p id="brandPixelStatus" class="brand-group-note" role="status" hidden></p>
+          <button id="brandQuickRescan" type="button" class="link" hidden>Rescan</button>
+        </div>
+        <section id="brandDetected" aria-labelledby="brandDetectedLabel" hidden>
+          <h3 id="brandDetectedLabel" class="brand-group-title">Detected</h3>
+          <div id="brandDetectedRows"></div>
+        </section>
+        <section id="brandPossible" aria-labelledby="brandPossibleLabel" hidden>
+          <h3 id="brandPossibleLabel" class="brand-group-title">Possible</h3>
+          <div id="brandPossibleRows"></div>
+        </section>
+        <details id="brandUndetected" class="brand-disclosure brand-undetected" hidden>
+          <summary>Not detected</summary>
+          <div id="brandUndetectedRows"></div>
+        </details>
+        <div id="brandAllRows"></div>
+      </div>
       <details id="trackingDetails" class="brand-disclosure" hidden>
         <summary>Tracking details <span id="trackingSummary" role="status"></span></summary>
         <div class="tracking-content">

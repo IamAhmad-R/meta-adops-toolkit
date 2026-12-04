@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.6.0
+
+- Detect Meta and TikTok installations in Shopify Web Pixels configuration, plus direct, queued and delayed initialization evidence. Tracking details separates installation evidence from observed activity.
+- Add X Ads Repository, X and legacy Twitter profile recognition, a local X logo, and browser-side X Pixel evidence. Open all launches six libraries. X supports manual search with a copyable handle or brand.
+- Show confirmed platforms first, with separate possible and collapsed not-detected groups. Row-level Copy ID controls complement the complete Tracking details view.
+- Show an on-demand count of confirmed advertising platforms on the authorized tab. The badge clears on navigation or when inspection is disabled and preserves the existing Creative Downloads indicator. Chrome permissions remain unchanged.
+
 ## v2.5.0
 
 - Added Snapchat Ads Gallery with a verified advertiser prefill, manual search, and a locally bundled Snapchat Ghost logo. Open all launches the five libraries in background tabs.

@@ -31,8 +31,8 @@ export function inspectWebsite() {
       }
     }
   }
-  const socialHosts = /^(?:[a-z0-9-]+\.)*(?:facebook\.com|instagram\.com|tiktok\.com|linkedin\.com|youtube\.com|snapchat\.com)$/i;
-  const links = document.querySelectorAll('header a[href], footer a[href], a[href*="facebook." i], a[href*="instagram." i], a[href*="tiktok." i], a[href*="linkedin." i], a[href*="youtube." i], a[href*="snapchat." i]');
+  const socialHosts = /^(?:[a-z0-9-]+\.)*(?:facebook\.com|instagram\.com|tiktok\.com|linkedin\.com|youtube\.com|snapchat\.com|x\.com|twitter\.com)$/i;
+  const links = document.querySelectorAll('header a[href], footer a[href], a[href*="facebook." i], a[href*="instagram." i], a[href*="tiktok." i], a[href*="linkedin." i], a[href*="youtube." i], a[href*="snapchat." i], a[href*="//x.com/" i], a[href*=".x.com/" i], a[href*="twitter.com/" i]');
   for (let index = 0; index < Math.min(links.length, 800) && profiles.length < 90; index += 1) {
     const link = links[index];
     try {
