@@ -6,6 +6,12 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-04 — Published Meta AdOps Toolkit v2.6.0
+
+The release tag `v2.6.0` resolves to `9dea92038f6e55c7469c5207a09e4d8869078db9`. The published ZIP contains 99 files and is 262,691 bytes, up 6,928 bytes (2.7%) from v2.5.0. Its SHA-256 is `325365564029bb169f2930abbc07e56899829c270aaa24bd790a76fe5805e821`. The downloaded archive passed CRC, matched the local ZIP and published checksum, and matched every file in the tagged extension tree. The v2.5.0 Toolkit updater accepted GitHub's published release metadata and ZIP. [GitHub release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.6.0) · [ZIP](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.6.0/meta-adops-toolkit-2.6.0.zip) · [SHA-256 file](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.6.0/meta-adops-toolkit-2.6.0.zip.sha256)
+
+The exact published archive installed in a disposable Chromium profile with all six logos and the default pixel preference. Manifest permissions match v2.5.0. The native reload check passed after switching its assertion to the visible badge through Chrome's Extensions page. Preserved Deep Research checkpoints `342ded8`, `f2935d9`, `aec8a0d` and `v2.3.2`. Phase 2C stays experimental.
+
 ## 2026-12-04 — Pixel detection and X Ads Repository verification
 
 The public Nutrifactor homepage exposed both supplied IDs in the same Shopify Web Pixels Manager bootstrap. TikTok uses the app's serialized `pixelCode` field and Meta uses `pixel_id` with `pixel_type: facebook_pixel`. The v2.5.0 detector missed both because neither was present as a direct initializer or selected tracking resource in the replay. A development-only Chromium replay of the fetched Nutrifactor, Ace Blend and Brumano pages verified the installation evidence with no blocker and with official uBO Lite Basic, Optimal and Complete. An installed-extension run opened Chrome's native action on the replayed Nutrifactor origin, outside the persistent host permission list, and displayed both IDs with badge 2. Page scripts and subresources were blocked during replay. This establishes visible installation evidence. It does not measure native tracking delivery. The new scanner uses bounded isolated evidence, a narrow MAIN-world probe and one delayed sample on the same authorized document.

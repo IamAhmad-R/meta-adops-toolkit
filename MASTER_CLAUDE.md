@@ -4,9 +4,9 @@
 - **Repository** `IamAhmad-R/meta-adops-toolkit`
 - **Local Windows checkout** `D:\opencode\meta-ads-ops-toolkit`
 - **Current source version** `v2.6.0` (manifest and package). The Ads Library reader build marker remains `2.4.0` so this popup update needs no source-tab refresh.
-- **Latest published version** [`v2.5.0`](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.5.0), released 2026-12-04
-- **Tagged release commit** `c09d48e5cab5a31fe2497bd63b59e36d835a36f4`
-- **Published ZIP SHA-256** `b391919caa38f8dcfb28e2f0bfda0434b020131e58bd96fefe51278d306ff2d6`
+- **Latest published version** [`v2.6.0`](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.6.0), released 2026-12-04
+- **Tagged release commit** `9dea92038f6e55c7469c5207a09e4d8869078db9`
+- **Published ZIP SHA-256** `325365564029bb169f2930abbc07e56899829c270aaa24bd790a76fe5805e821`
 - **Last updated** 2026-12-04
 
 This file records the current architecture, permanent rules, permissions and release
