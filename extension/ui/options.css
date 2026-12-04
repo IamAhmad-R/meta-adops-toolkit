@@ -31,6 +31,9 @@ h3 { font-size: 14px; margin-top: 8px; }
 .switch-row select { margin-inline-start: auto; min-width: 114px; }
 .switch-row strong { display: block; font-size: 14px; font-weight: 630; }
 .switch-row small { display: block; color: var(--muted); font-size: 12.5px; }
+#featureSwitches .switch-row { align-items: center; cursor: pointer; }
+#featureSwitches .switch-row:hover { background: var(--raised); }
+#featureSwitches .switch-row input { margin-block: 0; }
 details summary { color: var(--accent); }
 .keys { columns: 2; margin-bottom: 0; padding-inline-start: 20px; color: var(--muted); font: 12px/1.6 var(--font-mono); overflow-wrap: anywhere; }
 .row, .update-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -40,7 +43,7 @@ button, select {
   background: var(--surface);
   color: var(--text);
   padding: 4px 12px;
-  min-height: 34px;
+  min-height: var(--control-height);
 }
 button { font-weight: 610; }
 button:hover:not(:disabled) { background: var(--raised); }
@@ -58,6 +61,13 @@ button:disabled { color: var(--muted); border-color: var(--border); background: 
 .log-list { display: grid; gap: 8px; max-height: 280px; overflow: auto; }
 .log-row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--border); padding-block: 8px; }
 .log-row .meta { color: var(--muted); font-size: 12px; }
+#brandMappingForm, .mapping-editor { display: grid; gap: var(--space-2); justify-items: start; }
+.mapping-editor { inline-size: 100%; border-block-start: 1px solid var(--border); padding-block-start: var(--space-2); }
+.mapping-add { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
+#brandMappingForm .field { display: grid; gap: var(--space-1); inline-size: min(100%, 36rem); color: var(--muted); font-size: var(--label-size); }
+.mapping-add .field { flex: 1 1 14rem; }
+#brandMappingForm input { inline-size: 100%; min-block-size: var(--control-height); border: 1px solid var(--field); border-radius: var(--radius); padding: var(--space-1) var(--space-2); background: var(--surface); color: var(--text); }
+#brandMappingForm [role=status]:empty { display: none; }
 @media (max-width: 650px) {
   .page { padding-inline: 12px; }
   .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }

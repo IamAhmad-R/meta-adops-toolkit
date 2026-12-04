@@ -40,14 +40,18 @@ const runtime = {
   onInstalled: { addListener: (listener) => installListeners.push(listener) },
   onStartup: { addListener() {} },
   onMessage: { addListener: (listener) => messageListeners.push(listener) },
+  onConnect: { addListener() {} },
   sendMessage: async () => undefined,
 };
 
 const chromeStub = new Proxy(stub(), {
   get: (_target, property) => {
     if (property === 'runtime') return runtime;
-    if (property === 'tabs') return new Proxy(stub(), { get: (target, method) => method === 'get' && currentReportingUrl ?
-      async (id) => ({ id, url: currentReportingUrl }) : Reflect.get(target, method) });
+    if (property === 'tabs') return new Proxy(stub(), { get: (target, method) => {
+      if (method === 'query') return async () => [];
+      if (method === 'get' && currentReportingUrl) return async (id) => ({ id, url: currentReportingUrl });
+      return Reflect.get(target, method);
+    } });
     if (property === 'contextMenus') return {
       removeAll: (done) => done(), create() {}, update: (_id, _values, done) => done?.(), onClicked: { addListener() {} },
     };

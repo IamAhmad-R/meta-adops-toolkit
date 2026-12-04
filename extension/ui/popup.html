@@ -9,6 +9,7 @@
   <script src="appearance-init.js"></script>
   <link rel="stylesheet" href="design-system.css">
   <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="find-brand.css">
 </head>
 <body>
   <header class="topbar">
@@ -37,6 +38,10 @@
     </nav>
   </div>
 
+  <nav id="findBrandNav" class="segments brand-nav" aria-label="Website tools" hidden>
+    <button id="findBrandAds" type="button" aria-pressed="true">Find Brand Ads</button>
+    <button id="brandOtherTools" type="button" aria-pressed="false">Workspaces</button>
+  </nav>
   <main class="content">
     <div id="status" class="status" role="status" hidden></div>
     <div class="busy" id="busy" role="status" hidden>
@@ -219,6 +224,48 @@
     </form>
   </dialog>
 
+  <template id="findBrandTemplate">
+    <section class="brand-card" aria-label="Website identity">
+      <div class="brand-identity">
+        <div id="brandAvatar" class="brand-avatar" aria-hidden="true"></div>
+        <div class="brand-title"><h1 id="brandDisplay"></h1><p id="website"></p></div>
+        <button id="editBrand" type="button" class="icon-btn" title="Edit brand name" aria-label="Edit brand name"><svg class="icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#edit"></use></svg></button>
+      </div>
+      <form id="identity-form" hidden>
+        <input id="brand" aria-label="Brand name" maxlength="100" required>
+        <button type="submit">Save</button><button id="cancelBrandEdit" type="button">Cancel</button>
+      </form>
+      <div class="brand-signals"><span id="identityStatus"></span>
+        <details id="signals" hidden><summary>Identity signals</summary><ul id="profiles"></ul></details>
+      </div>
+    </section>
+    <section class="brand-libraries" aria-label="Advertising platforms">
+      <div class="brand-section-title"><h2>Ad libraries</h2><button id="brandOpenAll" type="button" class="tool-control">Open all four</button></div>
+      <div id="platforms"></div>
+      <details id="brandFilters"><summary>Meta filters <span id="brandFilterSummary"></span></summary>
+        <div class="brand-fields">
+          <label>Country <select id="country"></select></label>
+          <label>Ad start dates <select id="dates"><option value="all">All available</option><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="180">Last 180 days</option><option value="custom">Custom range</option></select></label>
+          <div id="custom-dates" class="brand-fields" hidden>
+            <label>From <input id="from" type="date"></label><label>To <input id="to" type="date"></label>
+          </div>
+        </div>
+      </details>
+    </section>
+    <section class="brand-deep" aria-label="Advertiser discovery">
+      <div class="brand-section-title">
+        <h2>Advertiser discovery</h2>
+        <button id="discover" class="primary" type="button">Deep Discovery</button>
+        <a href="options.html#brand-mappings" target="_blank" rel="noopener">Saved mappings</a>
+      </div>
+      <div class="brand-actions">
+        <button id="cancel" type="button" hidden>Cancel</button>
+        <button id="open-selected" type="button" hidden>Open selected</button>
+      </div>
+      <p id="progress" role="status" hidden></p>
+      <div id="results"></div>
+    </section>
+  </template>
   <script type="module" src="popup-entry.js"></script>
 </body>
 </html>

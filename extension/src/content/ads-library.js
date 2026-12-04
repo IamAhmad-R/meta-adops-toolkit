@@ -44,6 +44,8 @@
 
   const learnedName = new Map();
   const learnedSlug = new Map();
+  const discoveryRecords = location.hash.startsWith('#find-brand-ads-') ? new Map() : null;
+  if (discoveryRecords) globalThis.AdsLibrary.sampleAdvertisers = () => [...discoveryRecords.values()];
 
   function addIdentity(map, key, id) {
     if (!key) return;
@@ -61,6 +63,11 @@
       if (typeof id !== 'string' || !/^\d{5,30}$/.test(id)) continue;
       if (typeof name === 'string' && name.length <= 100) addIdentity(learnedName, normalizeName(name), id);
       if (typeof uri === 'string' && uri.length <= 2048) addIdentity(learnedSlug, profileSlug(uri), id);
+      if (discoveryRecords && discoveryRecords.size < 80) {
+        const record = { id, name: typeof name === 'string' ? name.slice(0, 100) : '',
+          uri: typeof uri === 'string' ? uri.slice(0, 2048) : '' };
+        if (record.name || record.uri) discoveryRecords.set(JSON.stringify(record), record);
+      }
     }
   }
 

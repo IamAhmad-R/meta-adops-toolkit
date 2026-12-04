@@ -450,6 +450,8 @@ async function waitForSelection(page, text) {
 }
 
 async function run(name, task) {
+  if (process.argv.includes('--ui-audit') && name !== 'Matched extension UI audit') return;
+  if (process.argv.includes('--brand-discovery') && !name.startsWith('Find Brand Ads')) return;
   if (process.argv.includes('--research-shadow') && name !== 'Research response shadow experiment') return;
   if (process.argv.some((arg) => ['--research-phase2-benchmark', '--research-growing-benchmark', '--research-boundary-benchmark'].includes(arg)) &&
       name !== 'Phase 2 research benchmark') return;
@@ -462,6 +464,11 @@ async function run(name, task) {
     console.log(`FAIL ${name}\n     ${error.stack || error.message}`);
     process.exitCode = 1;
   }
+}
+
+if (process.argv.includes('--ui-audit')) {
+  const { compareUI } = await import('./ui-release-audit.mjs');
+  await run('Matched extension UI audit', () => compareUI({ root: ROOT, withBrowser, startExtension, serveFixture }));
 }
 
 await run('real popup: Paused wins over a stale All response and creates only PAUSED ads', async () => {

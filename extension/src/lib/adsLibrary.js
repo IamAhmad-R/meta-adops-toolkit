@@ -43,7 +43,7 @@
   }
 
   // Keep Page identity fields together within the actual JSON advertiser record.
-  function advertiserRecords(text) {
+  function advertiserRecords(text, identities = false) {
     if (typeof text !== 'string' || text.length > 8_000_000 || !text.includes('"page_id"')) return [];
     let pending;
     try { pending = [JSON.parse(text)]; }
@@ -56,7 +56,15 @@
       const id = typeof rawId === 'string' || Number.isSafeInteger(rawId) ? String(rawId) : '';
       const name = typeof entry.page_name === 'string' && entry.page_name.length <= 100 ? entry.page_name : '';
       const uri = typeof entry.page_profile_uri === 'string' && entry.page_profile_uri.length <= 2048 ? entry.page_profile_uri : '';
-      if (/^\d{5,30}$/.test(id) && (name || uri)) records.push({ id, name, uri });
+      if (/^\d{5,30}$/.test(id) && (name || uri)) {
+        const record = { id, name, uri };
+        if (identities) {
+          if (typeof entry.instagram_username === 'string') record.instagram = entry.instagram_username.slice(0, 100);
+          if (typeof entry.page_website === 'string') record.website = entry.page_website.slice(0, 2048);
+          if (typeof entry.page_profile_picture_url === 'string') record.picture = entry.page_profile_picture_url.slice(0, 2048);
+        }
+        records.push(record);
+      }
       for (const value of Object.values(entry)) if (value && typeof value === 'object') pending.push(value);
     }
     return records;

@@ -56,6 +56,303 @@ const RENDERED_ADS = `<!doctype html><html lang="en"><title>Mock Ad Library</tit
 </script></body></html>`;
 
 export async function analyticsBrowserTests({ run, withBrowser, startExtension, serveFixture, until, delay, root }) {
+  await run('Find Brand Ads stays in the popup and isolates platform tabs from temporary discovery', async () => {
+    await withBrowser(async (browser) => {
+      const { worker, id } = await startExtension(browser);
+      const { startBrandTabTrace } = await import('./brand-tab-trace.mjs');
+      await startBrandTabTrace(worker);
+      const website = await browser.newPage();
+      await serveFixture(website, `<!doctype html><title>Fixture Store</title>
+        <meta property="og:site_name" content="Fixture Store"><footer><a href="https://www.instagram.com/fixturewellness/">Instagram</a></footer>`,
+      'https://www.facebook.com/fixture-store', { navHost: 'https://www.facebook.com/' });
+      const open = async () => {
+        await website.bringToFront();
+        const previous = new Set(browser.targets());
+        const [target] = await Promise.all([
+          browser.waitForTarget((candidate) => candidate.url() === 'chrome-extension://' + id + '/ui/popup.html' && !previous.has(candidate)),
+          worker.evaluate(() => chrome.action.openPopup()),
+        ]);
+        const popup = await target.asPage();
+        await popup.waitForSelector('#brandDisplay', { visible: true });
+        await popup.waitForFunction(() => document.querySelector('#openOptions svg').getBBox().width > 0);
+        return popup;
+      };
+      let popup = await open();
+      const sprite = await popup.evaluate(async () => {
+        const href = document.querySelector('#openOptions use').getAttribute('href');
+        const [file, glyph] = href.split('#');
+        const response = await fetch(new URL(file, location.href));
+        const content = new DOMParser().parseFromString(await response.text(), 'image/svg+xml');
+        return { type: response.headers.get('content-type'), glyph: Boolean(content.getElementById(glyph)),
+          scriptReferences: [...document.scripts].map((script) => script.src).filter((src) => /\.svg(?:[?#]|$)/i.test(src)) };
+      });
+      assert.match(sprite.type, /^image\/svg\+xml\b/);
+      assert.equal(sprite.glyph, true);
+      assert.deepEqual(sprite.scriptReferences, []);
+      assert.equal(await popup.$eval('#brandDisplay', (heading) => heading.textContent), 'Fixture Store');
+      assert.equal(await popup.$eval('#website', (website) => website.textContent), 'facebook.com');
+      assert.equal(await popup.$$eval('#platforms .brand-row', (rows) => rows.length), 4);
+      const logos = await popup.$$eval('#platforms .brand-mark img', async (images) => Promise.all(images.map(async (image) => {
+        await image.decode();
+        const response = await fetch(image.src);
+        const svg = new DOMParser().parseFromString(await response.text(), 'image/svg+xml');
+        return { name: new URL(image.src).pathname.split('/').at(-1), width: image.naturalWidth,
+          type: response.headers.get('content-type'), svg: svg.documentElement.localName,
+          scripts: svg.querySelectorAll('script, foreignObject').length };
+      })));
+      assert.deepEqual(logos.map(({ name }) => name), ['meta.svg', 'tiktok.svg', 'linkedin.svg', 'google.svg']);
+      assert.ok(logos.every(({width, type, svg, scripts}) => width > 0 && /^image\/svg\+xml\b/.test(type) && svg === 'svg' && scripts === 0));
+      assert.equal(await popup.$eval('#platforms .brand-state', (state) => state.dataset.state), 'search');
+      assert.match(await popup.$$eval('#platforms .brand-state', (states) => states.at(-1).textContent), /Domain search/);
+      assert.ok(!(await worker.evaluate(() => chrome.tabs.query({}))).some((tab) => tab.url.includes('/ui/find-brand')));
+      await popup.click('#brandOtherTools');
+      await popup.waitForFunction(() => document.querySelector('main h1')?.textContent === 'Choose a workspace');
+      await popup.click('#findBrandAds');
+      await popup.waitForSelector('#brandDisplay', { visible: true });
+      await popup.click('#editBrand');
+      await popup.$eval('#brand', (input) => { input.value = 'Corrected Brand'; input.form.requestSubmit(); });
+      await popup.waitForFunction(() => document.getElementById('brandDisplay').textContent === 'Corrected Brand');
+
+      const output = resolve(root, 'analysis/find-brand-redesign');
+      if (process.argv.includes('--brand-screenshots')) {
+        mkdirSync(output, { recursive: true });
+        const capture = await browser.newPage();
+        await capture.setViewport({ width: 440, height: 550, deviceScaleFactor: 1 });
+        await capture.goto(`chrome-extension://${id}/ui/popup.html?navigation=1`);
+        const source = await worker.evaluate(async (url) => (await chrome.tabs.query({ url }))[0], 'https://www.facebook.com/fixture-store');
+        await capture.evaluate(async (source) => (await import('./find-brand.js')).attachFindBrand(source), source);
+        await capture.waitForSelector('#brandDisplay', { visible: true });
+        for (const theme of ['light', 'dark']) {
+          await capture.evaluate((theme) => chrome.storage.local.set({ adLibraryTheme: theme }), theme);
+          await capture.waitForFunction((theme) => document.documentElement.dataset.theme === theme, {}, theme);
+          await capture.waitForFunction(() => document.querySelector('#openOptions svg').getBBox().width > 0);
+          await capture.screenshot({ path: resolve(output, 'after-' + theme + '.png') });
+          for (const width of [380, 440]) {
+            await capture.setViewport({ width, height: 550 });
+            assert.ok(await capture.evaluate(() => document.querySelector('#platforms').scrollWidth <=
+              document.querySelector('#platforms').clientWidth));
+          }
+        }
+        await capture.close();
+        popup = await open();
+      }
+
+      await worker.evaluate(() => {
+        const create = chrome.tabs.create.bind(chrome.tabs);
+        const get = chrome.tabs.get.bind(chrome.tabs);
+        globalThis.brandRequests = [];
+        globalThis.brandNativeGet = get;
+        globalThis.brandMockUrls = new Map();
+        chrome.tabs.create = async (options) => {
+          globalThis.brandRequests.push(options);
+          // No live requests during the automated suite. Use real tab IDs and lifecycles.
+          const tab = await create({ url: 'about:blank', active: false });
+          for (let tries = 0; tries < 25 && (await get(tab.id)).status !== 'complete'; tries += 1) {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+          globalThis.brandMockUrls.set(tab.id, options.url);
+          globalThis.noteBrandTab(tab.id, options.url);
+          return { ...tab, url: options.url };
+        };
+        chrome.tabs.get = async (id) => {
+          const tab = await get(id);
+          const url = globalThis.brandMockUrls.get(id);
+          return tab.url === 'about:blank' && url ? { ...tab, url } : tab;
+        };
+      });
+      await popup.$eval('[aria-label="Open TikTok"]', (button) => { button.click(); button.click(); });
+      await popup.waitForFunction(() => document.querySelector('#progress')?.textContent === 'Opened in a background tab.');
+      const individual = await worker.evaluate(() => brandRequests.slice());
+      assert.equal(individual.length, 1);
+      assert.equal(new URL(individual[0].url).hostname, 'library.tiktok.com');
+      assert.equal(new URL(individual[0].url).searchParams.get('adv_name'), 'Corrected Brand');
+      const individualActions = [
+        ['Meta (Facebook & Instagram)', 'www.facebook.com'], ['LinkedIn', 'www.linkedin.com'], ['Google', 'adstransparency.google.com'],
+      ];
+      for (const [name] of individualActions) await popup.click(`[aria-label="Open ${name}"]`);
+      const individuallyOpened = await until(() => worker.evaluate(() => brandRequests.length >= 4 && brandRequests.slice(1, 4)), 'three remaining individual launches');
+      assert.deepEqual(individuallyOpened.map(({ url }) => new URL(url).hostname).sort(), individualActions.map(([, host]) => host).sort());
+      await delay(750);
+      await popup.click('#brandOpenAll');
+      await popup.waitForFunction(() => document.querySelector('#progress')?.textContent === 'Opened four ad libraries in background tabs.');
+      const opened = await worker.evaluate(() => brandRequests.slice(4));
+      assert.deepEqual(opened.map(({ url, active }) => [new URL(url).hostname, active]), [
+        ['www.facebook.com', false], ['library.tiktok.com', false], ['www.linkedin.com', false], ['adstransparency.google.com', false],
+      ]);
+      await delay(750);
+      await popup.click('[aria-label="Open TikTok Library for a manual search"]');
+      await until(() => worker.evaluate(() => brandRequests.some(({ url }) => url === 'https://library.tiktok.com/ads')), 'TikTok manual search');
+      await popup.evaluate(async () => {
+        const port = chrome.runtime.connect({ name: 'find-brand:sample-tab' });
+        globalThis.testBrandLease = port;
+        await new Promise((resolve) => {
+          port.onMessage.addListener(resolve);
+          port.postMessage({ action: 'open', input: { query: 'fixture' } });
+        });
+      });
+      const temporary = await worker.evaluate(() => [...brandMockUrls].find(([, url]) => url.includes('#find-brand-ads-'))[0]);
+      const platform = await worker.evaluate(() => [...brandMockUrls].find(([, url]) => url.includes('library.tiktok.com'))[0]);
+      await delay(750);
+      const previousIds = await worker.evaluate(() => [...brandMockUrls.keys()]);
+      await popup.click('[aria-label="Open TikTok"]');
+      const extraPlatform = await until(() => worker.evaluate((previousIds) =>
+        [...brandMockUrls].find(([id, url]) => !previousIds.includes(id) && url.includes('library.tiktok.com'))?.[0], previousIds),
+      'TikTok launch during an open discovery lease');
+      await popup.close();
+      await until(() => worker.evaluate((tab) => brandNativeGet(tab).then(() => false, () => true), temporary), 'released temporary tab');
+      assert.ok(await worker.evaluate((id) => brandNativeGet(id), platform));
+      assert.ok(await worker.evaluate((id) => brandNativeGet(id), extraPlatform));
+      popup = await open();
+      assert.equal(await popup.$eval('#brandDisplay', (heading) => heading.textContent), 'Corrected Brand');
+      const lease = await popup.evaluate(async () => {
+        const port = chrome.runtime.connect({ name: 'find-brand:sample-tab' });
+        globalThis.testBrandLease = port;
+        return new Promise((resolve) => {
+          port.onMessage.addListener(resolve);
+          port.postMessage({ action: 'open', input: { query: 'another fixture' } });
+        });
+      });
+      await worker.evaluate((id) => chrome.tabs.update(id, { url: chrome.runtime.getURL('ui/options.html?repurposed=1') }), lease.tabId);
+      await until(() => worker.evaluate((id) => brandNativeGet(id).then((tab) => tab.url?.includes('repurposed=1')), lease.tabId), 'navigation out of discovery');
+      await popup.evaluate(() => testBrandLease.disconnect());
+      assert.ok(await worker.evaluate((id) => brandNativeGet(id), lease.tabId));
+      const trace = await worker.evaluate(() => brandTabTrace);
+      assert.ok(trace.some(({ event, tabId }) => event === 'remove-called' && tabId === temporary));
+      assert.ok(!trace.some(({ event, tabId }) => event === 'remove-called' && [platform, extraPlatform, lease.tabId].includes(tabId)));
+      if (process.argv.includes('--brand-screenshots')) {
+        writeFileSync(resolve(output, 'tab-lifecycle.json'), JSON.stringify(trace, null, 2));
+      }
+      await popup.close().catch(() => {});
+      for (const count of [1, 2]) {
+        await worker.evaluate(async (count) => {
+          await chrome.storage.local.set({ brandAdvertiserMappings: { 'facebook.com': { brandName: 'Corrected Brand',
+            advertisers: Array.from({ length: count }, (_, index) => ({ id: String(7000000 + index), name: 'Fixture Page' })) } } });
+        }, count);
+        popup = await open();
+        assert.equal(await popup.$eval('#platforms .brand-state', (state) => state.dataset.state), count === 1 ? 'confirmed' : 'conflict');
+        await popup.close();
+      }
+    });
+  });
+  await run('Find Brand Ads feature setting defaults on, persists independently, and gates background actions', async () => {
+    await withBrowser(async (browser) => {
+      const trace = (stage) => { if (process.argv.includes('--brand-discovery')) console.log(`     Feature Management: ${stage}`); };
+      const { worker, id } = await startExtension(browser);
+      const base = `chrome-extension://${id}/ui/`;
+      const settings = await browser.newPage();
+      trace('opening settings');
+      await settings.goto(base + 'options.html#feature-management');
+      await settings.waitForSelector('#findBrandAds', { visible: true });
+      assert.deepEqual(await settings.$$eval('#featureSwitches strong', (rows) => rows.map((row) => row.textContent)), [
+        'Creative Operations', 'Active Budget Calculator', 'Column Preset Manager', 'Ad Library Intelligence', 'Find Brand Ads',
+      ]);
+      assert.equal(await settings.$eval('#findBrandAds', (input) => input.checked), true);
+      assert.equal(await worker.evaluate(async () => (await chrome.storage.sync.get('findBrandAds')).findBrandAds), undefined);
+      const original = { 'fixture.example': { brandName: 'Saved before upgrade' } };
+      await settings.evaluate((data) => chrome.storage.local.set({ brandAdvertiserMappings: data }), original);
+      trace('disabling feature');
+      await settings.click('#findBrandAds');
+      await settings.waitForFunction(async () => (await chrome.storage.sync.get('findBrandAds')).findBrandAds === false);
+      await settings.reload();
+      await settings.waitForSelector('#findBrandAds', { visible: true });
+      assert.equal(await settings.$eval('#findBrandAds', (input) => input.checked), false);
+      assert.equal(await settings.$eval('#adLibraryIntelligence', (input) => input.checked), true);
+      trace('checking hidden mappings');
+      await settings.goto(base + 'options.html#brand-mappings');
+      await settings.waitForSelector('#general:not([hidden])');
+      assert.equal(await settings.$eval('#brandMappingForm', (form) => form.children.length), 0);
+
+      const website = await browser.newPage();
+      trace('opening toolbar on a synthetic website');
+      await serveFixture(website, '<title>Fixture storefront</title>', 'https://www.facebook.com/fixture-store', { navHost: 'https://www.facebook.com/' });
+      await website.bringToFront();
+      const [target] = await Promise.all([
+        browser.waitForTarget((candidate) => candidate.url() === base + 'popup.html'),
+        worker.evaluate(() => chrome.action.openPopup()),
+      ]);
+      const popup = await target.asPage();
+      await popup.waitForFunction(() => document.querySelector('main h1')?.textContent === 'Choose a workspace');
+      assert.equal(await popup.$eval('#findBrandNav', (nav) => nav.hidden), true);
+      trace('checking blocked launches');
+      const before = await worker.evaluate(async () => (await chrome.tabs.query({})).length);
+      const result = await popup.evaluate(async () => {
+        const launch = await chrome.runtime.sendMessage({ action: 'findBrandPlatforms', platform: 'all' });
+        const port = chrome.runtime.connect({ name: 'find-brand:sample-tab' });
+        const discovery = await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error('Disabled discovery port did not return a response')), 4000);
+          port.onMessage.addListener((result) => { clearTimeout(timer); resolve(result); });
+          port.onDisconnect.addListener(() => { clearTimeout(timer); reject(new Error('Discovery port disconnected before replying')); });
+          port.postMessage({ action: 'open', input: { query: 'fixture' } });
+        });
+        port.disconnect();
+        return { launch, discovery, loaded: performance.getEntriesByType('resource').some(({name}) => name.endsWith('/find-brand.js')) };
+      });
+      assert.match(result.launch.error, /disabled/);
+      assert.match(result.discovery.error, /Enable Find Brand Ads/);
+      assert.equal(result.loaded, false);
+      assert.equal(await worker.evaluate(async () => (await chrome.tabs.query({})).length), before);
+      await popup.close();
+      trace('re-enabling and checking retained mappings');
+      await settings.bringToFront();
+      await settings.goto(base + 'options.html#feature-management');
+      await settings.waitForSelector('#findBrandAds', { visible: true });
+      await settings.click('#findBrandAds');
+      await until(() => worker.evaluate(async () => (await chrome.storage.sync.get('findBrandAds')).findBrandAds === true), 'enabled setting persisted');
+      await settings.reload();
+      await settings.waitForSelector('#findBrandAds', { visible: true });
+      assert.equal(await settings.$eval('#findBrandAds', (input) => input.checked), true);
+      assert.deepEqual(await settings.evaluate(async () => (await chrome.storage.local.get('brandAdvertiserMappings')).brandAdvertiserMappings), original);
+      await settings.goto(base + 'options.html#brand-mappings');
+      await settings.waitForSelector('#brandMappingForm select', { visible: true });
+      await settings.waitForSelector('#brandMappingForm option[value="fixture.example"]');
+      assert.deepEqual(await settings.$$eval('#brandMappingForm select option', (options) => options.map((option) => option.value)), ['', 'fixture.example']);
+    });
+  });
+
+  await run('Find Brand Ads integration preserves Research panel remount, navigation and disposal', async () => {
+    await withBrowser(async (browser) => {
+      const { worker, id } = await startExtension(browser);
+      const source = await browser.newPage();
+      const url = 'https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=ALL&search_type=page&view_all_page_id=102621872842707';
+      await serveFixture(source, FIXTURE, url, { navHost: 'https://www.facebook.com/' });
+      const tab = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find((candidate) => candidate.url === url), url);
+      const popup = await browser.newPage();
+      const errors = [];
+      popup.on('pageerror', (error) => errors.push(error.message));
+      await popup.goto(`chrome-extension://${id}/ui/popup.html?navigation=1`);
+      await popup.evaluate(async (tab) => {
+        const { showResearchPanel } = await import('./library-panel.js');
+        const { libraryContext } = await import('../src/core/context.js');
+        const original = chrome.storage.session.get;
+        const pending = [];
+        chrome.storage.session.get = () => new Promise((resolve) => pending.push(resolve));
+        const settings = { adLibraryIntelligence: true, adsLibraryBrandTab: true };
+        showResearchPanel(tab, libraryContext(tab.url), settings);
+        showResearchPanel(tab, libraryContext(tab.url), settings);
+        chrome.storage.session.get = original;
+        globalThis.releaseResearchReads = () => pending.forEach((resolve) => resolve({ [`researchProgress:${tab.id}`]: {
+          status: 'collecting', source: tab.url, count: 20, limit: 100,
+        } }));
+      }, tab);
+      assert.equal((await popup.$$('[id=libraryResearch]')).length, 1);
+      await popup.click('[aria-controls="libraryDownloads"]');
+      await popup.waitForSelector('#libraryDownloads', { visible: true });
+      await popup.click('[aria-controls="libraryResearch"]');
+      await popup.waitForSelector('#libraryResearch', { visible: true });
+      await source.goto('https://www.facebook.com/fixture-away');
+      await popup.waitForFunction(() => document.querySelector('#libraryResearch .research-source')?.textContent.includes('Return to Meta'));
+      await source.close();
+      await popup.evaluate(async () => {
+        window.dispatchEvent(new Event('pagehide'));
+        window.dispatchEvent(new Event('pagehide'));
+        releaseResearchReads();
+        await Promise.resolve();
+      });
+      assert.ok(await popup.$eval('#libraryResearch [role=status]:not(.notice)', (status) => status.hidden));
+      assert.deepEqual(errors, []);
+    });
+  });
+
   await run(nativeGridCheck, async () => {
     await withBrowser(async (browser) => {
       const { worker, id } = await startExtension(browser);

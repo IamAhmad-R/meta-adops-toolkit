@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.4.0
+
+- Added Find Brand Ads with four ad library shortcuts, including one shared Meta shortcut for Facebook and Instagram, bounded advertiser discovery, explainable destination evidence and local mapping management.
+- Integrated Find Brand Ads into Feature Management. It defaults to on for upgrades and new installations. Turning it off preserves local mappings and leaves Ad Library Intelligence available.
+- Refined the toolbar popup with inline identity editing, four locally bundled platform logos, aligned Open actions, Meta filters, and a manual TikTok search option. Shared control and focus styles carry through Settings, Account Tools, and Research.
+- Kept user-launched ad libraries open after popup dismissal and isolated temporary Meta samples. Fixed Research panel listener teardown and stale updates when the popup closes or remounts.
+- Discovery reflects bounded, accessible Meta evidence. Keyword and domain launch options are labeled separately from confirmed advertisers. No change to live collection speed is claimed.
+
 ## v2.3.2
 
 - Deep Research preserves unambiguous CTA, headline and destination metadata when carousel links differ only by a Facebook click ID. Meaningful query parameters and distinct destinations remain separate.

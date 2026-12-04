@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { scriptReferences, scriptResourceProblem } from './extension-assets.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const EXT = join(ROOT, "extension");
@@ -18,6 +19,8 @@ function walk(dir, out = []) {
 
 const files = walk(EXT);
 const jsFiles = files.filter((file) => file.endsWith(".js"));
+const packagePath = (file) => relative(EXT, file).split(sep).join('/');
+const packagePaths = new Set(files.map(packagePath));
 const manifest = JSON.parse(readFileSync(join(EXT, "manifest.json"), "utf8"));
 
 // 1. every path the manifest points at must exist
@@ -30,6 +33,10 @@ for (const icon of Object.values(manifest.icons)) referenced.add(icon);
 for (const entry of manifest.content_scripts) for (const script of entry.js) referenced.add(script);
 for (const path of referenced) {
   if (!existsSync(join(EXT, path))) problems.push(`manifest path missing: ${path}`);
+}
+for (const entry of [manifest.background.service_worker, ...manifest.content_scripts.flatMap(({ js = [] }) => js)]) {
+  const problem = scriptResourceProblem('manifest.json', entry, packagePaths);
+  if (problem) problems.push(problem);
 }
 
 // 1b. vendored Ads Library downloader integrity
@@ -77,12 +84,12 @@ for (const file of jsFiles) {
   }
 }
 
-// 3. relative imports must resolve
-for (const file of jsFiles) {
-  const source = readFileSync(file, "utf8");
-  for (const match of source.matchAll(/from\s+['"](\.[^'"]+)['"]/g)) {
-    const target = resolve(dirname(file), match[1]);
-    if (!existsSync(target)) problems.push(`import missing: ${relative(EXT, file)} -> ${match[1]}`);
+// 3. Browser script entries must point at packaged JavaScript.
+for (const file of files.filter((path) => /\.(?:m?js|html)$/.test(path))) {
+  const owner = packagePath(file);
+  for (const reference of scriptReferences(owner, readFileSync(file, 'utf8'))) {
+    const problem = scriptResourceProblem(owner, reference, packagePaths);
+    if (problem) problems.push(problem);
   }
 }
 

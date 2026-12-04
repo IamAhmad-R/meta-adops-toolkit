@@ -78,7 +78,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: 0.55rem;
+  gap: var(--space-2);
 }
 .account-toolbar > label {
   display: grid;
@@ -92,16 +92,16 @@
 .account-main select {
   box-sizing: border-box;
   max-width: 100%;
-  min-height: 2.25rem;
-  border: 1px solid var(--border);
-  border-radius: 0.3rem;
-  padding: 0.4rem 0.62rem;
+  min-height: var(--control-height);
+  border: 1px solid var(--field);
+  border-radius: var(--radius);
+  padding: var(--space-1) var(--space-3);
   background: var(--surface);
   color: var(--text);
   font: inherit;
 }
 .account-main input,
-.account-main select { width: 100%; border-color: var(--field); }
+.account-main select { width: 100%; }
 .account-main button { font-weight: 600; cursor: pointer; }
 .account-main button:hover:not(:disabled) { background: var(--raised); }
 .account-main button:disabled,

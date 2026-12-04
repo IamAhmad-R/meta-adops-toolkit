@@ -1,8 +1,12 @@
 import { libraryContext, sameSearch, searchLabel } from '../src/core/context.js';
 import { LIMITS } from '../src/analytics/normalize.js';
 import { actionRow, connectSegments, element, panel } from './research-panel.js';
+import { expectedExtensionShutdown, panelLifetime } from './panel-lifetime.js';
+
+let disposePanel;
 
 export function showResearchPanel(tab, initial, settings) {
+  disposePanel?.();
   const main = panel();
   const workspace = document.getElementById('workspaceBar');
   const navigation = workspace.querySelector('nav');
@@ -13,6 +17,23 @@ export function showResearchPanel(tab, initial, settings) {
   const downloadsTab = element('button', 'Creative Downloads', { type: 'button', 'aria-controls': 'libraryDownloads' });
   navigation.append(researchTab, downloadsTab);
   const card = element('section', null, { class: 'research-panel', id: 'libraryResearch' });
+  const errorNotice = element('p', '', { class: 'notice', role: 'status', hidden: '' });
+  const report = (error) => {
+    console.error('Ad Library research panel', error);
+    if (lifetime.disposed) return;
+    errorNotice.textContent = error.message || 'Could not complete the requested action.';
+    errorNotice.hidden = false;
+  };
+  const lifetime = panelLifetime(window, report);
+  disposePanel = lifetime.dispose;
+  const runAction = async (action) => {
+    if (lifetime.disposed) return;
+    try { await action(); }
+    catch (error) {
+      if (expectedExtensionShutdown(error)) lifetime.dispose();
+      else report(error);
+    }
+  };
   const title = element('h1', searchLabel(initial));
   const details = element('p', '', { class: 'hint' });
   const source = element('div', null, { class: 'card research-source' });
@@ -31,7 +52,7 @@ export function showResearchPanel(tab, initial, settings) {
   const stop = element('button', 'Stop', { type: 'button', class: 'secondary', hidden: '' });
   const brand = element('input', null, { type: 'checkbox' });
   brand.checked = settings.adsLibraryBrandTab;
-  brand.onchange = () => chrome.storage.sync.set({ adsLibraryBrandTab: brand.checked });
+  brand.onchange = () => runAction(() => chrome.storage.sync.set({ adsLibraryBrandTab: brand.checked }));
   const brandLabel = element('label', ' Open brands in their Ad Library', { class: 'inline-checkbox' });
   brandLabel.prepend(brand);
   const collection = element('div', null, { class: 'research-controls' });
@@ -47,7 +68,7 @@ export function showResearchPanel(tab, initial, settings) {
     ].join(' / ') : 'Return to Meta Ad Library to start research.';
     analyze.disabled = !context;
   }
-  function dashboard(view, withSource = false) {
+  async function dashboard(view, withSource = false) {
     const url = new URL(chrome.runtime.getURL('ui/analytics.html'));
     url.searchParams.set('view', view);
     if (withSource && context) {
@@ -56,10 +77,10 @@ export function showResearchPanel(tab, initial, settings) {
       url.searchParams.set('limit', select.value);
       url.searchParams.set('auto', '1');
     }
-    chrome.tabs.create({ url: url.href });
+    await chrome.tabs.create({ url: url.href });
   }
   const onTabUpdate = (tabId, change, updated) => {
-    if (tabId !== tab.id || !change.url) return;
+    if (lifetime.disposed || tabId !== tab.id || !change.url) return;
     context = libraryContext(updated.url);
     refreshContext();
     renderProgress(lastRun);
@@ -67,7 +88,9 @@ export function showResearchPanel(tab, initial, settings) {
   const stopKey = `researchStop:${tab.id}`;
   const progressKey = `researchProgress:${tab.id}`;
   let lastRun;
+  let progressVersion = 0;
   function renderProgress(run) {
+    if (lifetime.disposed) return;
     lastRun = run;
     if (!sameSearch(context, libraryContext(run?.source))) run = null;
     const collecting = run?.status === 'collecting';
@@ -90,12 +113,18 @@ export function showResearchPanel(tab, initial, settings) {
     if (!reported.hidden) reported.textContent =
       `Meta reports ${run.reportedCountApproximate ? 'about ' : ''}${run.reportedCount.toLocaleString()} results.`;
   }
-  stop.onclick = async () => {
+  stop.onclick = () => runAction(async () => {
     const run = (await chrome.storage.session.get(progressKey))[progressKey];
-    if (run?.status === 'collecting' && sameSearch(context, libraryContext(run.source))) await chrome.storage.session.set({ [stopKey]: run.id });
-  };
+    if (!lifetime.disposed && run?.status === 'collecting' && sameSearch(context, libraryContext(run.source))) {
+      await chrome.storage.session.set({ [stopKey]: run.id });
+    }
+  });
   const onStorageChange = (changes, area) => {
-    if (area === 'session' && changes[progressKey]) renderProgress(changes[progressKey].newValue);
+    if (lifetime.disposed) return;
+    if (area === 'session' && changes[progressKey]) {
+      progressVersion += 1;
+      renderProgress(changes[progressKey].newValue);
+    }
     if (area !== 'sync') return;
     if (changes.adsLibraryBrandTab) brand.checked = changes.adsLibraryBrandTab.newValue !== false;
     if (changes.adLibraryIntelligence) {
@@ -103,24 +132,32 @@ export function showResearchPanel(tab, initial, settings) {
       disabled.hidden = !collection.hidden;
     }
   };
-  chrome.tabs.onUpdated.addListener(onTabUpdate);
-  chrome.storage.onChanged.addListener(onStorageChange);
-  window.addEventListener('pagehide', () => {
-    chrome.tabs.onUpdated.removeListener(onTabUpdate);
-    chrome.storage.onChanged.removeListener(onStorageChange);
-  }, { once: true });
+  lifetime.listen(chrome.tabs?.onUpdated, onTabUpdate);
+  lifetime.listen(chrome.storage?.onChanged, onStorageChange);
+  lifetime.listen(chrome.tabs?.onRemoved, (id) => {
+    if (id !== tab.id || lifetime.disposed) return;
+    context = null;
+    refreshContext();
+    renderProgress(null);
+  });
   if (settings.adLibraryIntelligence) {
-    chrome.storage.session.get(progressKey).then(async (bag) => {
+    void runAction(async () => {
+      const version = progressVersion;
+      const bag = await chrome.storage.session.get(progressKey);
       const run = bag[progressKey];
-      if (run?.status === 'collecting' && run.owner && !await chrome.tabs.get(run.owner).catch(() => null)) {
-        renderProgress({ ...run, status: 'interrupted' });
-      } else renderProgress(run);
+      if (lifetime.disposed || version !== progressVersion) return;
+      let owner = true;
+      if (run?.status === 'collecting' && run.owner) owner = await chrome.tabs.get(run.owner).catch((error) => {
+        if (/No tab with id|Invalid tab ID/i.test(error.message)) return null;
+        throw error;
+      });
+      if (version === progressVersion) renderProgress(owner ? run : { ...run, status: 'interrupted' });
     });
   }
-  analyze.onclick = () => dashboard('import', true);
-  overview.onclick = () => dashboard('overview');
-  saved.onclick = () => dashboard('saved');
-  discovery.onclick = () => dashboard('top-ads');
+  analyze.onclick = () => runAction(() => dashboard('import', true));
+  overview.onclick = () => runAction(() => dashboard('overview'));
+  saved.onclick = () => runAction(() => dashboard('saved'));
+  discovery.onclick = () => runAction(() => dashboard('top-ads'));
   const label = element('label', 'Collection limit', { for: 'researchLimit' });
   label.append(select);
   const controls = element('div', null, { class: 'research-toolbar' });
@@ -130,10 +167,10 @@ export function showResearchPanel(tab, initial, settings) {
   collection.append(controls, hint, progress, reported, actions);
   collection.hidden = !settings.adLibraryIntelligence;
   disabled.hidden = settings.adLibraryIntelligence;
-  card.append(source, collection, disabled, brandLabel);
+  card.append(source, errorNotice, collection, disabled, brandLabel);
   const downloads = element('section', null, { id: 'libraryDownloads', class: 'card downloads-panel' });
   const preferences = actionRow('download', 'Download preferences', 'Set video quality, file names and download locations');
-  preferences.onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('ui/options.html#adlibrary-downloads') });
+  preferences.onclick = () => runAction(() => chrome.tabs.create({ url: chrome.runtime.getURL('ui/options.html#adlibrary-downloads') }));
   downloads.append(element('h1', 'Creative Downloads'),
     element('p', 'Use the download button on an Ad Library card to save its images, videos, or carousel media.'),
     preferences);

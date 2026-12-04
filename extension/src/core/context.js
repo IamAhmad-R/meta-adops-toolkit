@@ -5,7 +5,7 @@ const libraryHosts = new Set(['facebook.com', 'www.facebook.com', 'web.facebook.
   'm.facebook.com', 'business.facebook.com']);
 const managerHosts = new Set([...libraryHosts, 'adsmanager.facebook.com']);
 const allowedFilters = ['active_status', 'ad_type', 'is_targeted_country', 'media_type',
-  'publisher_platforms', 'search_type', 'sort_data[direction]', 'sort_data[mode]',
+  'publisher_platforms', 'publisher_platforms[0]', 'search_type', 'sort_data[direction]', 'sort_data[mode]',
   'start_date[min]', 'start_date[max]', 'language', 'languages', 'impression_condition'];
 
 export function siteContext(value) {

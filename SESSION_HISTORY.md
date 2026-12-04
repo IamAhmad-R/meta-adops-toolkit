@@ -6,6 +6,38 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-04 — Find Brand Ads and cross-workspace visual refinement for v2.4.0
+
+Find Brand Ads is now independently configurable in Feature Management and defaults to on for both new and existing installations. Switching it off hides the website and mapping UI, skips automatic site inspection, rejects new launch and discovery requests, and keeps saved mappings. Ad Library Intelligence, Deep Research, and the independently configured brand-link menu retain their behavior. Discovery tab listeners attach only while the worker owns a temporary sample. User-launched tabs remain outside that ownership.
+
+Platform rows use four locally bundled SVG marks and distinguish confirmed identity, ambiguous identity and keyword or domain searches. The TikTok manual fallback remains available. Shared controls and focus styles carry through the Ads Manager and Ad Library popups, research reports, Top Ads, budget tools, Column Presets and Settings. The 380 px popup keeps Deep Discovery visible. Hallmark's finish reviewer verified the loaded preset screens and matched search-field height and contrast after recapture. See [design verification](DESIGN.md#v240-visual-verification).
+
+The prior preview and candidate each ran ten measured Chromium popup opens after one warmup. Median toolbar-to-visible-identity time moved from 124.0 ms to 160.3 ms. Median popup renderer JS heap in use was 4,695,162 and 4,532,242 bytes. These synthetic figures include browser scheduling and test observation, and exclude live library loading. They do not establish the cause of the popup latency difference or a browser-wide memory benefit. No authenticated collection runs were repeated for this release.
+
+## 2026-12-04 — Regular Chrome connector and SVG report
+
+**Chrome connection.** A read-only process-start probe returned Windows error 267 for the absent former working directory `D:\opencode\meta-ads-clone`. The same executable started successfully in `D:\opencode\meta-ads-ops-toolkit`. The current browser tool presents a different failure before tab enumeration, `failed to write kernel assets: The system cannot find the path specified. (os error 3)`. It persisted after a tool reset and also affected the local computer-use runtime. The asset path is unavailable in the returned error. No Chrome access approval appeared.
+
+The last-used Chrome profile is `Default`. It has the official ChatGPT extension with native messaging granted, and the `com.openai.codexextension` registration points to an existing manifest and executable that allow the official extension. The Toolkit is registered as unpacked at `D:\opencode\meta-ads-ops-toolkit\extension`. After the user updated access, their screenshot showed Chrome installed and default browsing allowed. The connector retry still failed at kernel-asset initialization with error 3. That stopped verification before Chrome permissions or extension-page access could be exercised. No browser data or error history was cleared.
+
+**SVG audit.** The preview ZIP passed CRC and all 90 entries matched the working extension. Both SVG files are valid and byte-identical to the previous preview and the `v2.3.2` tag. Toolbar icons use PNG files and the popup uses the SVG sprite as an image. Chrome documents the reported wording as a generic service-worker script-fetch failure. The original error’s extension context, script URL and timestamp remain unavailable. Neither a current SVG executable reference nor a stale-context cause was established. Test tooling now checks packaged script references and verifies the toolbar sprite MIME type and rendering in Chromium. No production changes were made for the report. See [Chrome service-worker debugging](https://developer.chrome.com/docs/extensions/get-started/tutorial/service-worker-events#optional_debugging_the_service_worker).
+
+`npm run check`, `npm test`, `npm run test:brand`, the two focused Chromium checks in light and dark mode, and all 25 full Chromium checks passed. The verified preview ZIP remains byte-identical. The Shopbrumano and authenticated Meta checks remain blocked in regular Chrome.
+
+## 2026-12-04 — Find Brand Ads popup redesign and tab ownership
+
+Moved Find Brand Ads into the existing popup on brand websites and preserved the Meta sidebar preference. The popup has inline brand edits, status rows, a country selector, Meta-only dates, expandable evidence and a TikTok manual search action. Platform tabs stay in the background and outside the discovery ledger. The prior cleanup could remove a Meta sample tab after it was repurposed. The worker now requires a current matching URL and a per-port lease, and releases the lease on activation, navigation away or replacement. The controlled fixture verified that cancellation and dismissal preserved user tabs.
+
+The archived preview maps `library-panel.js:110` to storage-listener removal during `pagehide`. A fixture reproduced an invalidated-context teardown, and the panel now disposes registrations once, ignores stale asynchronous completions and reports unexpected errors. The original exception remains unconfirmed. The supplied Nutrifactor route returned HTTP 403 in the unsigned-in probe and was used as a URL-only browser fixture.
+
+`npm run check`, `npm test`, `npm run test:brand`, the focused Chromium fixtures and all 25 full Chromium regressions passed. Direct public Chromium probes kept the TikTok base and prefilled URLs open and showed the entered advertiser. Repeated popup launches survived dismissal and navigated to the expected URLs. The post-reload live probe was blocked by Chromium, and the regular-profile browser tools could not initialize. The reported regular-profile closure was not reproduced. Preview screenshots came from the archived build and the 440 px redesigned popup, with layout checked at 380 and 440 px. No release was published. See [Find Brand Ads](docs/find-brand-ads.md).
+
+## 2026-12-04 — Find Brand Ads preview
+
+Follow-up combined Facebook and Instagram into one Meta shortcut with all placements available. **Open All Platforms** now opens one tab per library in the background and keeps the workspace focused. The focused Chromium fixture verified the four launches. An unsigned-in Chromium run verified that TikTok opened from the extension, displayed the Nike prefill and stayed open alongside the workspace. The reported closure was not reproduced.
+
+Added on-demand website identity extraction, five ad library launchers, bounded Meta discovery, destination evidence and locally managed advertiser mappings. Existing brand routing, record-bounded advertiser parsing, saved research, card extraction and Deep Research are reused. Added `activeTab` and `scripting` with no new host permissions or production dependencies. The full Node and manifest checks, focused feature tests and all 24 Chromium checks passed. Public HTTP checks reached TikTok and Google with status 200. Meta returned 403 and LinkedIn returned 404 in this environment. Live interactive prefill and filter behavior therefore remain unverified. The local 89-file preview ZIP was verified against the unpacked build. No release was published. See [Find Brand Ads](docs/find-brand-ads.md).
+
 ## 2026-12-04 — Published Meta AdOps Toolkit v2.3.2
 
 **Published release.** The Deep Research development milestone is complete. GitHub tag `v2.3.2` resolves to `411b762f0855dd1707f623010f6b675422f9ccda` and includes the independent carousel metadata fix `0a8f2ad`. The release was published as the latest stable version. [GitHub release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.3.2)

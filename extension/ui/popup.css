@@ -115,8 +115,8 @@ button { color: inherit; }
 .action-sub { font-size: 12px; color: var(--muted); line-height: 1.35; }
 
 .primary, .secondary {
-  min-block-size: 34px;
-  padding: 4px 12px;
+  min-block-size: var(--control-height);
+  padding: var(--space-1) var(--space-3);
   border: 1px solid var(--field);
   border-radius: var(--radius);
   background: var(--surface);
@@ -131,10 +131,10 @@ button { color: inherit; }
 .status.error { border-inline-start-color: var(--danger); }
 .status.ok { border-inline-start-color: var(--success); }
 .busy > div:first-child { font-weight: 650; }
-.account-workspace, .research-panel, .research-controls, .downloads-panel { display: grid; gap: 12px; }
-.research-source { display: grid; gap: 4px; }
-.research-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
-.research-toolbar label { display: grid; gap: 4px; }
+.account-workspace, .research-panel, .research-controls, .downloads-panel { display: grid; gap: var(--space-3); }
+.research-source { display: grid; gap: var(--space-1); }
+.research-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
+.research-toolbar label { display: grid; gap: var(--space-1); }
 .inline-checkbox { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .downloads-panel .action { border: 1px solid var(--border); }
 

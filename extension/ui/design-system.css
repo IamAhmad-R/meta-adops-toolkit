@@ -21,6 +21,13 @@
   --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
   --radius: 6px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --control-height: 34px;
+  --control-compact: 32px;
+  --label-size: 12px;
+  --logo-surface: #fff;
 }
 
 :root[data-theme="dark"] {
@@ -74,9 +81,20 @@ body { background: var(--bg); color: var(--text); font: 14px/1.5 var(--font-ui);
 a { color: var(--accent); text-underline-offset: .2em; }
 button, select, input, textarea { font: inherit; accent-color: var(--accent); }
 button, select, summary { cursor: pointer; }
-button:disabled { cursor: not-allowed; }
+button:disabled, button[aria-disabled="true"] { cursor: not-allowed; }
 button:active:not(:disabled), select:active:not(:disabled) { outline: 1px solid var(--focus); outline-offset: -1px; }
 code, pre { font-family: var(--font-mono); }
+.tool-control {
+  min-block-size: var(--control-compact);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--field);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--label-size);
+  font-weight: 600;
+}
+.tool-control:hover:not(:disabled) { background: var(--raised); }
 
 .adops-dots::after {
   content: "...";

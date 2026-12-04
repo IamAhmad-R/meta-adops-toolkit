@@ -4,6 +4,7 @@ export const FEATURE_DEFAULTS = Object.freeze({
   columnPresetManager: true,
   adsLibraryBrandTab: true,
   adLibraryIntelligence: true,
+  findBrandAds: true,
 });
 
 export const FEATURES = Object.freeze([
@@ -12,6 +13,7 @@ export const FEATURES = Object.freeze([
   { key: 'columnPresetManager', label: 'Column Preset Manager' },
   { key: 'adsLibraryBrandTab', label: 'Ad Library Brand Navigation' },
   { key: 'adLibraryIntelligence', label: 'Ad Library Intelligence' },
+  { key: 'findBrandAds', label: 'Find Brand Ads' },
 ]);
 
 export async function featureSettings() {

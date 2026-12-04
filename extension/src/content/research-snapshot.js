@@ -166,7 +166,7 @@
       repetition: group ? Number(group[1].replaceAll(',', '')) : null };
   }
 
-  function readCard(node, id, sourcePageId, aroundMarker, profile) {
+  function readCard(node, id, sourcePageId, aroundMarker, profile, sample) {
     const text = lines(node.innerText);
     const sponsoredAt = text.findIndex((line) => sponsor.test(line));
     const displayedName = sponsoredAt > 0 ? text[sponsoredAt - 1].slice(0, 300) : '';
@@ -211,6 +211,7 @@
     const cardMetadata = metadata(node, header, profile);
     if (profile) profile.metadataMs += performance.now() - metadataStarted;
     return { id, pageId, advertiser: globalThis.AdsLibrary.cleanBrandName(brand?.innerText || displayedName),
+      ...(sample && brand ? { advertiserUrl: brand.dataset.amhHref || brand.href } : {}),
       ...creative, headline: explicitHeadline?.innerText.trim().slice(0, 300) || creative.headline,
       active: status ? /^active$/i.test(status) : null,
       ...cardMetadata,
@@ -247,7 +248,7 @@
   const scrollMetrics = (node) => ({ top: node.scrollTop, height: node.scrollHeight, viewport: node.clientHeight });
   const atBottom = ({ top, height, viewport }) => top + viewport >= height - 4;
 
-  function reader(expected, limit, diagnostics, sessionId) {
+  function reader(expected, limit, diagnostics, sessionId, sample = false) {
     let root = resultsRoot();
     const sourceId = new URL(expected).searchParams.get('view_all_page_id');
     const sourcePageId = /^\d{5,30}$/.test(sourceId || '') ? sourceId : null;
@@ -381,7 +382,7 @@
             capturedCard = card;
             cards.add(parent);
             const cardStarted = profile ? performance.now() : 0;
-            pending.set(id, readCard(card, id, sourcePageId, aroundMarker, profile));
+            pending.set(id, readCard(card, id, sourcePageId, aroundMarker, profile, sample));
             if (profile) {
               profile.cardReads += 1;
               profile.cardReadMs += performance.now() - cardStarted;
@@ -470,7 +471,7 @@
       }
     }
     function signalsAt(metrics) {
-      const bottom = atBottom(metrics);
+      const bottom = metrics ? atBottom(metrics) : sample;
       let loading = root.matches('[aria-busy="true"]');
       let end = false;
       for (const node of signalNodes) {
@@ -640,6 +641,11 @@
       }
       flush();
       if (pending.size) return finish();
+      if (sample) {
+        const signal = signalsAt(null);
+        if (signal.state) return finish(signal.state);
+        return;
+      }
 
       const markerNode = marker?.isConnected ? marker : undefined;
       if (markerNode !== candidateMarker || !cachedCandidates.length || request.recover || cachedCandidates.some((node) => !node.isConnected)) {
@@ -757,13 +763,14 @@
       lastReply = undefined; // The next request acknowledges the previous reply.
       const waitMs = Number.isSafeInteger(message.waitMs) ? Math.max(250, Math.min(maxWait, message.waitMs)) : 2500;
       request = { id: message.requestId, recover: message.retry === true, fallback: message.retry === true, grew: false };
+      if (sample && signalsAt(null).state === 'access') return finish('access');
       heartbeatTimer = setInterval(heartbeat, 2000);
       deadlineTimer = setTimeout(() => guarded(() => {
         if (!sameLocation(expected)) return finish('changed');
         flush();
         if (!pending.size && request.fallback && reconciledMutations !== mutationCount) reconcile();
         const metrics = scroller?.isConnected ? scrollMetrics(scroller) : null;
-        const signal = metrics && signalsAt(metrics);
+        const signal = sample || metrics ? signalsAt(metrics) : null;
         if (signal?.loading) { reentryAt = 0; stableSince = performance.now(); }
         if (metrics) measure(scroller, signal?.loading, metrics);
         const activeLoading = signal?.loading && request.grew;
@@ -834,15 +841,17 @@
   let activeReader;
   let activeSession;
   chrome.runtime.onConnect.addListener((port) => {
+    const source = port.sender?.url?.split(/[?#]/, 1)[0];
+    const sample = source === chrome.runtime.getURL('ui/popup.html') && location.hash.startsWith('#find-brand-ads-');
     if (port.name !== 'research:cards' || port.sender?.id !== chrome.runtime.id ||
-        port.sender.url?.split(/[?#]/, 1)[0] !== chrome.runtime.getURL('ui/analytics.html')) return;
+        (!sample && source !== chrome.runtime.getURL('ui/analytics.html'))) return;
     let disconnected = false;
     port.onDisconnect.addListener(() => { disconnected = true; });
     function initialize(message) {
       port.onMessage.removeListener(initialize);
       chrome.storage.sync.get({ adLibraryIntelligence: true }).then(({ adLibraryIntelligence }) => {
         if (disconnected) return;
-        if (!adLibraryIntelligence || ![100, 500, 1000].includes(message?.limit) || !sameLocation(message.url)) {
+        if (!adLibraryIntelligence || !(sample ? message?.limit === 12 : [100, 500, 1000].includes(message?.limit)) || !sameLocation(message.url)) {
           port.postMessage({ state: 'changed', records: [] });
           return;
         }
@@ -853,7 +862,7 @@
             return;
           }
           activeReader?.close();
-          activeReader = reader(message.url, message.limit, message.diagnostics === true, message.sessionId);
+          activeReader = reader(message.url, message.limit, message.diagnostics === true, message.sessionId, sample);
           activeSession = message.sessionId;
         }
         activeReader.attach(port);
@@ -866,5 +875,21 @@
       });
     }
     port.onMessage.addListener(initialize);
+  });
+
+  chrome.runtime.onMessage.addListener((message, sender, respond) => {
+    if (message?.action !== 'sampleAdvertisers' || sender.id !== chrome.runtime.id ||
+        sender.url?.split(/[?#]/, 1)[0] !== chrome.runtime.getURL('ui/popup.html') ||
+        !location.hash.startsWith('#find-brand-ads-') || !sameLocation(message.url)) return;
+    const records = [];
+    let remaining = 8_000_000;
+    for (const script of [...document.querySelectorAll('script[type="application/json"]')].slice(0, 30)) {
+      if (records.length >= 80) break;
+      const source = script.textContent;
+      if (!source || source.length > remaining || !source.includes('"page_id"')) continue;
+      remaining -= source.length;
+      records.push(...globalThis.AdsLibrary.advertiserRecords(source, true).slice(0, 80 - records.length));
+    }
+    respond([...records, ...(globalThis.AdsLibrary.sampleAdvertisers?.() || [])].slice(0, 120));
   });
 })();

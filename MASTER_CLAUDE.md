@@ -3,7 +3,7 @@
 - **Project** Meta AdOps Toolkit
 - **Repository** `IamAhmad-R/meta-adops-toolkit`
 - **Local Windows checkout** `D:\opencode\meta-ads-ops-toolkit`
-- **Current source version** `v2.3.2` (manifest, package, and Ads Library build marker)
+- **Current source version** `v2.4.0` (manifest, package, and Ads Library build marker)
 - **Latest published version** [`v2.3.2`](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.3.2), released 2026-12-04
 - **Tagged release commit** `411b762f0855dd1707f623010f6b675422f9ccda`
 - **Published ZIP SHA-256** `34b31d1ab67644f6979dfaa5cc6007d51f688af180cb62ae0fa9291ff76df935`
@@ -29,6 +29,7 @@ Supported surfaces:
   settings and updates.
 - **Meta Ads Library card downloader** on public Ads Library pages.
 - **Ad Library Intelligence** in the popup and sidebar, with a full-screen local research dashboard.
+- **Find Brand Ads** in the existing toolbar popup on brand websites, with one Meta launcher for Facebook and Instagram, three other library launchers, explicitly started Meta discovery and local advertiser mappings. The default-on Feature Management switch gates website inspection, launches and mappings access independently from Ad Library Intelligence. User library tabs are separate from discovery leases and survive popup dismissal. See [Find Brand Ads](docs/find-brand-ads.md).
 - **Ads Library brand → brand Ads Library** routing.
 
 Current workflows:

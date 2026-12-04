@@ -8,6 +8,7 @@ import { setToken, tokenFromUrl, hasToken, fetchPreviews, fetchAdNames, fetchAd,
 import { turnOffEnhancements as removeEnhancements } from './features/enhancements.js';
 import { convertCarousels as convertCarouselBatch, duplicateAds as duplicateAdBatch } from './features/duplicate.js';
 import { getSyncSettings } from './config.js';
+import { popupUrl, registerBrandTabs } from './brand/tabs.js';
 import './lib/adsLibrary.js';
 import '../vendor/adlibrary/background.js';
 
@@ -39,14 +40,24 @@ chrome.webRequest.onBeforeRequest.addListener(
 // Popup vs sidebar
 // ---------------------------------------------------------------------------
 
+const updateActionForTab = (tab, sidebarMode) => chrome.action.setPopup({
+  tabId: tab.id, popup: sidebarMode && siteContext(tab.url) !== 'other' ? '' : popupUrl,
+});
 async function applyActionMode() {
   const { sidebarMode } = await getSyncSettings();
-  await chrome.action.setPopup({ popup: sidebarMode ? '' : 'ui/popup.html' });
+  await chrome.action.setPopup({ popup: popupUrl });
+  await Promise.allSettled((await chrome.tabs.query({})).map((tab) => updateActionForTab(tab, sidebarMode)));
 }
 
 chrome.runtime.onInstalled.addListener(applyActionMode);
 chrome.runtime.onStartup.addListener(applyActionMode);
 applyActionMode();
+registerBrandTabs();
+chrome.tabs.onUpdated.addListener(async (_id, change, tab) => {
+  if (!change.url) return;
+  const { sidebarMode } = await getSyncSettings();
+  await updateActionForTab(tab, sidebarMode).catch(() => {});
+});
 const DRAFT_RETIREMENT = 'amh:migration:retireNativeDrafts:v1';
 async function retireDraftState() {
   if ((await chrome.storage.local.get(DRAFT_RETIREMENT))[DRAFT_RETIREMENT]) return;
@@ -97,7 +108,7 @@ chrome.runtime.onStartup.addListener(setupBrandMenu);
 // extension update. Reload those tabs once per build so the current selectors
 // run; the build marker lives in session storage to avoid reloading on every
 // service-worker wake.
-const ADS_LIBRARY_BUILD = '2.3.2';
+const ADS_LIBRARY_BUILD = '2.4.0';
 
 async function ensureAdsLibraryTabsFresh() {
   try {
@@ -143,7 +154,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 chrome.action.onClicked.addListener(async (tab) => {
   const { sidebarMode } = await getSyncSettings();
   if (!sidebarMode || !tab.id) return;
-  if (!tab.url?.includes('facebook.com')) return;
+  if (siteContext(tab.url) === 'other') return;
   try {
     await chrome.tabs.sendMessage(tab.id, { action: 'toggleSidebar' });
   } catch {

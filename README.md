@@ -23,6 +23,7 @@ Runs in your browser. Ads Manager tools use your existing Meta session. Research
 | **Ads Library brand → brand ads** | In Meta Ads Library search results, clicking a brand name — or opening it in a new tab via middle-click, Ctrl/Cmd-click, or right-click — goes to that brand’s Ads Library instead of its Facebook Page, without switching away from the results. Opens the advertiser by Page ID when it can be verified. If the identity is ambiguous, it searches Ad Library for the clicked advertiser’s full name. Toggle in Settings. |
 | **Ads Library media downloads** | Adds a compact Download control to every image, video and carousel card in Meta Ads Library. Saves original/displayed images, HD/SD videos and stitched WebP carousels under `Downloads/AdLibrary/ad-&lt;LibraryID&gt;/`. Quality and carousel output are configured in Settings. |
 | **Ad Library Intelligence** | Analyze 100, 500 or 1,000 unique ads per saved sample. Explore creatives, advertiser activity, ad copy, headlines, landing pages and launch trends. |
+| **Find Brand Ads** | From a brand website, open Meta (Facebook and Instagram), TikTok, LinkedIn or Google. Run bounded Meta discovery using website signals, saved ads and destination evidence, and save confirmed Page mappings locally. See [Find Brand Ads](docs/find-brand-ads.md). |
 | **Column Preset Manager** | Capture reporting columns into a draft, keep saved views at the top of the dropdown, discover metrics for the open account, and preview what can be transferred before applying. |
 | **Active Budget Calculator** | Review configured campaign and ad set budgets by day, lifetime, and budget type, then export the breakdown. |
 | **Update from GitHub** | Settings → Updates checks the latest GitHub release. **Update now** downloads the release ZIP, asks you to select the extension folder, verifies the folder and ZIP `manifest.json`, writes the new files and reloads. A manual **Download ZIP** path remains when the folder picker is unavailable. |
@@ -225,6 +226,10 @@ folder. Nothing is uploaded. It is adapted from the MIT-licensed
   release that includes a `.zip` asset. It verifies the ZIP manifest name and version,
   and compares the ZIP’s length and SHA-256 checksum with GitHub release metadata. Separate artifact signatures are not configured.
 
+**Feature Management**
+
+Use **Settings → Feature Management** to enable or disable Creative Operations, Active Budget Calculator, Column Preset Manager, Ad Library Intelligence, and Find Brand Ads independently. Find Brand Ads defaults to on and saves its toggle with your other Chrome sync settings. Turning it off hides its popup tools and mappings editor, stops an open discovery, and keeps saved mappings for re-enabling. Ad Library Intelligence and Deep Research retain their own setting. See [Find Brand Ads](docs/find-brand-ads.md).
+
 **Session**
 - Forget the current token. Tokens live in `chrome.storage.session` only.
 
@@ -240,6 +245,7 @@ to `graph.facebook.com`.
 | Permission | Why |
 | --- | --- |
 | `storage` | settings, session token, local run log |
+| `activeTab`, `scripting` | read public website identity fields on the selected tab after opening the toolbar popup with Find Brand Ads enabled |
 | `tabs` | read the current tab URL (ad selection) and reload the page |
 | `webRequest` | observe the Ads Manager Graph request that carries the token |
 | `clipboardWrite` | copy previews and post IDs from the sidebar iframe with the legacy command, because the host page’s Permissions-Policy blocks the async Clipboard API there |
@@ -248,7 +254,7 @@ to `graph.facebook.com`.
 | `offscreen` | composes stitched carousel WebPs and creates local blob URLs without a visible page |
 | `host_permissions` | `*.facebook.com` (page + token), `graph.facebook.com` (API), Meta CDN/Instagram media hosts for downloads, and GitHub API/release hosts for the updater |
 
-There is no `<all_urls>`, no `scripting`, no extension backend and no third-party
+There is no `<all_urls>` permission, no extension backend and no third-party
 analytics. Update checks go directly to GitHub; media downloads go directly from Meta’s
 CDN to Chrome’s Downloads folder.
 

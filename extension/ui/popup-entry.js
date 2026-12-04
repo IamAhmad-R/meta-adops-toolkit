@@ -31,6 +31,9 @@ if (context === 'manager') {
 } else if (context === 'library') {
   const { showResearchPanel } = await import('./library-panel.js');
   showResearchPanel(tab, libraryContext(tab.url), settings);
+} else if (settings.findBrandAds && !isSidebar && /^https?:\/\//.test(tab?.url || '')) {
+  const { attachFindBrand } = await import('./find-brand.js');
+  attachFindBrand(tab);
 } else {
   showNavigation();
 }

@@ -144,6 +144,22 @@ export function readSession(id) {
   });
 }
 
+// Discovery needs only a bounded read of records already saved by the collector.
+export function discoveryAds() {
+  return transaction(['observations'], 'readonly', ({ observations }) => new Promise((resolve, reject) => {
+    const records = [];
+    const request = observations.openCursor(null, 'prev');
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor || records.length === 1200) return resolve(records);
+      const { id, pageId, advertiser, destination } = cursor.value.ad;
+      records.push({ id, pageId, advertiser, destination });
+      cursor.continue();
+    };
+  }));
+}
+
 export function deleteSession(id) {
   return transaction(STORES, 'readwrite', async (stores) => {
     const session = await result(stores.sessions.get(id));

@@ -20,9 +20,11 @@ const KEYS = [
 const status = document.getElementById('status');
 const navLinks = [...document.querySelectorAll('.settings-nav a')];
 const panels = [...document.querySelectorAll('[data-section]')];
+const mappingLink = document.querySelector('.settings-nav [href="#brand-mappings"]');
 function showSection() {
-  const section = navLinks.some((link) => link.hash === location.hash) ? location.hash.slice(1) : 'general';
+  const section = navLinks.some((link) => !link.hidden && link.hash === location.hash) ? location.hash.slice(1) : 'general';
   if (section === 'column-presets') import('./column-settings.js').catch((error) => setStatus(error.message));
+  if (section === 'brand-mappings') import('./brand-settings.js').catch((error) => setStatus(error.message));
   for (const link of navLinks) {
     if (link.hash === '#' + section) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -30,6 +32,8 @@ function showSection() {
   for (const panel of panels) panel.hidden = panel.dataset.section !== section;
 }
 window.addEventListener('hashchange', showSection);
+const initialFeatures = await featureSettings();
+mappingLink.hidden = !initialFeatures.findBrandAds;
 showSection();
 globalThis.AdOpsAppearance.bind(document.getElementById('appTheme'), (error) => setStatus(error.message));
 document.getElementById('aboutVersion').textContent = `v${chrome.runtime.getManifest().version}`;
@@ -190,8 +194,7 @@ restore();
 restoreAdlib();
 initUpdatePanel();
 
-async function restoreFeatures() {
-  const settings = await featureSettings();
+function restoreFeatures() {
   for (const { key, label } of FEATURES) {
     if (key === 'adsLibraryBrandTab') continue;
     const row = document.createElement('label');
@@ -199,7 +202,7 @@ async function restoreFeatures() {
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.id = key;
-    input.checked = settings[key];
+    input.checked = initialFeatures[key];
     const title = document.createElement('strong');
     title.textContent = label;
     row.append(input, title);
@@ -221,3 +224,15 @@ async function restoreFeatures() {
   }
 }
 restoreFeatures();
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'sync') return;
+  for (const { key } of FEATURES) {
+    if (key !== 'adsLibraryBrandTab' && changes[key]) {
+      document.getElementById(key).checked = changes[key].newValue !== false;
+    }
+  }
+  if (changes.findBrandAds) {
+    mappingLink.hidden = changes.findBrandAds.newValue === false;
+    if (location.hash === mappingLink.hash) showSection();
+  }
+});
