@@ -49,7 +49,10 @@ export async function pixelBrowserTests({ run, withBrowser, startExtension, serv
       await popup.goto(`chrome-extension://${id}/ui/popup.html?navigation=1`);
       await popup.waitForFunction(() => document.querySelector('main h1')?.textContent === 'Choose a workspace');
       await popup.evaluate(async (tab) => (await import('./find-brand.js')).attachFindBrand(tab), tab);
-      await popup.waitForFunction(() => document.querySelector('#trackingSummary').textContent === '4 of 6 ad platforms detected');
+      await popup.waitForFunction(
+        () => document.querySelector('#trackingSummary')?.textContent === '4 of 6 ad platforms detected',
+        { polling: 'mutation' },
+      );
       await until(async () => await badge() === '4', 'four native Shopify advertising platforms');
       assert.equal(await popup.$eval('#trackingDetails', (details) => details.open), false);
       assert.deepEqual((await popup.$$eval('#brandDetectedRows .brand-row', (rows) =>
