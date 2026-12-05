@@ -16,9 +16,9 @@ Runs in your browser. Ads Manager tools use your existing Meta session. Research
 
 | Action | What it does |
 | --- | --- |
-| **Turn off creative enhancements** | Temporarily unavailable in the v2.6.2 preview while per-ad delivery review and write reconciliation are added. |
+| **Turn off creative enhancements** | Temporarily unavailable in v2.6.2 while per-ad delivery review and write reconciliation are added. |
 | **Get previews, post IDs and export** | Fetches the shareable preview link, post ID, Instagram permalink, ad set and campaign name for every selected ad. Copy CSV, download CSV, open in Sheets, or **Copy post IDs** as short numeric IDs (one per line). |
-| **Review carousel placements** | Checks a 4/6/8/10-card carousel and reports eligible placement assets. Applying a replacement is temporarily unavailable in the preview. |
+| **Review carousel placements** | Checks a 4/6/8/10-card carousel and reports eligible placement assets. Applying a replacement is temporarily unavailable. |
 | **Duplicate ads into ad sets** | Creates new ads in one or more target ad sets using the **same creative ID**, so the post and its social proof are reused. Only conversion tracking specs are carried over. Search, filter and group ad sets by campaign. |
 | **Ads Library brand → brand ads** | In Meta Ads Library search results, clicking a brand name — or opening it in a new tab via middle-click, Ctrl/Cmd-click, or right-click — goes to that brand’s Ads Library instead of its Facebook Page, without switching away from the results. Opens the advertiser by Page ID when it can be verified. If the identity is ambiguous, it searches Ad Library for the clicked advertiser’s full name. Toggle in Settings. |
 | **Ads Library media downloads** | Adds a compact Download control to every image, video and carousel card in Meta Ads Library. Saves original/displayed images, HD/SD videos and stitched WebP carousels under `Downloads/AdLibrary/ad-&lt;LibraryID&gt;/`. Quality and carousel output are configured in Settings. |
@@ -29,7 +29,7 @@ Runs in your browser. Ads Manager tools use your existing Meta session. Research
 | **Update from GitHub** | Settings → Updates checks the latest GitHub release. **Update now** downloads the release ZIP, asks you to select the extension folder, verifies the folder and ZIP `manifest.json`, writes the new files and reloads. A manual **Download ZIP** path remains when the folder picker is unavailable. |
 
 **API duplication creates real PAUSED ads**, regardless of the source's status.
-The v2.6.2 preview blocks in-place creative editing.
+v2.6.2 temporarily blocks in-place creative editing.
 
 ---
 
@@ -93,7 +93,7 @@ Use automated collection only where authorized. Ad Library Intelligence reads re
 
 ### Turn off creative enhancements
 
-The v2.6.2 preview keeps this action disabled while safer delivery-status review and recovery are prepared. Existing enhancement preferences and run history remain available.
+v2.6.2 keeps this action disabled while safer delivery-status review and recovery are prepared. Existing enhancement preferences and run history remain available.
 
 ### Get previews, post IDs and export
 

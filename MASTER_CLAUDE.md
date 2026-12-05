@@ -3,7 +3,7 @@
 - **Project** Meta AdOps Toolkit
 - **Repository** `IamAhmad-R/meta-adops-toolkit`
 - **Local Windows checkout** `D:\opencode\meta-ads-ops-toolkit`
-- **Current source version** `v2.6.2` local remediation preview. The Ads Library reader build marker remains `2.4.0`.
+- **Current source version** `v2.6.2`. The Ads Library reader build marker remains `2.4.0`.
 - **Latest published version** [`v2.6.1`](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.6.1), released 2026-12-05
 - **Tagged release commit** `a63ae8e6dff6fda32ac0a87012c9a94132797caa`
 - **Published ZIP SHA-256** `b7c4d1a0d973029b06ef2ded5539e6a1d6cbd0ef55a1f14bea9b12d6ab451737`
@@ -367,7 +367,7 @@ installable from Settings.
   red error persists after a file saved, inspect the job’s download/stitch records.
 - **Ads Library markup changes:** vendor `content.js` card detection and page parser
   are the first places to update if Meta changes the DOM.
-- **Remediation preview scope:** Keep serial carousel execution intentional. Backup parsing remains synchronous pending representative evidence of unacceptable responsiveness. P2-01 publisher facets and P2-03 exact destination-query fidelity remain deferred pending native examples. Release `v2.6.1` remains the latest public build until approval.
+- **Remediation scope:** Keep serial carousel execution intentional. Backup parsing remains synchronous pending representative evidence of unacceptable responsiveness. P2-01 publisher facets and P2-03 exact destination-query fidelity remain deferred pending native examples.
 - **Website tag visibility:** Cross-origin sandbox frames, blockers, consent and private tag containers can hide observable installation evidence. Missing evidence cannot establish that tracking is absent. Standard `dataLayer` commands can recover resolved variables when available. The static scan handles recognized literals and simple constants and cannot resolve arbitrary code, custom queues or server-side configurations.
 
 ---

@@ -1,11 +1,12 @@
 # Changelog
 
-## v2.6.2 preview
+## v2.6.2
 
 - Submit Graph writes once and report unknown outcomes separately. Keep version fallback for explicitly rejected reads.
 - Require confirmation before duplicating a reduced source selection. Continue to create ads only as PAUSED.
 - Temporarily block in-place creative replacement. Keep read-only carousel placement review and the separate Ad Library media tools.
 - Protect formula-like CSV text and retain available preview rows after a partial lookup failure.
+- Validate media on every carousel card and preserve known creative IDs when association fails. Report successful application and successful verification separately.
 - Wait for Tracking details to render in Chromium regression tests.
 
 ## v2.6.1
