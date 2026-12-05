@@ -4,9 +4,9 @@
 - **Repository** `IamAhmad-R/meta-adops-toolkit`
 - **Local Windows checkout** `D:\opencode\meta-ads-ops-toolkit`
 - **Current source version** `v2.6.1` (manifest and package). The Ads Library reader build marker remains `2.4.0` so this popup update needs no source-tab refresh.
-- **Latest published version** [`v2.6.0`](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.6.0), released 2026-12-04
-- **Tagged release commit** `9dea92038f6e55c7469c5207a09e4d8869078db9`
-- **Published ZIP SHA-256** `325365564029bb169f2930abbc07e56899829c270aaa24bd790a76fe5805e821`
+- **Latest published version** [`v2.6.1`](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.6.1), released 2026-12-05
+- **Tagged release commit** `a63ae8e6dff6fda32ac0a87012c9a94132797caa`
+- **Published ZIP SHA-256** `b7c4d1a0d973029b06ef2ded5539e6a1d6cbd0ef55a1f14bea9b12d6ab451737`
 - **Last updated** 2026-12-05
 
 This file records the current architecture, permanent rules, permissions and release
@@ -254,6 +254,8 @@ and mocked Graph/download/update responses.
 The browser suite covers popup races, the embedded sidebar, downloader and updater flows, account utilities, and research. Research fixtures cover automatic pagination, stale loading signals, partial results, cancellation, reply replay, recycled windows, dataset migration, and metadata preservation. The suite and targeted fixture commands are maintained in `tools/browser-test.mjs`.
 
 Website fixtures cover the six launchers, advertiser discovery, Google Ads classification and badge behavior. Use `--brand-discovery` for focused Chromium checks, `--google-ads-blockers` for public markup replay and a blocked-loader fixture, `--unslop-final` for rendered light/dark captures, and `--google-ads-benchmark` for matched published, preview and candidate popup benchmarks.
+
+The blocker replay reads public homepage captures under `analysis/google-ads-verification/` using the names in `tools/pixel-storefront-replay.mjs`. The separate test profiles load the official unpacked uBO Lite under `analysis/pixel-release-verification/ubol`. The replay prevents storefront scripts and public subresources from running. Test reports must distinguish captured public evidence from synthetic loader and queue behavior.
 
 #### Deep Research verification
 

@@ -6,6 +6,13 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-05 — Published Meta AdOps Toolkit v2.6.1
+
+- Published the verified Unslop refinement and Google Ads detection under tag `v2.6.1` at commit `a63ae8e6dff6fda32ac0a87012c9a94132797caa`. [GitHub release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.6.1)
+- The published ZIP has 99 production files and is 264,192 bytes. Published v2.6.0 was 262,691 bytes and the reviewed preview was 263,430 bytes. The ZIP SHA-256 is `b7c4d1a0d973029b06ef2ded5539e6a1d6cbd0ef55a1f14bea9b12d6ab451737`. The downloaded ZIP matched the local archive, GitHub's digest, the published checksum and every file in the tagged extension tree. CRC and artifact exclusion checks passed. [Production ZIP](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.6.1/meta-adops-toolkit-2.6.1.zip) · [SHA-256 sidecar](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.6.1/meta-adops-toolkit-2.6.1.zip.sha256)
+- Installed the downloaded artifact in an isolated Chromium profile and verified all six bundled logos and the pixel detection preference. The published v2.6.0 updater accepted the live GitHub release metadata, asset size and checksum, archive and manifest. The public Nutrifactor HTML replay also showed a native toolbar badge of 3 after dismissal and displayed the three expected IDs in the real toolbar popup.
+- The Deep Research milestone and checkpoints `342ded8`, `f2935d9`, `41316f3`, `aec8a0d` and `v2.3.2` remain in place. Phase 2C remains experimental. The release does not change live collection behavior, and the fixture benchmark cannot establish overall live collection speed.
+
 ## 2026-12-05 — Google Ads detection and Unslop v2.6.1 verification
 
 - **Reproduced.** Fresh public homepage HTML from Nutrifactor, Ace Blend and Shopbrumano exposed Google Ads IDs in Shopify's Google & YouTube app. v2.6.0 ignored that app's serialized tag list and did not inspect standard Google `dataLayer` commands in MAIN. Brooklinen exposed two Ads IDs through different mechanisms, and v2.6.0 found only the pre-existing loader reference. A valid runtime-only command independently reproduced the second gap.
