@@ -462,6 +462,7 @@ async function waitForSelection(page, text) {
 }
 
 async function run(name, task) {
+  if (process.argv.includes('--updater') && !name.startsWith('settings updater:')) return;
   if (process.argv.includes('--remediation') && !name.startsWith('real popup: remediation') &&
       !name.startsWith('Find Brand Ads groups multiple Google Ads IDs')) return;
   if (process.argv.includes('--pixel-audit') && name !== 'Matched pixel popup benchmark') return;
@@ -976,7 +977,7 @@ await run('settings updater: checks the latest GitHub release and offers the upd
   });
 });
 
-await run('settings updater: writes the release ZIP into the selected folder', async () => {
+await run('settings updater: recovers a failed fetch, excludes concurrent actions, and verifies before reload', async () => {
   await withBrowser(async (browser) => {
     const { id } = await startExtension(browser);
     const api = 'https://api.github.com/repos/IamAhmad-R/meta-adops-toolkit/releases/latest';
@@ -1008,6 +1009,7 @@ await run('settings updater: writes the release ZIP into the selected folder', a
     };
 
     const options = await browser.newPage();
+    let attempts = 0;
     await options.setRequestInterception(true);
     options.on('request', (request) => {
       if (request.url() === api) {
@@ -1015,6 +1017,11 @@ await run('settings updater: writes the release ZIP into the selected folder', a
         return;
       }
       if (request.url() === assetUrl) {
+        attempts++;
+        if (attempts === 1) {
+          request.abort('connectionreset');
+          return;
+        }
         request.respond({ status: 200, contentType: 'application/zip', body: zip });
         return;
       }
@@ -1044,7 +1051,17 @@ await run('settings updater: writes the release ZIP into the selected folder', a
       }));
       await writable.close();
       window.__amhUpdateDirectory = directory;
-      window.showDirectoryPicker = async () => directory;
+      window.__amhCancelUpdatePicker = true;
+      window.showDirectoryPicker = async () => {
+        if (window.__amhCancelUpdatePicker) {
+          window.__amhCancelUpdatePicker = false;
+          throw new DOMException('Fixture cancelled the picker', 'AbortError');
+        }
+        window.__amhUpdatePickerActivation = navigator.userActivation.isActive;
+        const { withUpdateLock } = await import('/src/lib/update-state.js');
+        window.__amhCompetingUpdateExcluded = await withUpdateLock(() => false, () => true);
+        return directory;
+      };
       window.confirm = () => true;
       const originalSetTimeout = window.setTimeout.bind(window);
       window.setTimeout = (fn, ms, ...args) => {
@@ -1063,6 +1080,11 @@ await run('settings updater: writes the release ZIP into the selected folder', a
     );
     assert.equal(await options.$eval('#updateNow', (element) => element.hidden), false);
     await options.click('#updateNow');
+    await options.waitForFunction(() => document.getElementById('updateStatus')?.textContent.includes('cancelled'));
+    assert.equal(attempts, 0);
+    await options.click('#updateNow');
+    await options.waitForFunction(() => document.getElementById('updateStatus')?.textContent.includes('Retrying'));
+    assert.equal(await options.$eval('#downloadUpdate', (element) => element.disabled), true);
     await options.waitForFunction(
       () => window.__amhUpdateReloadScheduled === true,
       { timeout: 15000 },
@@ -1080,12 +1102,57 @@ await run('settings updater: writes the release ZIP into the selected folder', a
         source: source ? await (await source.getFile()).text() : null,
         version: JSON.parse(await (await manifest.getFile()).text()).version,
         scheduled: window.__amhUpdateReloadScheduled,
+        activation: window.__amhUpdatePickerActivation,
+        concurrentExcluded: window.__amhCompetingUpdateExcluded,
       };
     });
     assert.equal(written.marker, 'update fixture\n');
     assert.equal(written.source, 'export const updated = true;\n');
     assert.equal(written.version, '9.9.9');
     assert.equal(written.scheduled, true);
+    assert.equal(written.activation, true);
+    assert.equal(written.concurrentExcluded, true);
+    assert.equal(attempts, 2);
+  });
+});
+
+await run('settings updater: recovers a persisted interrupted update from the same folder', async () => {
+  await withBrowser(async (browser) => {
+    const { id } = await startExtension(browser);
+    const page = await browser.newPage();
+    await page.goto(`chrome-extension://${id}/ui/options.html#updates`, { waitUntil: 'domcontentloaded' });
+    const hash = createHash('sha256').update('new contents').digest('hex');
+    await page.evaluate(async (digest) => {
+      const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('recovery-test', { create: true });
+      const file = await directory.getFileHandle('changed.txt', { create: true });
+      const writable = await file.createWritable();
+      await writable.write('new contents');
+      await writable.close();
+      const { updateState } = await import('/src/lib/update-state.js');
+      await updateState.save({ pending: {
+        directory,
+        rows: [{ path: 'changed.txt', before: new TextEncoder().encode('old contents'), after: digest }],
+        createdDirectories: [],
+      } });
+    }, hash);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => document.getElementById('updateNow')?.textContent === 'Recover previous update');
+    assert.equal(await page.$eval('#reloadExtension', (element) => element.disabled), true);
+    await page.evaluate(async () => {
+      const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('recovery-test');
+      window.showDirectoryPicker = async () => directory;
+      window.confirm = () => true;
+    });
+    await page.click('#updateNow');
+    await page.waitForFunction(() => document.getElementById('updateStatus')?.textContent.includes('restored and verified'));
+    const result = await page.evaluate(async () => {
+      const { updateState } = await import('/src/lib/update-state.js');
+      const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('recovery-test');
+      const file = await (await directory.getFileHandle('changed.txt')).getFile();
+      return { contents: await file.text(), pending: Boolean((await updateState.load()).pending) };
+    });
+    assert.deepEqual(result, { contents: 'old contents', pending: false });
+    assert.equal(await page.$eval('#reloadExtension', (element) => element.disabled), false);
   });
 });
 

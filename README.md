@@ -206,9 +206,11 @@ folder. Nothing is uploaded. It is adapted from the MIT-licensed
 - **Check for updates** reads the latest release from
   `github.com/IamAhmad-R/meta-adops-toolkit`.
 - If v1.x reports **“The release page is not from the configured repository,”** follow the [one-time in-place update](docs/update-migration.md).
-- Chrome does not let an unpacked extension replace its own files silently. **Update
-  now** downloads the release ZIP, asks you to select this extension’s folder, verifies
-  the folder and ZIP `manifest.json`, writes the new files and reloads the extension.
+- **Update now** asks you to select this extension’s folder, verifies the GitHub
+  release package, writes changed files and verifies the installed bytes before
+  reloading. Settings shows download and installation progress.
+- If the extension detects an interrupted installation, **Recover previous update**
+  restores the recorded files in the same folder before another update or reload.
 - If the folder picker is unavailable, **Download ZIP** opens a normal download; unzip
   it over the extension folder and click **Reload extension**.
 - The updater only accepts releases from the configured repository and only installs a

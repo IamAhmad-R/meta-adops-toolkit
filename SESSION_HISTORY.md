@@ -6,6 +6,13 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-05 — v2.6.3 updater preview
+
+- The published v2.6.2 updater made one attempt for each ZIP download. Three cold Chrome profiles and three warm follow-ups reached the public API and followed GitHub's HTTP 302 to `release-assets.githubusercontent.com`. Existing grants covered the route and Settings performed the request directly. The reported live first-attempt failure was not reproduced. A controlled Chromium connection reset exercised recovery. The updater now retries transient GitHub GETs twice, respects rate-limit waits, resolves a fresh asset redirect and protects competing Settings tabs with a lock.
+- Sequential directory traversal and opening, writing and closing unchanged files dominated the baseline write stage. The real Chromium filesystem pilot measured write medians of 615.4, 530.5, 513.1, 582.3 and 527.5 ms at 1, 2, 4, 8 and 16 cached writers. Four remain the default. Per-operation directory caching, byte comparison and verified skips reduced the 100-file incremental case from 696.2 to 438.6 ms over five matched trials per build. It avoided 92 writable streams and reduced directory lookups from 163 to 30. The 80- and 200-file incremental tests were 36.3% and 43.3% faster. Full-install ranges overlapped. Mocked timings measured JavaScript overhead separately, and sampled heap results do not establish a memory improvement.
+- A local IndexedDB recovery record precedes writes. Successful updates verify the data files and managed removals, then write and verify the manifest before reloading. A failed write stops new work and drains open streams before rollback. Automatic cleanup requires a same-folder, same-version verified inventory and unchanged content. Unknown or locally modified files are preserved. The archive and manifest checks run before any disk writes. Extension permissions and production dependencies are unchanged.
+- Unit and brand suites passed with 18 updater checks. The browser tests use isolated Chromium OPFS directories. Native desktop picker timings and behavior on the active installation remain unverified. The active installation and public v2.6.2 release were untouched.
+
 ## 2026-12-05 — Published Meta AdOps Toolkit v2.6.2
 
 - Fast-forwarded main over the verified remediation branch and published `v2.6.2` at `954c5489ef316444629555d892b44796309b8b5f`. Graph writes are single-submission, uncertain outcomes require Ads Manager review, and reduced duplicate plans need explicit confirmation. Live creative replacement is temporarily disabled. Read-only carousel placement review, the serial carousel flow, and existing media and collection tools remain available. [GitHub release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.6.2)

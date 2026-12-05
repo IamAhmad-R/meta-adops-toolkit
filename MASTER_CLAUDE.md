@@ -3,7 +3,7 @@
 - **Project** Meta AdOps Toolkit
 - **Repository** `IamAhmad-R/meta-adops-toolkit`
 - **Local Windows checkout** `D:\opencode\meta-ads-ops-toolkit`
-- **Current source version** `v2.6.2`. The Ads Library reader build marker remains `2.4.0`.
+- **Current source version** `v2.6.3` local preview. The Ads Library reader build marker remains `2.4.0`.
 - **Latest published version** [`v2.6.2`](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.6.2), released 2026-12-05
 - **Tagged release commit** `954c5489ef316444629555d892b44796309b8b5f`
 - **Published ZIP SHA-256** `8ecbd4793d287d0bce5983d4b00cd814ffd9cdf359df52a494b42dd3a5e65c2c`
@@ -165,8 +165,11 @@ Account utility progress uses the existing CSS animated ellipsis for budget calc
 
 Files:
 
-- `extension/ui/update.js` — update panel controller and folder-write flow.
+- `extension/ui/update.js` — update panel controller, progress and native picker.
 - `extension/src/lib/updates.js` — version comparison and GitHub release validation.
+- `extension/src/lib/update-download.js` — bounded GET retries, byte progress and package validation.
+- `extension/src/lib/install-update.js` — folder checks, bounded file writes, verification and recovery.
+- `extension/src/lib/update-state.js` — cross-tab lock and local recovery records.
 - `extension/src/lib/zip.js` — dependency-free ZIP reader.
 - `extension/ui/options.html` / `options.css` / `options.js` — panel, status and
   initialization.
@@ -176,9 +179,19 @@ Behavior:
 - **Check for updates** fetches the latest release from
   `api.github.com/repos/IamAhmad-R/meta-adops-toolkit/releases/latest`.
 - Only the exact release URL and versioned `meta-adops-toolkit-X.Y.Z.zip` asset are accepted. Verify its size and SHA-256 against GitHub metadata.
-- `Update now` downloads the ZIP, asks the user to select the extension folder via
-  the File System Access API, verifies the folder manifest and ZIP manifest, writes
-  files with `manifest.json` last, then calls `chrome.runtime.reload()`.
+- GitHub requests run in Settings. Transient GET failures get at most two retries
+  after 500 ms and 1,500 ms, starting each ZIP attempt at the stable release URL.
+  Honor rate-limit headers within the retry wait budget. Package validation,
+  permission failures and cancellation never restart an installation.
+- `Update now` uses the native File System Access picker and validates the
+  selected folder and whole package. A cross-tab lock guards update and reload.
+  It compares bytes, caches directory handles per operation and writes at most
+  four distinct paths concurrently. Read back package bytes and intended removals
+  before committing `manifest.json` last and scheduling reload.
+- Store a bounded local rollback journal before writing. On failure, wait for
+  open streams to settle before restoring and verifying touched files. Pending
+  recovery survives Settings reload and requires the same folder. Withhold
+  application reload until recovery or installation has been verified.
 - If the folder picker is unavailable, **Download ZIP** saves the asset and the UI
   instructs the user to replace the folder and click **Reload extension**.
 - `Compress-Archive` ZIPs use backslashes in entry names; `readZip` normalizes them.
@@ -237,7 +250,10 @@ Updater security:
 
 - Hardcoded repository only.
 - Release and asset URLs must match the repository.
-- ZIP manifest name/version must match this extension and the release tag.
+- ZIP manifest name, key and version must match this extension and the release tag.
+- Reject unsafe ZIP paths, case aliases and file/directory conflicts before opening a write stream.
+- Remove only files confirmed in the previous verified inventory for the same
+  folder and version, whose current bytes still match the recorded digest.
 - Release notes are displayed as text, never HTML.
 
 ---
@@ -260,7 +276,7 @@ and mocked Graph/download/update responses.
 
 The browser suite covers popup races, the embedded sidebar, downloader and updater flows, account utilities, and research. Research fixtures cover automatic pagination, stale loading signals, partial results, cancellation, reply replay, recycled windows, dataset migration, and metadata preservation. The suite and targeted fixture commands are maintained in `tools/browser-test.mjs`.
 
-Website fixtures cover the six launchers, advertiser discovery, Google Ads classification and badge behavior. Use `--brand-discovery` for focused Chromium checks, `--google-ads-blockers` for public markup replay and a blocked-loader fixture, `--unslop-final` for rendered light/dark captures, and `--google-ads-benchmark` for matched published, preview and candidate popup benchmarks.
+Website fixtures cover the six launchers, advertiser discovery, Google Ads classification and badge behavior. Use `--brand-discovery` for focused Chromium checks, `--google-ads-blockers` for public markup replay and a blocked-loader fixture, `--unslop-final` for rendered light/dark captures, and `--google-ads-benchmark` for matched published, preview and candidate popup benchmarks. Use `--updater` for focused network recovery, folder selection and interrupted-installation checks.
 
 The blocker replay reads public homepage captures under `analysis/google-ads-verification/` using the names in `tools/pixel-storefront-replay.mjs`. The separate test profiles load the official unpacked uBO Lite under `analysis/pixel-release-verification/ubol`. The replay prevents storefront scripts and public subresources from running. Test reports must distinguish captured public evidence from synthetic loader and queue behavior.
 
@@ -358,11 +374,13 @@ installable from Settings.
   stitched successfully, but live mixed video/image carousels still need checks.
 - **Downloader history:** the original React side panel/history is not integrated;
   settings live in options and state is on the card.
-- **Updater native picker:** the write logic is tested with OPFS and a mocked picker;
-  the native folder picker and real extension-folder write need a manual run.
+- **Updater native picker:** Chromium regression and performance data use an
+  isolated OPFS directory and a picker fixture. Desktop picker interaction and
+  timings for a user-selected Windows folder remain unmeasured.
 - **Updater signing:** GitHub release checksum verification is enabled. Independent signing is unavailable.
-- **Stale files:** the updater overwrites files but does not delete stale vendor
-  assets from older releases.
+- **Stale files:** the first update from a legacy or manually copied folder has
+  no verified inventory. Unknown files and locally changed obsolete paths are
+  preserved. Automatic cleanup starts with a matching managed inventory.
 - **Chrome worker restarts:** download jobs recover through `adlib.jobs.v1`; if a
   red error persists after a file saved, inspect the job’s download/stitch records.
 - **Ads Library markup changes:** vendor `content.js` card detection and page parser
@@ -396,6 +414,9 @@ extension/
       api.js                      Graph client
       adsLibrary.js               brand URL helpers
       updates.js                  version/release validation
+      update-download.js          network retries and verified package loading
+      install-update.js           file plan, verification and rollback
+      update-state.js             cross-tab lock and persistent recovery
       zip.js                      ZIP reader
   ui/
     popup.html / popup.js / popup.css

@@ -1,8 +1,11 @@
 // Version comparison and release-ZIP parsing for the settings updater.
+import * as strict from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
 import { readZip } from '../extension/src/lib/zip.js';
 import { createHash } from 'node:crypto';
 import { compareVersions, isNewer, validateRelease, verifyReleaseBytes, validatePackageManifest } from '../extension/src/lib/updates.js';
+import { fetchUpdateRelease, fetchUpdatePackage } from '../extension/src/lib/update-download.js';
+import { installUpdate, recoverUpdate, verifyUpdateFolder } from '../extension/src/lib/install-update.js';
 
 let passed = 0;
 async function test(name, fn) {
@@ -209,4 +212,250 @@ await test('rejects release URLs from another repository', () => {
   assert(failed, 'other repository release was accepted');
 });
 
-console.log(`\n${passed} update checks passed`);
+const encoder = new TextEncoder();
+const encode = (text) => encoder.encode(text);
+const current = { name: 'Meta AdOps Toolkit', manifest_version: 3, version: '1.0.0' };
+const manifest = (version) => encode(JSON.stringify({ ...current, version }));
+const packageZip = makeZip([
+  { name: 'manifest.json', data: manifest('2.0.0') },
+  { name: 'nested/new.txt', data: 'new' },
+]);
+const packageRelease = validateRelease(fixtureRelease(packageZip));
+
+await test('retries an interrupted transfer from the stable URL and resets measured progress', async () => {
+  const requests = [];
+  const waits = [];
+  const stages = [];
+  const actual = await fetchUpdatePackage(packageRelease, undefined, {
+    fetcher: async (url) => {
+      requests.push(url);
+      if (requests.length === 1) throw new TypeError('Failed to fetch');
+      if (requests.length === 2) return new Response(new ReadableStream({
+        start(controller) { controller.error(new TypeError('Connection reset')); },
+      }));
+      return new Response(packageZip);
+    },
+    wait: async (ms) => waits.push(ms),
+    progress: (stage, details) => stages.push([stage, details]),
+  });
+  strict.deepEqual(requests, Array(3).fill(packageRelease.asset.url));
+  strict.deepEqual(waits, [500, 1500]);
+  equal(actual.entries.size, 2, 'verified files');
+  assert(stages.some(([stage, details]) => stage === 'downloading' && details.received === packageZip.length));
+  strict.deepEqual(stages.slice(-2).map(([stage]) => stage), ['checksum', 'extracting']);
+});
+
+await test('bounds exhausted retries and does not repeat forbidden responses', async () => {
+  for (const [status, expected] of [[503, 3], [404, 1], [403, 1]]) {
+    let attempts = 0;
+    await strict.rejects(fetchUpdatePackage(packageRelease, undefined, {
+      fetcher: async () => { attempts++; return new Response(null, { status }); },
+      wait: async () => {},
+    }), new RegExp('HTTP ' + status));
+    equal(attempts, expected, 'attempts');
+  }
+});
+
+await test('honors Retry-After dates and seconds and stops at long or undefined rate limits', async () => {
+  const now = Date.UTC(2026, 11, 5);
+  for (const [headers, expected] of [
+    [{ 'Retry-After': '3' }, 3000],
+    [{ 'Retry-After': new Date(now + 4000).toUTCString() }, 4000],
+    [{ 'Retry-After': '120' }, null],
+    [{ 'X-RateLimit-Remaining': '0' }, null],
+    [{ 'X-RateLimit-Remaining': '0', 'X-RateLimit-Reset': (now + 2500) / 1000 }, 2500],
+  ]) {
+    const times = [];
+    let tries = 0;
+    const lookup = fetchUpdateRelease({
+      now: () => now,
+      fetcher: async () => ++tries === 1
+        ? new Response(null, { status: 403, headers })
+        : Response.json(fixtureRelease(packageZip)),
+      wait: async (ms) => times.push(ms),
+    });
+    if (expected === null) await strict.rejects(lookup, /rate limit/);
+    else equal((await lookup).version, '2.0.0', 'retried version');
+    strict.deepEqual(times, expected === null ? [] : [expected]);
+  }
+});
+
+await test('applies the timeout to reading the body and respects user cancellation', async () => {
+  const controller = new AbortController();
+  let tries = 0;
+  let requestSignal;
+  await strict.rejects(fetchUpdateRelease({
+    signal: controller.signal,
+    fetcher: async (_url, { signal }) => {
+      tries++;
+      requestSignal = signal;
+      return new Response(new ReadableStream({
+        start(stream) {
+          signal.addEventListener('abort', () => stream.error(signal.reason), { once: true });
+          queueMicrotask(() => controller.abort());
+        },
+      }));
+    },
+    wait: async () => { throw new Error('cancelled request retried'); },
+  }), { name: 'AbortError' });
+  equal(tries, 1, 'cancelled attempt');
+  assert(requestSignal.aborted);
+});
+
+await test('rejects corrupted ZIPs, checksum mismatches and truncated packages without retry', async () => {
+  for (const [bytes, release, message] of [
+    [Buffer.alloc(packageZip.length), packageRelease, /checksum/],
+    [packageZip.subarray(0, 15), packageRelease, /size/],
+    [Buffer.from('invalid archive'), validateRelease(fixtureRelease(Buffer.from('invalid archive'))), /ZIP is not usable/],
+  ]) {
+    let attempts = 0;
+    await strict.rejects(fetchUpdatePackage(release, undefined, {
+      fetcher: async () => { attempts++; return new Response(bytes); },
+      wait: async () => { throw new Error('invalid package retried'); },
+    }), message);
+    equal(attempts, 1, 'corrupt attempts');
+  }
+});
+
+await test('rejects case-folded, duplicate and file/directory aliases before installation', async () => {
+  for (const pair of [
+    ['src/file.js', 'src\\file.js'], ['Src/a.js', 'src/b.js'], ['a', 'a/b'],
+    ['src/file.js', 'src/file.js.'], ['src/file.js', 'src/CON.js'],
+    ['src/a.js', 'src/a.js:alternate'],
+  ]) {
+    await strict.rejects(readZip(makeZip(pair.map((name) => ({ name, data: 'x' })))), /path/);
+  }
+});
+
+function fakeInstallation(initial = []) {
+  const files = new Map(initial);
+  const dirs = new Set(['', ...[...files.keys()].flatMap((path) => {
+    const parts = path.split('/').slice(0, -1);
+    return parts.map((_, index) => parts.slice(0, index + 1).join('/'));
+  })]);
+  const events = [];
+  const notFound = () => new DOMException('File is missing', 'NotFoundError');
+  const switches = {};
+  const fileKey = (dir, name) => dir ? `${dir}/${name}` : name;
+  function directory(parent) {
+    return {
+      isSameEntry: async (other) => parent === '' && other === root,
+      async getDirectoryHandle(name, { create } = {}) {
+        const path = fileKey(parent, name);
+        if (create) dirs.add(path);
+        if (!dirs.has(path)) throw notFound();
+        return directory(path);
+      },
+      async getFileHandle(name, { create } = {}) {
+        const path = fileKey(parent, name);
+        switches.onOpen?.(path, create);
+        if (create && !files.has(path)) files.set(path, encode(''));
+        if (!files.has(path)) throw notFound();
+        return {
+          getFile: async () => new Blob([files.get(path)]),
+          async createWritable() {
+            let staged;
+            return {
+              async write(bytes) {
+                events.push(['write', path]);
+                await switches.onWrite?.(path);
+                staged = bytes.slice();
+              },
+              async close() {
+                events.push(['close', path]);
+                files.set(path, staged);
+                switches.onClose?.(path);
+              },
+              async abort() { events.push(['abort', path]); },
+            };
+          },
+        };
+      },
+      async removeEntry(name) {
+        const path = fileKey(parent, name);
+        const removed = files.delete(path) || dirs.delete(path);
+        if (!removed) throw notFound();
+      },
+    };
+  }
+  const root = directory('');
+  const state = { record: {}, async save(value) { this.record = value; } };
+  const install = (entries, version = '2.0.0', previous = state.record, base = current) =>
+    installUpdate(root, entries, { current: base, version, state, previous });
+  return { root, files, dirs, events, state, switches, install };
+}
+
+await test('validates identity and version of the selected extension folder', async () => {
+  const fixture = fakeInstallation([['manifest.json', manifest('2.0.0')]]);
+  await strict.rejects(verifyUpdateFolder(fixture.root, current), /does not match/);
+  await strict.rejects(verifyUpdateFolder(fakeInstallation().root, current), /Could not read/);
+  await verifyUpdateFolder(fixture.root, { ...current, version: '2.0.0' });
+  await strict.rejects(fixture.install(new Map([['manifest.json', manifest('2.0.0')]])), /manifest changed/);
+});
+
+await test('skips identical bytes, updates modified files, and safely removes only proven obsolete files', async () => {
+  const fixture = fakeInstallation([
+    ['manifest.json', manifest('1.0.0')], ['same', encode('same')], ['modify', encode('old')],
+    ['unmanaged', encode('outside the package')],
+  ]);
+  const first = new Map([
+    ['manifest.json', manifest('2.0.0')], ['same', encode('same')], ['modify', encode('new')],
+    ['nested/child/new', encode('new')], ['nested/obsolete', encode('obsolete')], ['edited', encode('bundle')],
+  ]);
+  strict.deepEqual(await fixture.install(first), { written: 5, skipped: 1, removed: 0 });
+  strict.deepEqual(fixture.events.at(-1), ['close', 'manifest.json']);
+  fixture.files.set('edited', encode('local edit'));
+  const second = new Map([...first].filter(([path]) => !['nested/obsolete', 'edited'].includes(path)));
+  second.set('manifest.json', manifest('3.0.0'));
+  strict.deepEqual(await fixture.install(second, '3.0.0', fixture.state.record, { ...current, version: '2.0.0' }),
+    { written: 1, skipped: 3, removed: 1 });
+  equal(fixture.files.get('edited')[0], 'l'.charCodeAt(0), 'local modification');
+  assert(fixture.files.has('unmanaged'));
+  assert(!fixture.files.has('nested/obsolete'));
+  for (const [path, expected] of second) strict.deepEqual(fixture.files.get(path), expected);
+});
+
+await test('waits for in-flight writes, aborts a failed stream without closing it and rolls back', async () => {
+  const fixture = fakeInstallation([['manifest.json', manifest('1.0.0')], ['a', encode('old')]]);
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  fixture.switches.onWrite = async (path) => {
+    if (path === 'a' && !fixture.events.some(([operation, name]) => operation === 'abort' && name === 'b')) await gate;
+    if (path === 'b') {
+      release();
+      throw new DOMException('write was interrupted', 'AbortError');
+    }
+  };
+  const entries = new Map([
+    ['a', encode('new')], ['b', encode('new')], ['deeper/new.txt', encode('third')],
+    ['manifest.json', manifest('2.0.0')],
+  ]);
+  await strict.rejects(fixture.install(entries), /Previous files were restored/);
+  strict.deepEqual([...fixture.files], [['manifest.json', manifest('1.0.0')], ['a', encode('old')]]);
+  assert(fixture.events.some(([op, name]) => op === 'abort' && name === 'b'));
+  assert(!fixture.events.some(([op, name]) => op === 'close' && name === 'b'));
+  assert(!fixture.events.some(([, name]) => name === 'manifest.json'), 'manifest was written after a failed data write');
+  assert(!fixture.state.record.pending, 'verified rollback should clear recovery');
+});
+
+await test('retains pending recovery after permission loss and recovers only the original folder', async () => {
+  const fixture = fakeInstallation([['manifest.json', manifest('1.0.0')], ['file', encode('old')]]);
+  let blocked = false;
+  fixture.switches.onClose = (path) => { if (path === 'file') blocked = true; };
+  fixture.switches.onOpen = () => {
+    if (blocked) throw new DOMException('permission lost', 'NotAllowedError');
+  };
+  const entries = new Map([['manifest.json', manifest('2.0.0')], ['file', encode('new')]]);
+  await strict.rejects(fixture.install(entries), /Recovery is required/);
+  assert(fixture.state.record.pending, 'durable rollback required');
+  strict.deepEqual(fixture.files.get('manifest.json'), manifest('1.0.0'));
+  await strict.rejects(recoverUpdate(fakeInstallation().root, fixture.state, fixture.state.record), /same extension folder/);
+  await strict.rejects(fixture.install(entries), /Recover the previous/);
+  fixture.switches.onClose = null;
+  fixture.switches.onOpen = null;
+  await recoverUpdate(fixture.root, fixture.state, fixture.state.record);
+  strict.deepEqual(fixture.files.get('file'), encode('old'));
+  assert(!fixture.state.record.pending);
+});
+
+console.log(`\n${passed} update checks passed (including network and installation)`);
