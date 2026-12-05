@@ -203,6 +203,7 @@ input[type="search"] { flex: 1 1 120px; min-inline-size: 0; }
 .adset-option:has(input:checked) { background: var(--accent-soft); }
 .adset-option .meta { margin-inline-start: auto; color: var(--muted); white-space: nowrap; }
 .result-body { display: grid; gap: 8px; }
+.duplicate-plan { display: block; max-height: 190px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 .result-group h3 { margin: 0 0 4px; font-size: 13px; }
 .result-list { margin: 0; padding-inline-start: 16px; max-block-size: 160px; overflow-y: auto; }
 .result-list li + li { margin-block-start: 2px; }

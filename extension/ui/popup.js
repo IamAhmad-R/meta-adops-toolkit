@@ -16,6 +16,7 @@ const state = {
   previewRows: [],
   lastKey: '',
   creativeEnabled: true,
+  duplicateOperation: null,
 };
 
 const els = {
@@ -47,7 +48,9 @@ if (new URLSearchParams(location.search).get('mode') === 'sidebar') {
 
 async function send(action, payload = {}) {
   const response = await chrome.runtime.sendMessage({ action, ...payload });
-  if (!response) throw new Error('The background worker did not answer. Reload the extension and retry.');
+  if (!response) throw new Error(action === 'duplicateAds'
+    ? 'The background worker did not confirm the duplicate batch.'
+    : 'The background worker did not answer. Reload the extension and retry.');
   if (!response.ok) throw new Error(response.error || 'Unknown error');
   return response.result;
 }
@@ -96,7 +99,7 @@ function renderSelection() {
   els.toggleManual.hidden = els.refresh.hidden = !state.creativeEnabled;
   els.manualWrap.hidden = !state.creativeEnabled || !state.manual;
   els.actions.querySelectorAll('button[data-feature]').forEach((button) => {
-    button.disabled = !state.creativeEnabled || count === 0 || !els.busy.hidden;
+    button.disabled = button.dataset.feature === 'enhancements' || !state.creativeEnabled || count === 0 || !els.busy.hidden;
   });
 }
 
@@ -207,8 +210,9 @@ async function setSessionHint() {
 
 const resultDialog = $('resultDialog');
 let lastResults = null;
+let refreshAfterResults = false;
 
-function showResults(title, groups, details = null) {
+function showResults(title, groups, details = null, { allowReload = true } = {}) {
   $('resultTitle').textContent = title;
   const body = $('resultBody');
   body.replaceChildren();
@@ -217,7 +221,9 @@ function showResults(title, groups, details = null) {
   const canReload = Array.isArray(details)
     ? details.some((row) => row.success)
     : Boolean(details?.adsetId || details?.campaignId);
-  $('reloadAfterRun').hidden = !canReload;
+  $('reloadAfterRun').hidden = !allowReload || !canReload;
+  refreshAfterResults = allowReload && canReload &&
+    !(Array.isArray(details) && details.some((row) => row.outcome === 'unknown'));
 
   for (const group of groups) {
     if (!group.items.length) continue;
@@ -251,138 +257,25 @@ function showResults(title, groups, details = null) {
   resultDialog.showModal();
 }
 
-const FEATURE_LABELS = {
-  product_extensions: 'Show products',
-  product_browsing: 'Product browsing',
-  image_touchups: 'Visual touch-ups',
-  image_uncrop: 'Expand image',
-  image_brightness_and_contrast: 'Brightness and contrast',
-  video_auto_crop: 'Visual touch-ups (video)',
-  video_uncrop: 'Expand video',
-  text_optimizations: 'Text improvements',
-  inline_comment: 'Relevant comments',
-  enhance_cta: 'Enhance CTA',
-  image_templates: 'Add overlays',
-  image_animation: 'Image animation',
-  description_automation: 'Dynamic description',
-  'destination:optimize_website_destination': 'Optimise website destination',
-  'destination:product_browsing': 'Product browsing (destination)',
-  'sourcing:associated_product_set_id': 'Product set attached (Show products)',
-};
-
-function featureName(key) {
-  const label = FEATURE_LABELS[key];
-  return label ? `${label} (${key})` : key;
-}
-
 function summarizeResults(results) {
-  const ok = results.filter((row) => row.success);
-  const skipped = results.filter((row) => row.success === false && row.skipped);
-  const failed = results.filter((row) => row.success === false && !row.skipped);
-  const stillOn = results.filter((row) => row.success && problemsOf(row).length);
-  const groups = [];
-
-  if (ok.length) {
-    groups.push({
-      kind: 'ok',
-      title: 'Succeeded',
-      items: ok.map((row) => {
-        if (row.newAdId) return `${row.sourceAdId ?? row.adId} → new ad ${row.newAdId}`;
-        if (row.newCreativeId) {
-          const proof = row.socialProof === 'preserved' ? ' · post kept' : row.socialProof === 'reset' ? ' · new post' : '';
-          return `Ad ${row.adId} → new creative ${row.newCreativeId}${proof}`;
-        }
-        return `Ad ${row.adId}`;
-      }),
-    });
-  }
-  if (skipped.length) {
-    groups.push({
-      kind: 'fail',
-      title: 'Skipped',
-      items: skipped.map((row) => `Ad ${row.adId}: ${row.error || 'skipped'}`),
-    });
-  }
-  if (failed.length) {
-    groups.push({
-      kind: 'fail',
-      title: 'Failed',
-      items: failed.map((row) => `Ad ${row.sourceAdId ?? row.adId}: ${row.error || 'unknown error'}`),
-    });
-  }
-  const warnings = results.filter((row) => row.success && row.note);
-  if (warnings.length) {
-    groups.push({
-      kind: 'fail',
-      title: 'Warnings',
-      items: warnings.map((row) => `Ad ${row.adId}: ${row.note}`),
-    });
-  }
-  if (stillOn.length) {
-    groups.push({
-      kind: 'fail',
-      title: 'Not off after the rebuild',
-      items: stillOn.map((row) => {
-        const problems = problemsOf(row).map(featureName).join(', ');
-        const dropped = row.specPresent === 0 ? ' — Meta returned no feature spec at all' : '';
-        return `Ad ${row.adId}: ${problems}${dropped}`;
-      }),
-    });
-  }
-  return groups;
+  const categories = [
+    ['Succeeded', 'ok', (row) => row.success],
+    ['Outcome unknown', 'fail', (row) => row.outcome === 'unknown'],
+    ['Skipped', 'fail', (row) => row.outcome === 'skipped'],
+    ['Unavailable or failed', 'fail', (row) => !row.success && !['unknown', 'skipped'].includes(row.outcome)],
+  ];
+  return categories.map(([title, kind, matches]) => ({
+    title, kind, items: results.filter(matches).map((row) => {
+      const ad = 'Ad ' + (row.sourceAdId ?? row.adId);
+      const target = row.adsetId ? ' • ad set ' + row.adsetId : '';
+      if (row.newAdId) return ad + target + ' → new ad ' + row.newAdId;
+      if (row.success) return ad + ' • ' + row.assets + ' ' + row.media + ' assets for ' + row.placements + ' placements';
+      return ad + target + ' • ' + row.error;
+    }),
+  }));
 }
 
-function problemsOf(row) {
-  return [...(row.notOff || []), ...(row.destinationOn || [])];
-}
-
-// ---------------------------------------------------------------------------
-// Feature: creative enhancements
-// ---------------------------------------------------------------------------
-
-async function runEnhancements() {
-  const dialog = $('confirmEnhanceDialog');
-  $('confirmEnhanceCount').textContent = `${state.adIds.length} ad${state.adIds.length === 1 ? '' : 's'} selected.`;
-  dialog.showModal();
-  const decision = await new Promise((resolve) => {
-    dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true });
-  });
-  if (decision !== 'go') return;
-
-  showStatus('');
-  const started = performance.now();
-  setBusy('Removing creative enhancements…', `0 of ${state.adIds.length}`);
-  try {
-    const results = await send('turnOffEnhancements', { adIds: state.adIds });
-    clearBusy();
-    const failed = results.filter((row) => !row.success).length;
-    const stillOn = results.filter((row) => row.success && problemsOf(row).length).length;
-    const droppedSpec = results.some((row) => row.success && row.specPresent === 0);
-    const resetPosts = results.filter((row) => row.success && row.socialProof === 'reset').length;
-    const suffix = ` · ${secondsSince(started)}`;
-    showResults(
-      failed ? 'Finished with errors' : stillOn ? 'Finished with items not off' : 'All creatives updated',
-      summarizeResults(results),
-      results,
-    );
-    const summary = `${results.length - failed} updated, ${failed} failed.`;
-    showStatus(
-      (droppedSpec
-        ? `${summary} Meta returned the new creative without any feature spec, so the ad is unchanged. Use “Copy details” and share them.`
-        : stillOn
-          ? `${summary} ${stillOn} ad${stillOn === 1 ? ' still reports' : 's still report'} a feature that is not off — see the list.`
-          : `${summary} Ads now use new creatives with enhancements opted out.`) +
-        (resetPosts ? ` ${resetPosts} ad${resetPosts === 1 ? '' : 's'} could not keep the original post, so likes/comments restart at zero.` : '') +
-        suffix,
-      failed || stillOn ? 'error' : 'ok',
-    );
-  } catch (error) {
-    clearBusy();
-    showStatus(error.message, 'error');
-  }
-}
-
-// ---------------------------------------------------------------------------
+ // ---------------------------------------------------------------------------
 // Feature: previews
 // ---------------------------------------------------------------------------
 
@@ -459,11 +352,14 @@ async function runPreviews() {
   const started = performance.now();
   setBusy('Fetching previews…', `0 of ${state.adIds.length}`);
   try {
-    const rows = await send('previews', { adIds: state.adIds });
+    const adIds = state.adIds;
+    const { rows, failures } = await send('previews', { adIds });
     state.previewRows = rows;
     clearBusy();
     renderPreviewTable(rows);
-    $('tableHint').textContent = `${rows.length} of ${state.adIds.length} ads returned data in ${secondsSince(started)}. Scroll the table for more columns.`;
+    const missing = failures.reduce((count, failure) => count + failure.adIds.length, 0);
+    $('tableHint').textContent = `${rows.length} of ${adIds.length} ads returned data in ${secondsSince(started)}.` +
+      (missing ? ` ${missing} unavailable. Exports include the available rows.` : ' Scroll the table for more columns.');
     els.tableView.hidden = false;
     $('actions').hidden = true;
     $('selectionCard').hidden = true;
@@ -515,13 +411,13 @@ async function runCarousel() {
 
   showStatus('');
   const started = performance.now();
-  setBusy('Converting carousels…', `0 of ${state.adIds.length}`);
+  setBusy('Checking carousel placements…');
   try {
-    const results = await send('convertCarousels', { adIds: state.adIds, placements });
+    const results = await send('previewCarousels', { adIds: state.adIds, placements });
     clearBusy();
     const failed = results.filter((row) => !row.success).length;
-    showResults(failed ? 'Finished with errors' : 'Carousels converted', summarizeResults(results), results);
-    showStatus(`${results.length - failed} converted, ${failed} failed · ${secondsSince(started)}.`, failed ? 'error' : 'ok');
+    showResults('Carousel placement review', summarizeResults(results), results, { allowReload: false });
+    showStatus(`${results.length - failed} eligible, ${failed} couldn’t be reviewed · ${secondsSince(started)}.`, failed ? 'error' : 'ok');
   } catch (error) {
     clearBusy();
     showStatus(error.message, 'error');
@@ -669,7 +565,7 @@ async function loadAdsets({ reset = false } = {}) {
   renderAdsets();
   try {
     if (!state.accountId) {
-      state.accountId = await send('accountId', { adIds: state.adIds });
+      state.accountId = state.selectionAccount ?? await send('accountId', { adIds: state.adIds });
       if (request !== adsetRequest) return;
       renderSelection();
     }
@@ -703,58 +599,66 @@ async function openDuplicateDialog() {
 
 async function runDuplication() {
   const adsetIds = [...adsetState.selected];
-  if (!adsetIds.length || adsetState.loading) return;
+  const { adIds: sourceAdIds, accountId } = state;
+  if (!adsetIds.length || !accountId || adsetState.loading || state.duplicateOperation) return;
+  const operationId = crypto.randomUUID();
+  state.duplicateOperation = operationId;
   duplicateDialog.close();
   showStatus('');
   const started = performance.now();
-  setBusy('Duplicating ads…', `0 of ${state.adIds.length * adsetIds.length}`);
+  setBusy('Checking source ads…');
   try {
-    const results = await send('duplicateAds', { sourceAdIds: state.adIds, adsetIds });
+    const results = await send('duplicateAds', { sourceAdIds, adsetIds, accountId, operationId });
     clearBusy();
-    const failed = results.filter((row) => !row.success).length;
-    showResults(failed ? 'Finished with errors' : 'Ads duplicated', summarizeResults(results), results);
+    const created = results.filter((row) => row.success).length;
+    const unknown = results.filter((row) => row.outcome === 'unknown').length;
+    const skipped = results.filter((row) => row.outcome === 'skipped').length;
+    const failed = results.length - created - unknown - skipped;
+    showResults(created === results.length ? 'Ads duplicated' : created ? 'Batch partially completed' : 'No ads confirmed created',
+      summarizeResults(results), results);
     showStatus(
-      `${results.length - failed} PAUSED ads created, ${failed} failed · ${secondsSince(started)}. The source creative ID was reused.`,
-      failed ? 'error' : 'ok',
+      `${created} PAUSED ads created, ${failed} unavailable or failed, ${skipped} skipped, ${unknown} unconfirmed · ${secondsSince(started)}.` +
+      (unknown ? ' Check Ads Manager before submitting again.' : ''),
+      failed || unknown ? 'error' : 'ok',
     );
   } catch (error) {
     clearBusy();
-    showStatus(error.message, 'error');
+    showStatus(`${error.message} Check Ads Manager before submitting again if the batch already started.`, 'error');
+  } finally {
+    state.duplicateOperation = null;
   }
 }
 
 // ---------------------------------------------------------------------------
-// Skip prompt (carousel batches)
+// Confirmation of the reduced duplicate plan
 // ---------------------------------------------------------------------------
 
-const skipDialog = $('skipDialog');
-let skipDialogOpen = false;
+const partialDialog = $('partialDuplicateDialog');
 
-function askToSkip(adId, reason) {
-  if (skipDialogOpen) return Promise.resolve(true);
-  skipDialogOpen = true;
-  $('skipReason').textContent = `Ad ${adId}: ${reason || 'This ad cannot be converted.'}`;
-  skipDialog.showModal();
+function confirmPartial(plan) {
+  if (partialDialog.open) return Promise.resolve(false);
+  const { eligible, unavailable, targets } = plan;
+  $('partialDuplicateSummary').textContent =
+    `Create ${eligible.length * targets.length} PAUSED ads from ${eligible.length} available sources in ${targets.length} ad sets?`;
+  $('partialDuplicatePlan').textContent = `Sources: ${eligible.join(', ')}\nAd sets: ${targets.join(', ')}\n\nUnavailable:\n` +
+    unavailable.map(({ sourceAdId, error }) => `${sourceAdId}: ${error}`).join('\n');
+  partialDialog.returnValue = 'cancel';
+  partialDialog.showModal();
   return new Promise((resolve) => {
-    skipDialog.addEventListener(
-      'close',
-      () => {
-        skipDialogOpen = false;
-        resolve(skipDialog.returnValue === 'skip');
-      },
-      { once: true },
-    );
+    partialDialog.addEventListener('close', () => resolve(partialDialog.returnValue === 'confirm'), { once: true });
   });
 }
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (els.busy.hidden) return false;
+const backgroundUrl = chrome.runtime.getURL('src/background.js');
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (sender.id !== chrome.runtime.id || sender.url !== backgroundUrl || !state.duplicateOperation ||
+      message?.operationId !== state.duplicateOperation || els.busy.hidden) return false;
   if (message?.action === 'progress') {
-    setBusy(message.message, `${message.current} of ${message.total}`);
+    setBusy('Processing duplicate ads…', `${message.current} of ${message.total}`);
     return false;
   }
-  if (message?.action === 'askSkip') {
-    askToSkip(message.adId, message.reason).then((skip) => sendResponse({ skip }));
+  if (message?.action === 'confirmPartialDuplicate') {
+    confirmPartial(message.plan).then((confirmed) => sendResponse({ confirmed }));
     return true;
   }
   return false;
@@ -794,7 +698,6 @@ $('actions').addEventListener('click', (event) => {
   const button = event.target.closest('button[data-feature]');
   if (!button || button.disabled || !els.busy.hidden) return;
   const feature = button.dataset.feature;
-  if (feature === 'enhancements') runEnhancements();
   if (feature === 'previews') runPreviews();
   if (feature === 'carousel') runCarousel();
   if (feature === 'duplicate') openDuplicateDialog();
@@ -881,10 +784,7 @@ $('reloadAfterRun').addEventListener('click', async () => {
 });
 
 resultDialog.addEventListener('close', async () => {
-  const hasChanges = Array.isArray(lastResults)
-    ? lastResults.some((row) => row.success)
-    : Boolean(lastResults?.adsetId || lastResults?.campaignId);
-  if (!hasChanges) return;
+  if (!refreshAfterResults) return;
   const { autoRefresh } = await chrome.storage.sync.get({ autoRefresh: true });
   if (!autoRefresh) return;
   await hardReload();

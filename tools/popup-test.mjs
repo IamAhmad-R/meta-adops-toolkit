@@ -97,6 +97,7 @@ async function createPopup() {
   const chrome = {
     runtime: {
       getManifest: () => ({ version: MANIFEST.version }),
+      getURL: (path) => 'https://extension.invalid/' + path,
       sendMessage: (message) => {
         if (message.action === 'adsets') {
           const call = deferred();

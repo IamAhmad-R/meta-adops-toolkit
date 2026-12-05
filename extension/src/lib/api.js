@@ -57,6 +57,8 @@ async function request(version, endpoint, method, body) {
     method,
     headers: { Authorization: `Bearer ${token}` },
   };
+  const write = method !== 'GET';
+  if (write) init.redirect = 'error';
   if (body != null && method !== 'GET') {
     init.headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(body);
@@ -65,7 +67,8 @@ async function request(version, endpoint, method, body) {
   let response;
   try {
     response = await fetch(url, init);
-  } catch (cause) {
+  } catch {
+    if (write) throw unknownWrite('The connection ended before Meta confirmed the change.');
     throw new ApiError('Network request failed. Check your connection and retry.', { retryable: true, friendly: true });
   }
 
@@ -79,14 +82,29 @@ async function request(version, endpoint, method, body) {
   if (!response.ok || (payload && payload.error)) {
     const parsed = parseGraphError(payload?.error);
     const friendlyText = describeGraphError(parsed, { clearToken });
+    if (write && (response.status < 400 || response.status >= 500 || [408, 409, 425, 429].includes(response.status) ||
+        !Number.isInteger(parsed?.code) || isRetryable(parsed))) {
+      throw unknownWrite('Meta did not confirm whether the change was applied.');
+    }
     throw new ApiError(friendlyText || `Graph API error: ${parsed?.message || response.statusText}`, {
       code: parsed?.code,
       subcode: parsed?.subcode,
-      retryable: isRetryable(parsed),
+      retryable: !write && isRetryable(parsed),
+      versionRejected: isVersionError(parsed, response.status, version),
       friendly: Boolean(friendlyText),
     });
   }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    if (write) throw unknownWrite('Meta returned an unreadable confirmation.');
+    throw new ApiError('Meta returned an unreadable response.');
+  }
   return payload;
+}
+
+function unknownWrite(reason) {
+  return new ApiError(`${reason} Check the current state in Ads Manager before submitting again.`, {
+    outcome: 'unknown', friendly: true,
+  });
 }
 
 async function requestWithRetry(version, endpoint, method, body) {
@@ -108,20 +126,20 @@ async function requestWithRetry(version, endpoint, method, body) {
  * retires the one that worked before.
  */
 export async function call(endpoint, { method = 'GET', body = null, retry = true } = {}) {
+  const mayRetry = method === 'GET' && retry;
   const cached = await cachedVersion();
   const versions = cached ? [cached, ...API_VERSIONS.filter((v) => v !== cached)] : API_VERSIONS;
+  if (!mayRetry) return request(versions[0], endpoint, method, body);
 
   let lastError;
   for (const version of versions) {
     try {
-      const result = retry
-        ? await requestWithRetry(version, endpoint, method, body)
-        : await request(version, endpoint, method, body);
-      if (cached !== version) await rememberVersion(version);
+      const result = await requestWithRetry(version, endpoint, method, body);
+      if (cached !== version) await rememberVersion(version).catch(() => {});
       return result;
     } catch (error) {
       lastError = error;
-      if (!(error instanceof ApiError) || !isVersionError(error.message)) throw error;
+      if (!(error instanceof ApiError) || !error.versionRejected) throw error;
     }
   }
   throw lastError ?? new ApiError('All Graph API versions failed.');
@@ -147,16 +165,17 @@ export async function fetchCreative(adId) {
 
 export async function createCreative(accountId, payload) {
   const result = await call(`act_${accountId}/adcreatives`, { method: 'POST', body: payload, retry: false });
-  if (!result?.id) throw new ApiError('Meta did not return a creative id.');
+  if (typeof result?.id !== 'string' || !result.id) throw unknownWrite('Meta did not return a creative ID.');
   return result.id;
 }
 
 export async function setAdCreative(adId, creativeId) {
-  const result = await call(adId, { method: 'POST', body: { creative: { creative_id: creativeId } } });
-  if (!result?.success) throw new ApiError(`Updating ad ${adId} failed: ${JSON.stringify(result)}`);
+  const result = await call(adId, { method: 'POST', body: { creative: { creative_id: creativeId } }, retry: false });
+  if (result?.success === false) throw new ApiError('Meta reported that the creative association failed.');
+  if (result?.success !== true) throw unknownWrite('Meta did not confirm the creative association.');
 }
 
-const STATE_FIELDS = 'degrees_of_freedom_spec,destination_spec,creative_sourcing_spec';
+const STATE_FIELDS = 'id,degrees_of_freedom_spec,destination_spec,creative_sourcing_spec';
 
 /**
  * Reads a creative back and compares it with the keys we asked Meta to opt out.
@@ -165,6 +184,7 @@ const STATE_FIELDS = 'degrees_of_freedom_spec,destination_spec,creative_sourcing
  */
 export async function fetchCreativeState(creativeId, expectedKeys = []) {
   const data = await call(`${creativeId}?fields=${STATE_FIELDS}`);
+  if (data.id !== creativeId) throw new ApiError('Meta did not confirm the identity of the returned creative.');
   const spec = data?.degrees_of_freedom_spec?.creative_features_spec ?? {};
   const notOff = expectedKeys.filter((key) => spec[key]?.enroll_status !== 'OPT_OUT');
   const destinationOn = [];
@@ -186,22 +206,33 @@ export async function fetchCreativeState(creativeId, expectedKeys = []) {
 export async function fetchPreviews(adIds) {
   const chunkSize = 50;
   const rows = [];
+  const failures = [];
   for (let i = 0; i < adIds.length; i += chunkSize) {
     const chunk = adIds.slice(i, i + chunkSize);
-    const data = await call(`?ids=${chunk.join(',')}&fields=${PREVIEW_FIELDS}`);
-    for (const [id, value] of Object.entries(data || {})) {
-      // The response envelope mixes real ads with internal keys such as
-      // __fb_trace_id__ / __www_request_id__. Only numeric ids are ads.
-      if (!/^\d+$/.test(id)) continue;
+    let data;
+    try {
+      data = await call(`?ids=${chunk.join(',')}&fields=${PREVIEW_FIELDS}`);
+    } catch (error) {
+      failures.push({ adIds: chunk, error: error.message });
+      continue;
+    }
+    const missing = [];
+    for (const id of chunk) {
+      const value = data && Object.hasOwn(data, id) ? data[id] : null;
+      if (!/^\d+$/.test(id) || !value || typeof value !== 'object' || value.error) {
+        missing.push(id);
+        continue;
+      }
       const clean = Object.fromEntries(Object.entries(value).filter(([key]) => !key.startsWith('__')));
       rows.push({ adId: id, ...clean });
     }
+    if (missing.length) failures.push({ adIds: missing, error: 'Meta did not return these previews.' });
   }
-  return rows;
+  return { rows, failures };
 }
 
 export async function fetchAdNames(adIds) {
-  const rows = await fetchPreviews(adIds);
+  const { rows } = await fetchPreviews(adIds);
   return Object.fromEntries(rows.map((row) => [row.adId, row.name || '']));
 }
 
@@ -222,6 +253,6 @@ export async function createDuplicateAd({ targetAdsetId, accountId, sourceAd, tr
   };
   if (trackingSpecs.length) body.tracking_specs = trackingSpecs;
   const result = await call(`act_${accountId}/ads`, { method: 'POST', body, retry: false });
-  if (!result?.id) throw new ApiError('Meta did not return an ad id.');
+  if (typeof result?.id !== 'string' || !result.id) throw unknownWrite('Meta did not return an ad ID.');
   return result.id;
 }

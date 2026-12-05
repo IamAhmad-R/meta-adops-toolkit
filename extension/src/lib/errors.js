@@ -10,6 +10,8 @@ export class ApiError extends Error {
     this.subcode = options.subcode ?? null;
     this.retryable = options.retryable === true;
     this.friendly = options.friendly === true;
+    this.outcome = options.outcome ?? 'failed';
+    this.versionRejected = options.versionRejected === true;
   }
 }
 
@@ -63,12 +65,9 @@ export function isRetryable(parsed) {
   return parsed.transient || RETRYABLE_SUBCODES.has(parsed.subcode);
 }
 
-export function isVersionError(message) {
-  const text = String(message || '');
-  return (
-    text.includes('API Unknown') ||
-    text.includes('not supported') ||
-    text.includes('deprecated') ||
-    text.includes('version')
-  );
+export function isVersionError(parsed, status, version) {
+  if (status !== 400 || !parsed || parsed.transient) return false;
+  if (parsed.code === 2635) return true;
+  return parsed.code === 100 && parsed.subcode == null &&
+    parsed.message === `API Unknown: version ${version} is not supported`;
 }

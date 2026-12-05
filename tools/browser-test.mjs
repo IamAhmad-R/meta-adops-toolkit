@@ -195,7 +195,7 @@ function sourceAd(id, name, creativeId, postId) {
     id,
     name,
     status: 'ACTIVE',
-    account_id: '900001',
+    account_id: '200',
     tracking_specs: [],
     creative: {
       id: creativeId,
@@ -231,6 +231,7 @@ async function installMock(worker) {
       adsetRequests: [],
       adsetResolvers: new Map(),
       adPosts: [],
+      sourceReads: [],
     };
     globalThis.__amhTest = mock;
     globalThis.fetch = async (input, init = {}) => {
@@ -240,14 +241,23 @@ async function installMock(worker) {
       const fields = parsed.searchParams.get('fields') || '';
 
       if (method === 'GET' && parsed.searchParams.get('ids')) {
-        return json(Object.fromEntries(Object.values(data.sourceAds).map((ad) => [ad.id, {
-          ...ad, preview_shareable_link: `https://example.invalid/preview/${ad.id}`,
+        return json(Object.fromEntries(Object.values(data.sourceAds).filter(({ id }) => id !== mock.missingPreview).map((ad) => [ad.id, {
+          ...ad, name: mock.previewName && ad.id === '101' ? mock.previewName : ad.name,
+          preview_shareable_link: `https://example.invalid/preview/${ad.id}`,
           adset: { name: 'Prospecting' }, campaign: { name: 'Campaign One' },
         }])));
       }
       if (method === 'GET' && /\/\d+$/.test(parsed.pathname) && fields.includes('account_id')) {
         const id = parsed.pathname.split('/').pop();
-        return json(data.sourceAds[id] || data.sourceAds['101']);
+        mock.sourceReads.push(id);
+        if (mock.unavailableSource === id) {
+          return Response.json({ error: { code: 100, message: 'Fixture ad unavailable.' } }, { status: 400 });
+        }
+        const source = data.sourceAds[id] || data.sourceAds['101'];
+        return json(mock.carousel && id === '101' ? { ...source, creative: { ...source.creative,
+          object_story_spec: { page_id: '1234', link_data: { call_to_action: { type: 'SHOP_NOW' },
+            child_attachments: Array.from({ length: 4 }, (_, index) => ({ image_hash: 'image-' + index })) } },
+        } } : source);
       }
       if (method === 'GET' && /\/act_\d+\/adsets$/.test(parsed.pathname)) {
         const requestId = ++mock.seq;
@@ -261,6 +271,7 @@ async function installMock(worker) {
       if (method === 'POST' && /\/act_\d+\/ads$/.test(parsed.pathname)) {
         const body = JSON.parse(init.body || '{}');
         mock.adPosts.push(body);
+        if (mock.unknownCreative === body.creative.creative_id) throw new TypeError('Fixture response lost');
         return json({ id: `new-ad-${mock.adPosts.length}` });
       }
       return json({ error: { message: `Unmocked Graph request: ${method} ${parsed.pathname}` } });
@@ -451,6 +462,8 @@ async function waitForSelection(page, text) {
 }
 
 async function run(name, task) {
+  if (process.argv.includes('--remediation') && !name.startsWith('real popup: remediation') &&
+      !name.startsWith('Find Brand Ads groups multiple Google Ads IDs')) return;
   if (process.argv.includes('--pixel-audit') && name !== 'Matched pixel popup benchmark') return;
   if (process.argv.includes('--pixel-storefronts') && name !== 'Public storefront markup with uBO Lite') return;
   if (process.argv.includes('--google-ads-blockers') && name !== 'Google Ads evidence with uBO Lite') return;
@@ -522,10 +535,10 @@ await run('real popup: Paused wins over a stale All response and creates only PA
         (await popup.$('body')).screenshot({ path: join(ROOT, 'docs', 'screenshots', name) });
       await popup.waitForFunction(() => !document.getElementById('adNames').hidden);
       await capture('main.png');
-      await popup.click('button[data-feature="enhancements"]');
-      await popup.waitForSelector('#confirmEnhanceDialog[open]');
-      await capture('confirm.png');
-      await popup.click('#confirmEnhanceDialog button[value="cancel"]');
+      await popup.click('button[data-feature="carousel"]');
+      await popup.waitForSelector('#placementDialog[open]');
+      await capture('placement-review.png');
+      await popup.click('#placementDialog button[value="cancel"]');
       await popup.click('button[data-feature="previews"]');
       await popup.waitForSelector('#previewTable tbody tr');
       await capture('previews.png');
@@ -579,6 +592,81 @@ await run('real popup: Paused wins over a stale All response and creates only PA
       () => document.getElementById('status')?.textContent.includes('3 PAUSED ads created'),
       { timeout: 5000 },
     );
+  });
+});
+
+await run('real popup: remediation confirms reduced duplication and protects read-only outputs', async () => {
+  await withBrowser(async (browser) => {
+    const { worker, id } = await startExtension(browser);
+    await installMock(worker);
+    await worker.evaluate(() => Object.assign(__amhTest, { unavailableSource: '102', unknownCreative: 'creative-103',
+      missingPreview: '102', previewName: ' \u200b=Fixture', carousel: true }));
+    const options = await openOptions(browser, id);
+    await setCheckbox(options, 'sidebarMode', false);
+    await setCheckbox(options, 'autoRefresh', false);
+    await options.close();
+    const fixture = await browser.newPage();
+    await serveFixture(fixture, SIMPLE_FIXTURE, ADS_URL);
+    const popup = await openPopup(browser, worker);
+    await waitForSelection(popup, '3 ads selected');
+    assert.equal(await popup.$eval('button[data-feature="enhancements"]', (button) => button.disabled), true);
+    for (const action of ['turnOffEnhancements', 'convertCarousels']) {
+      const response = await popup.evaluate((action) => chrome.runtime.sendMessage({ action }), action);
+      assert.match(response.error, /temporarily unavailable/);
+    }
+    await popup.click('button[data-feature="carousel"]');
+    await popup.waitForSelector('#placementDialog[open]');
+    await popup.click('#confirmPlacements');
+    await popup.waitForFunction(() => document.getElementById('resultBody').textContent.includes('2 image assets'));
+    assert.equal(await popup.$eval('#reloadAfterRun', (button) => button.hidden), true);
+    await popup.click('#resultDialog button[value="close"]');
+    assert.deepEqual(await adPosts(worker), []);
+
+    await popup.click('button[data-feature="previews"]');
+    await popup.waitForFunction(() => document.getElementById('tableHint').textContent.includes('1 unavailable'));
+    await popup.evaluate(() => {
+      Object.defineProperty(navigator.clipboard, 'writeText', { value: async (text) => { globalThis.copiedCsv = text; } });
+      const native = URL.createObjectURL;
+      URL.createObjectURL = (blob) => {
+        globalThis.downloadedCsv = blob.text();
+        return native.call(URL, blob);
+      };
+      HTMLAnchorElement.prototype.click = () => {};
+    });
+    await popup.click('#copyCsv');
+    await popup.click('#downloadCsv');
+    const output = await popup.evaluate(async () => [copiedCsv, await downloadedCsv]);
+    assert.equal(output[0], output[1]);
+    assert.ok(output[0].includes("' \u200b=Fixture"));
+    assert.ok(!output[0].includes('Source 102'));
+    await popup.click('#backToMain');
+
+    await popup.click('button[data-feature="duplicate"]');
+    const all = await until(async () => (await adsetRequests(worker)).at(-1), 'target ad sets');
+    await resolveAdset(worker, all.id, page([adset('p1', 'Paused fixture', 'PAUSED')]));
+    await popup.waitForSelector('.adset-option input');
+    await popup.click('.adset-option input');
+    await popup.evaluate(() => {
+      chrome.runtime.onMessage.addListener((message, sender) => {
+        if (message.action === 'confirmPartialDuplicate') globalThis.fixtureConfirmationSender = sender;
+      });
+    });
+    await popup.click('#confirmDuplicate');
+    await popup.waitForFunction(() => document.querySelector('#partialDuplicateDialog[open], #resultDialog[open]') ||
+      document.querySelector('#status:not([hidden])'));
+    assert.ok(await popup.$('#partialDuplicateDialog[open]'), JSON.stringify(await popup.evaluate(() => ({
+      sender: globalThis.fixtureConfirmationSender, url: chrome.runtime.getURL('src/background.js'),
+      status: document.getElementById('status').textContent,
+    }))));
+    assert.match(await popup.$eval('#partialDuplicatePlan', (plan) => plan.textContent), /102.*Fixture ad unavailable/);
+    assert.deepEqual(await adPosts(worker), []);
+    await popup.click('#partialDuplicateDialog button[value="confirm"]');
+    await popup.waitForFunction(() => document.getElementById('resultTitle').textContent === 'Batch partially completed');
+    const posts = await adPosts(worker);
+    assert.equal(posts.length, 2, 'submit each eligible source once');
+    assert.ok(posts.every(({ status }) => status === 'PAUSED'));
+    const status = await popup.$eval('#status', (node) => node.textContent);
+    assert.match(status, /1 PAUSED ads created, 1 unavailable or failed, 0 skipped, 1 unconfirmed/);
   });
 });
 

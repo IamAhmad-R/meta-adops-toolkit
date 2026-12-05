@@ -116,7 +116,10 @@ try {
     }
     return Response.json({ id: '101', name: 'Fixture ad', account_id: '200', creative: { id: '201' } });
   };
-  const mutation = { action: 'duplicateAds', sourceAdIds: ['101'], adsetIds: ['302'] };
+  const mutation = { action: 'duplicateAds', sourceAdIds: ['101'], adsetIds: ['302'], accountId: '200', operationId: crypto.randomUUID() };
+  assert.match((await request({ action: 'convertCarousels', adIds: ['101'], placements: ['default'] })).error, /temporarily unavailable/);
+  assert.match((await request({ action: 'turnOffEnhancements', adIds: ['101'] })).error, /temporarily unavailable/);
+  assert.equal(posts.length, 0);
   const disable = { action: 'setFeature', key: 'creativeOperations', enabled: false };
   const first = request(mutation);
   await Promise.race([mutationStarted, first.then((result) => {

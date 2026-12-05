@@ -9,8 +9,11 @@ export async function convertCarousels(adIds, selectedPlacementIds, onProgress, 
   for (let index = 0; index < adIds.length; index += 1) {
     const adId = adIds[index];
     onProgress?.(index + 1, adIds.length, adId);
+    let sourceCreativeId = null;
+    let newCreativeId = null;
     try {
       const { creative } = await fetchCreative(adId);
+      sourceCreativeId = creative.id || null;
 
       if (!isConvertibleCarousel(creative)) {
         const skip = await onSkipPrompt?.(adId, cardCountError(creative));
@@ -22,12 +25,14 @@ export async function convertCarousels(adIds, selectedPlacementIds, onProgress, 
       }
 
       const payload = convertCarousel(creative, selectedPlacementIds);
-      const newCreativeId = await createCreative(creative.account_id, payload);
+      newCreativeId = await createCreative(creative.account_id, payload);
       await setAdCreative(adId, newCreativeId);
-      results.push({ adId, success: true, newCreativeId });
+      results.push({ adId, success: true, outcome: 'applied', sourceCreativeId, newCreativeId, attachment: 'applied' });
     } catch (error) {
       if (error.message === 'Conversion cancelled.') throw error;
-      results.push({ adId, success: false, error: error.message });
+      results.push({ adId, success: false, error: error.message,
+        outcome: newCreativeId ? 'partial' : (error.outcome || 'failed'), sourceCreativeId, newCreativeId,
+        attachment: newCreativeId ? (error.outcome || 'failed') : 'not-attempted' });
     }
   }
 
@@ -47,44 +52,73 @@ export function filterTrackingSpecs(specs) {
     .filter(Boolean);
 }
 
-export async function duplicateAds(sourceAdIds, targetAdsetIds, onProgress) {
+export async function previewCarousels(adIds, placementIds) {
+  const rows = [];
+  for (const adId of adIds) {
+    try {
+      const { creative } = await fetchCreative(adId);
+      const { asset_feed_spec: feed } = convertCarousel(creative, placementIds);
+      rows.push({ adId, success: true, placements: feed.carousels.length,
+        media: feed.videos ? 'video' : 'image', assets: (feed.videos ?? feed.images).length });
+    } catch (error) {
+      rows.push({ adId, success: false, error: error.message });
+    }
+  }
+  return rows;
+}
+
+export async function duplicateAds(sourceAdIds, targetAdsetIds, onProgress, { accountId, confirmPartial } = {}) {
   const settings = await getSyncSettings();
   const sources = [];
 
-  for (const adId of sourceAdIds) {
-    const ad = await fetchAd(adId);
-    sources.push(ad);
+  for (const sourceAdId of new Set(sourceAdIds)) {
+    try {
+      const source = await fetchAd(sourceAdId);
+      if (source?.id !== sourceAdId || !source.account_id || !source.creative?.id ||
+          (accountId && source.account_id !== accountId)) {
+        throw new Error('The source ad or its creative is unavailable for the selected account.');
+      }
+      sources.push({ sourceAdId, source });
+    } catch (error) {
+      sources.push({ sourceAdId, success: false, outcome: 'failed', stage: 'preflight', error: error.message });
+    }
   }
 
-  const pairs = [];
-  for (const source of sources) {
-    for (const adsetId of targetAdsetIds) pairs.push({ source, adsetId });
+  const targets = [...new Set(targetAdsetIds)];
+  const eligible = sources.filter(({ source }) => source).map(({ sourceAdId }) => sourceAdId);
+  const unavailable = sources.filter(({ source }) => !source);
+  if (!eligible.length) return unavailable;
+  if (unavailable.length && !await confirmPartial?.({ eligible, unavailable, targets })) {
+    return sources.map(({ source, ...row }) => source ? { ...row, success: false, outcome: 'skipped',
+      error: 'Skipped because the reduced plan was not confirmed.' } : row);
   }
 
+  const pairs = sources.flatMap((entry) => entry.source ? targets.map((adsetId) => ({ ...entry, adsetId })) : [entry]);
   let done = 0;
-
-  return mapLimit(pairs, settings.concurrency, async ({ source, adsetId }) => {
-    let row;
+  return mapLimit(pairs, settings.concurrency, async ({ source, ...entry }) => {
+    let row = entry;
+    if (!source) {
+      onProgress?.(++done, pairs.length);
+      return row;
+    }
     try {
       const newAdId = await createDuplicateAd({
-        targetAdsetId: adsetId,
+        targetAdsetId: entry.adsetId,
         accountId: source.account_id,
         sourceAd: source,
         trackingSpecs: filterTrackingSpecs(source.tracking_specs),
       });
-      row = { sourceAdId: source.id, adsetId, success: true, newAdId };
+      row = { ...entry, success: true, outcome: 'applied', newAdId };
     } catch (error) {
       row = {
-        sourceAdId: source.id,
-        adsetId,
+        ...entry,
         success: false,
         error: error.message,
-        retryable: error.retryable === true,
+        outcome: error.outcome || 'failed',
       };
     }
 
-    done += 1;
-    onProgress?.(done, pairs.length, source.name);
+    onProgress?.(++done, pairs.length);
     return row;
   });
 }

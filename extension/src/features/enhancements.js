@@ -116,53 +116,38 @@ export async function turnOffEnhancements(adIds, onProgress) {
 
   const results = await mapLimit(adIds, settings.concurrency, async (adId) => {
     let row;
+    let sourceCreativeId = null;
+    let sourcePostId = null;
+    let newCreativeId = null;
     try {
       const { creative, name: adName } = await fetchCreative(adId);
       const accountId = creative.account_id;
       if (!accountId) throw new Error('Could not determine the ad account for this creative.');
 
-      const sourceCreativeId = creative.id || null;
-      const sourcePostId =
+      sourceCreativeId = creative.id || null;
+      sourcePostId =
         creative.effective_object_story_id || creative.object_story_id || null;
 
       const base = buildCreativePayload(creative, settings);
       const expectedKeys = Object.keys(base.degrees_of_freedom_spec.creative_features_spec);
 
-      let newCreativeId = null;
-      let socialProof = settings.preserveSocialProof ? 'reset' : 'disabled';
-      let note = '';
-
-      if (settings.preserveSocialProof && !creative.asset_feed_spec) {
-        const postPayload = buildPostCreativePayload(creative, base, adName);
-        if (postPayload) {
-          try {
-            const createdId = await createCreative(accountId, postPayload);
-            newCreativeId = createdId;
-            socialProof = 'preserved';
-            if (String(createdId) === String(creative.id)) {
-              note =
-                'Meta returned the ad’s existing creative for this post, so the enhancements were left unchanged. Turn off “Keep likes and comments” to force a new post.';
-            }
-          } catch (error) {
-            note = `Meta did not reuse the existing post (${error.message}); a new post was created, so likes/comments start at zero.`;
-          }
-        }
+      const postPayload = settings.preserveSocialProof && !creative.asset_feed_spec
+        ? buildPostCreativePayload(creative, base, adName) : null;
+      const socialProof = postPayload ? 'preserved' : settings.preserveSocialProof ? 'reset' : 'disabled';
+      newCreativeId = await createCreative(accountId, postPayload || base);
+      if (newCreativeId === sourceCreativeId) {
+        newCreativeId = null;
+        throw new Error('Meta returned the existing creative. No replacement was applied.');
       }
-
-      if (!newCreativeId) {
-        newCreativeId = await createCreative(accountId, base);
-      }
-
       await setAdCreative(adId, newCreativeId);
 
-      // Read the creative back: Meta can drop or re-enrol features after the
-      // request, so the API answer is the only trustworthy one.
-      let state = { notOff: [], destinationOn: [], specPresent: null };
+      let state = null;
+      let note = '';
       if (settings.verifyCreatives) {
         try {
           state = await fetchCreativeState(newCreativeId, expectedKeys);
         } catch {
-          state = { notOff: [], destinationOn: [], specPresent: null };
+          note = 'The change was applied, but Meta did not return verification data.';
         }
       }
 
@@ -172,15 +157,20 @@ export async function turnOffEnhancements(adIds, onProgress) {
         sourceCreativeId,
         sourcePostId,
         newCreativeId,
-        notOff: state.notOff,
-        destinationOn: state.destinationOn,
-        specPresent: state.specPresent,
-        verified: settings.verifyCreatives,
+        outcome: state ? 'verified' : 'applied',
+        attachment: 'applied',
+        notOff: state?.notOff ?? null,
+        destinationOn: state?.destinationOn ?? null,
+        specPresent: state?.specPresent ?? null,
+        verified: Boolean(state),
         socialProof,
         note,
       };
     } catch (error) {
-      row = { adId, success: false, error: error.message, retryable: error.retryable === true };
+      const outcome = error.outcome || 'failed';
+      row = { adId, success: false, error: error.message, outcome: newCreativeId ? 'partial' : outcome,
+        sourceCreativeId, sourcePostId, newCreativeId, verified: false,
+        attachment: newCreativeId ? outcome : 'not-attempted' };
     }
 
     done += 1;
@@ -199,7 +189,7 @@ async function logEnhancementRuns(rows) {
     const bag = await chrome.storage.local.get(LOG_KEY);
     const existing = Array.isArray(bag[LOG_KEY]) ? bag[LOG_KEY] : [];
     const entries = rows
-      .filter((row) => row.success)
+      .filter((row) => row.newCreativeId || row.outcome === 'unknown')
       .map((row) => ({
         at: new Date().toISOString(),
         adId: row.adId,
@@ -207,6 +197,9 @@ async function logEnhancementRuns(rows) {
         sourcePostId: row.sourcePostId,
         newCreativeId: row.newCreativeId,
         socialProof: row.socialProof,
+        outcome: row.outcome,
+        attachment: row.attachment,
+        verified: row.verified,
       }));
     if (!entries.length) return;
     await chrome.storage.local.set({ [LOG_KEY]: [...entries, ...existing].slice(0, 500) });

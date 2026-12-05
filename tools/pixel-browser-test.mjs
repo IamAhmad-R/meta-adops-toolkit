@@ -60,6 +60,8 @@ export async function pixelBrowserTests({ run, withBrowser, startExtension, serv
           }
         }
         await popup.click('#trackingDetails summary');
+        await popup.waitForFunction(() => ['ga4', 'gtm', 'googleTag'].every((platform) =>
+          document.querySelector(`#trackingEvidence [data-platform="${platform}"]`)));
         const details = await popup.$eval('#trackingEvidence', (panel) => panel.textContent);
         for (const value of ['Google Analytics 4', 'Google Tag Manager', 'Google tag']) assert.ok(details.includes(value), value);
         if (withAds) {

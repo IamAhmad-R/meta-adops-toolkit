@@ -3,7 +3,7 @@
 - **Project** Meta AdOps Toolkit
 - **Repository** `IamAhmad-R/meta-adops-toolkit`
 - **Local Windows checkout** `D:\opencode\meta-ads-ops-toolkit`
-- **Current source version** `v2.6.1` (manifest and package). The Ads Library reader build marker remains `2.4.0` so this popup update needs no source-tab refresh.
+- **Current source version** `v2.6.2` local remediation preview. The Ads Library reader build marker remains `2.4.0`.
 - **Latest published version** [`v2.6.1`](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.6.1), released 2026-12-05
 - **Tagged release commit** `a63ae8e6dff6fda32ac0a87012c9a94132797caa`
 - **Published ZIP SHA-256** `b7c4d1a0d973029b06ef2ded5539e6a1d6cbd0ef55a1f14bea9b12d6ab451737`
@@ -34,9 +34,8 @@ Supported surfaces:
 
 Current workflows:
 
-- Turn off creative enhancements and verify the rebuilt creative.
 - Export previews, post IDs, post links, ad set and campaign names.
-- Convert carousels to placement-specific assets.
+- Review carousel placement assets without writing to Meta. Creative replacement and application of enhancement changes are temporarily unavailable.
 - Duplicate ads into ad sets as real **PAUSED** API ads, reusing the source creative ID.
 - Account-level budget summaries and reporting column presets.
 - Download Ads Library media per card (video/image/carousel).
@@ -46,8 +45,8 @@ Current workflows:
 Core safety invariants remain:
 
 - API duplicates are always created `PAUSED`, regardless of source status.
-- Creative edits modify existing ads without changing status.
-- Creative API mutations share a service-worker lease.
+- Version fallback and automatic retries are limited to eligible reads. Every Graph write is submitted at most once by the client and redirects are rejected.
+- The privileged worker blocks both in-place creative replacement actions. Remaining PAUSED duplication shares its service-worker lease with disabling Creative Operations. A reduced plan requires a new confirmation before creation.
 
 ---
 
@@ -69,6 +68,14 @@ The vendored background registers its own `chrome.runtime.onMessage` listener fo
 `type` messages (`ad:download`, `job:get`, `settings:get`, `settings:update`, etc.).
 The helper’s own listener handles `action` messages. Both check
 `sender.id === chrome.runtime.id`. Do not merge these message shapes.
+
+### Ads Manager write outcomes
+
+The Graph client distinguishes a structured explicit rejection from an unconfirmed mutation. Only the read client can fall back on Meta's designated retired-version code or its explicit version-shaped legacy error. Requests with `retry:false` are single-attempt. Write confirmation requires an acknowledged ID or association result. Check unknown outcomes in Ads Manager before submitting again. The extension does not pause, resume, delete or roll back assets to recover a failed response.
+
+Duplicate Ads checks each selected source against the target account and preserves unavailable rows with the result. It waits for a fresh operator confirmation of any reduced source/target plan. Popup progress and confirmation are scoped to an active operation and the extension service worker. Results distinguish created, rejected, skipped and unknown items. Preview reads preserve available rows from successful chunks in selection order. Preview, clipboard, reporting and budget CSV outputs share a text-cell guard while preserving typed numbers and the existing quoting modes.
+
+Creative replacement remains blocked at the worker and in the UI. Read-only carousel review validates every card and preserves serial processing. The local Ad Library Carousel Stitcher is independent. Before re-enabling replacement, require per-ad delivery and creative-pointer review, explicit confirmation, durable receipts, and a supported read-only reconciliation process across disconnects. Any future implementation must preserve distinct applied, verified, partial and unknown outcomes.
 
 ### 2.2 Content scripts
 
@@ -333,6 +340,7 @@ installable from Settings.
 - Keep ZIP parsing tolerant of both `/` and `\` entry separators.
 - Keep `docs/` and README claims aligned with actual permissions and behavior.
 - Preserve document-scoped website inspection. Never execute tracking commands, follow blocked tracker URLs, change consent, or scan arbitrary page objects for tag strings.
+- Keep mutations single-submission and treat lost confirmations as unknown. Never turn an uncertain write into an automatic fallback, cleanup or recovery mutation.
 - When changing shared Ads Manager or Ad Library code, run the full Node and browser suites.
 
 ---
@@ -359,6 +367,7 @@ installable from Settings.
   red error persists after a file saved, inspect the job’s download/stitch records.
 - **Ads Library markup changes:** vendor `content.js` card detection and page parser
   are the first places to update if Meta changes the DOM.
+- **Remediation preview scope:** Keep serial carousel execution intentional. Backup parsing remains synchronous pending representative evidence of unacceptable responsiveness. P2-01 publisher facets and P2-03 exact destination-query fidelity remain deferred pending native examples. Release `v2.6.1` remains the latest public build until approval.
 - **Website tag visibility:** Cross-origin sandbox frames, blockers, consent and private tag containers can hide observable installation evidence. Missing evidence cannot establish that tracking is absent. Standard `dataLayer` commands can recover resolved variables when available. The static scan handles recognized literals and simple constants and cannot resolve arbitrary code, custom queues or server-side configurations.
 
 ---

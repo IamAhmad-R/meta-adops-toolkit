@@ -4,7 +4,7 @@ import { convertCarousel, PLACEMENTS } from "../extension/src/features/carousel.
 import { buildCreativePayload } from "../extension/src/features/enhancements.js";
 import { buildPostCreativePayload } from "../extension/src/features/enhancements.js";
 import { filterTrackingSpecs } from "../extension/src/features/duplicate.js";
-import { toCsv, PREVIEW_COLUMNS } from "../extension/src/lib/csv.js";
+import { csvCell, toCsv, PREVIEW_COLUMNS } from "../extension/src/lib/csv.js";
 import { ENHANCEMENTS } from "../extension/src/enhancements.js";
 import { SYNC_DEFAULTS } from "../extension/src/config.js";
 
@@ -142,8 +142,8 @@ test("rejects an empty placement selection", () => {
 
 test("video carousels use video labels", () => {
   const creative = carouselCreative(4);
-  for (const card of creative.object_story_spec.link_data.child_attachments) {
-    card.video_id = card.image_hash;
+  for (const [index, card] of creative.object_story_spec.link_data.child_attachments.entries()) {
+    card.video_id = String(12345 + index);
     delete card.image_hash;
     card.picture = "https://cdn.example.com/thumb.jpg";
   }
@@ -151,6 +151,18 @@ test("video carousels use video labels", () => {
   assert.equal(feed.videos.length, 2);
   assert.equal(feed.images, undefined);
   assert.equal(feed.carousels[0].child_attachments[0].video_label.name, "video1");
+});
+
+test("validates every carousel card before preparing a placement", () => {
+  const creative = carouselCreative(4);
+  const cards = creative.object_story_spec.link_data.child_attachments;
+  cards[3].video_id = '987654';
+  assert.throws(() => convertCarousel(creative, ['default']), /mixes images and videos/);
+  cards[3].video_id = 'invalid';
+  assert.throws(() => convertCarousel(creative, ['default']), /Card 4 has an invalid video ID/);
+  delete cards[3].video_id;
+  delete cards[3].image_hash;
+  assert.throws(() => convertCarousel(creative, ['default']), /Card 4 has no valid image hash or video ID/);
 });
 
 // ---------------------------------------------------------------------------
@@ -324,6 +336,17 @@ test("csv escapes commas and quotes", () => {
   const [header, row] = csv.split("\r\n");
   assert.match(header, /^Ad ID,Ad name/);
   assert.match(row, /"Ad, ""quoted"""/);
+});
+
+test("CSV protects text prefixes and retains numeric, Unicode and multiline values", () => {
+  for (const input of ['=Fixture', '+Fixture', '-Fixture', '@Fixture', ' \t=Fixture',
+    '\u0001\u200b\ufeff=Fixture', '\u2060\ufe0f＠Fixture', ' \u200b\tFixture']) {
+    assert.ok(csvCell(input).includes("'" + input), JSON.stringify(input));
+  }
+  assert.equal(csvCell(-42.5), '-42.5');
+  assert.equal(csvCell('00123'), '00123');
+  assert.equal(csvCell('نیا'), 'نیا');
+  assert.equal(csvCell('Line 1\n"Line 2"'), '"Line 1\n""Line 2"""');
 });
 
 console.log(`\n${passed} checks passed${process.exitCode ? " — with failures" : ""}`);

@@ -34,8 +34,7 @@ function labelFor(prefix, index, shared) {
   return shared ? `${prefix}1` : `${prefix}${index}`;
 }
 
-function buildCarousel(placement, cards, startIndex, assetIndex, shared, endCard, optimized) {
-  const isVideo = Boolean(cards[0]?.video_id);
+function buildCarousel(placement, cards, startIndex, assetIndex, shared, endCard, optimized, isVideo) {
   return {
     multi_share_end_card: endCard ?? false,
     multi_share_optimized: optimized ?? false,
@@ -101,12 +100,23 @@ export function convertCarousel(creative, selectedPlacementIds) {
   if (!CARD_COUNTS.includes(cards.length)) {
     throw new Error(`This carousel has ${cards.length} cards; only 4, 6, 8 or 10 cards can be converted.`);
   }
+  const mediaTypes = cards.map((card, index) => {
+    if (card?.video_id != null && card.video_id !== '') {
+      if (typeof card.video_id === 'string' && /^\d{1,30}$/.test(card.video_id)) return 'video';
+      throw new Error(`Card ${index + 1} has an invalid video ID. Select a carousel with valid videos.`);
+    }
+    if (typeof card?.image_hash === 'string' && /^\S{1,128}$/.test(card.image_hash)) return 'image';
+    throw new Error(`Card ${index + 1} has no valid image hash or video ID. Check its media in Ads Manager.`);
+  });
+  if (new Set(mediaTypes).size !== 1) {
+    throw new Error('This carousel mixes images and videos. Select an all-image or all-video carousel.');
+  }
 
   const active = PLACEMENTS.filter((placement) => selectedPlacementIds.includes(placement.id));
   if (!active.length) throw new Error('Select at least one placement.');
 
   const { first, second, half } = splitCards(cards);
-  const isVideo = Boolean(cards[0]?.video_id);
+  const isVideo = mediaTypes[0] === 'video';
 
   const shared = {
     titles: allEqual(cards, (card) => card.name),
@@ -135,6 +145,7 @@ export function convertCarousel(creative, selectedPlacementIds) {
       shared,
       linkData.multi_share_end_card,
       linkData.multi_share_optimized,
+      isVideo,
     ),
   );
 

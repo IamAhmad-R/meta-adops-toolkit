@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.6.2 preview
+
+- Submit Graph writes once and report unknown outcomes separately. Keep version fallback for explicitly rejected reads.
+- Require confirmation before duplicating a reduced source selection. Continue to create ads only as PAUSED.
+- Temporarily block in-place creative replacement. Keep read-only carousel placement review and the separate Ad Library media tools.
+- Protect formula-like CSV text and retain available preview rows after a partial lookup failure.
+- Wait for Tracking details to render in Chromium regression tests.
+
 ## v2.6.1
 
 - Recover Google Ads installation evidence from Shopify's Google & YouTube app, Google tag configuration and accessible `dataLayer` destinations, including when external trackers cannot load.

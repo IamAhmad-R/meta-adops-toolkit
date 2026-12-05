@@ -5,8 +5,7 @@ import { reportingContext, sameReportingContext } from './features/column-engine
 import { cleanPreset, editLibrary, saveDiscovery } from './features/preset-library.js';
 import { FEATURE_DEFAULTS } from './core/features.js';
 import { setToken, tokenFromUrl, hasToken, fetchPreviews, fetchAdNames, fetchAd, listAdsets } from './lib/api.js';
-import { turnOffEnhancements as removeEnhancements } from './features/enhancements.js';
-import { convertCarousels as convertCarouselBatch, duplicateAds as duplicateAdBatch } from './features/duplicate.js';
+import { previewCarousels, duplicateAds as duplicateAdBatch } from './features/duplicate.js';
 import { getSyncSettings } from './config.js';
 import { popupUrl, registerBrandTabs } from './brand/tabs.js';
 import { registerPixelScans } from './brand/pixel-scan.js';
@@ -168,16 +167,16 @@ chrome.action.onClicked.addListener(async (tab) => {
 // Progress reporting
 // ---------------------------------------------------------------------------
 
-function progress(message, current, total) {
-  chrome.runtime.sendMessage({ action: 'progress', message, current, total }).catch(() => {});
+function progress(operationId, current, total) {
+  chrome.runtime.sendMessage({ action: 'progress', operationId, current, total }).catch(() => {});
 }
 
-async function askSkip(adId, reason) {
+async function confirmPartialDuplicate(operationId, plan) {
   try {
-    const answer = await chrome.runtime.sendMessage({ action: 'askSkip', adId, reason });
-    return answer?.skip !== false;
+    const answer = await chrome.runtime.sendMessage({ action: 'confirmPartialDuplicate', operationId, plan });
+    return answer?.confirmed === true;
   } catch {
-    return true; // popup closed: skip the ad instead of stalling the batch
+    return false;
   }
 }
 
@@ -315,38 +314,39 @@ const handlers = {
   },
 
   async accountId({ adIds }) {
-    if (!adIds?.length) throw new Error('No ad selected.');
-    const ad = await fetchAd(adIds[0]);
-    return ad.account_id;
+    for (const id of adIds) {
+      try {
+        const ad = await fetchAd(id);
+        if (ad?.id === id && /^\d{1,30}$/.test(ad.account_id)) return ad.account_id;
+      } catch { /* Prefer the next readable selected ad. */ }
+    }
+    throw new Error('Could not identify an ad account from the selected ads.');
   },
 
   async adsets({ accountId, after, statuses }) {
     return listAdsets(accountId, { after, statuses });
   },
 
-  async turnOffEnhancements({ adIds }) {
-    return withApiMutation(() => removeEnhancements(adIds, (current, total) =>
-      progress(`Removing creative enhancements — ad ${current} of ${total}`, current, total),
-    ));
+  async turnOffEnhancements() {
+    throw new Error('Creative replacement is temporarily unavailable while delivery-status review and recovery safeguards are added.');
   },
 
-  async convertCarousels({ adIds, placements }) {
-    return withApiMutation(() => convertCarouselBatch(
-      adIds,
-      placements,
-      (current, total) => progress(`Converting carousel ${current} of ${total}`, current, total),
-      askSkip,
-    ));
+  async convertCarousels() {
+    throw new Error('Creative replacement is temporarily unavailable. Use Review carousel placements to check the selected ads.');
   },
 
-  async duplicateAds({ sourceAdIds, adsetIds }) {
+  async previewCarousels({ adIds, placements }) {
+    return previewCarousels(adIds, placements);
+  },
+
+  async duplicateAds({ sourceAdIds, adsetIds, accountId, operationId }) {
     return withApiMutation(() => duplicateAdBatch(sourceAdIds, adsetIds, (done, total) =>
-      progress(`Duplicating ad ${done} of ${total}`, done, total),
+      progress(operationId, done, total), { accountId, confirmPartial: (plan) => confirmPartialDuplicate(operationId, plan) },
     ));
   },
 };
 
-const creativeActions = new Set(['previews', 'accountId', 'adsets', 'turnOffEnhancements', 'convertCarousels', 'duplicateAds']);
+const creativeActions = new Set(['previews', 'accountId', 'adsets', 'turnOffEnhancements', 'convertCarousels', 'previewCarousels', 'duplicateAds']);
 const libraryActions = new Set(['openBrandLibrary', 'brandContext']);
 
 function isExtensionPage(sender, page) {
@@ -385,12 +385,14 @@ function validate(message) {
       typeof message.accountId !== 'string' || !/^\d{1,30}$/.test(message.accountId))) {
     throw new Error('Select a valid Ads Manager account.');
   }
-  if (['adNames', 'previews', 'accountId', 'turnOffEnhancements', 'convertCarousels'].includes(action) &&
+  if (['adNames', 'previews', 'accountId', 'previewCarousels'].includes(action) &&
       !ids(message.adIds)) throw new Error('Invalid ad selection.');
-  if (action === 'duplicateAds' && (!ids(message.sourceAdIds) || !ids(message.adsetIds))) {
+  if (action === 'duplicateAds' && (!ids(message.sourceAdIds) || !ids(message.adsetIds) ||
+      typeof message.accountId !== 'string' || !/^\d{1,30}$/.test(message.accountId) ||
+      typeof message.operationId !== 'string' || !/^[a-f\d-]{36}$/i.test(message.operationId))) {
     throw new Error('Invalid ad or ad set selection.');
   }
-  if (action === 'convertCarousels' && (!Array.isArray(message.placements) || !message.placements.length ||
+  if (action === 'previewCarousels' && (!Array.isArray(message.placements) || !message.placements.length ||
       !message.placements.every((id) => PLACEMENTS.some((placement) => placement.id === id)))) {
     throw new Error('Invalid carousel placements.');
   }

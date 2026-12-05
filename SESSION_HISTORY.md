@@ -6,6 +6,15 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-05 — v2.6.2 audit remediation preview
+
+- Verified the published v2.6.1 extension at `a63ae8e6` and used the matching production tree from `198101f` as the implementation baseline. Kept the existing local files and prepared the changes on `codex/v2.6.2-audit-remediation`.
+- MAT-002 now separates safe reads from writes before any retry decision. Graph writes and reads with `retry:false` are single-attempt. Ambiguous transport, upstream and response failures produce an unknown outcome. The original evidence shows client resubmission in a fixture. Actual duplicate Meta assets remain unverified.
+- MAT-003 keeps valid source rows and requests confirmation of a reduced duplicate plan. New ads stay PAUSED. MAT-010 scopes progress and confirmation to the active popup operation and checks the extension service-worker sender. MAT-006 retains available preview rows in request order and reports unavailable rows. MAT-001 shares a protected CSV cell encoder while keeping typed numbers and pre-existing CSV structure.
+- MAT-005 blocks both in-place replacement entry points. Read-only carousel placement review remains available and MAT-004 validates every card before conversion. The serial converter and its per-item decisions remain intentional under MAT-008. MAT-009 retains prior and new creative IDs on a partial result. Enhancement readback reports verification independently of application, and a failed post-reuse create no longer triggers a fresh-story create.
+- The isolated v2.6.1 baseline reproduced the Google Tracking details race at 28 passing and one failing browser check. The candidate assertion waits for the three Google evidence rows. Focused Chromium confirmed legitimate confirmation messages, zero writes before approval, safe CSV copy/download, and eventual evidence rendering. The live Chrome connector reported local browser access unavailable for this chat.
+- The collector, native pagination, exact ID persistence, blocker detection, media tools, manifest grants and updater remain outside the production change. MAT-007 remains a measurement decision. P2-01 and P2-03 remain deferred pending native evidence. The preview requires explicit release approval.
+
 ## 2026-12-05 — Published Meta AdOps Toolkit v2.6.1
 
 - Published the verified Unslop refinement and Google Ads detection under tag `v2.6.1` at commit `a63ae8e6dff6fda32ac0a87012c9a94132797caa`. [GitHub release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.6.1)

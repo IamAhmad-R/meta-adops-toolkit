@@ -16,9 +16,9 @@ Runs in your browser. Ads Manager tools use your existing Meta session. Research
 
 | Action | What it does |
 | --- | --- |
-| **Turn off creative enhancements** | Rebuilds each selected ad's creative with **82 enhancement keys opted out**, removes asset-feed audio and promo metadata, drops auto-generated thumbnails, disables multi-share end cards, clears sourcing (site links, catalog items, promo codes). Shows a confirmation first, then reads every new creative back and reports anything Meta did not keep. |
+| **Turn off creative enhancements** | Temporarily unavailable in the v2.6.2 preview while per-ad delivery review and write reconciliation are added. |
 | **Get previews, post IDs and export** | Fetches the shareable preview link, post ID, Instagram permalink, ad set and campaign name for every selected ad. Copy CSV, download CSV, open in Sheets, or **Copy post IDs** as short numeric IDs (one per line). |
-| **Convert carousel to placement assets** | Rebuilds a 4/6/8/10-card carousel so the first half feeds default placements and the second half becomes a vertical carousel for Stories/Reels. Uses `optimization_type: PLACEMENT` and one customization rule per placement. |
+| **Review carousel placements** | Checks a 4/6/8/10-card carousel and reports eligible placement assets. Applying a replacement is temporarily unavailable in the preview. |
 | **Duplicate ads into ad sets** | Creates new ads in one or more target ad sets using the **same creative ID**, so the post and its social proof are reused. Only conversion tracking specs are carried over. Search, filter and group ad sets by campaign. |
 | **Ads Library brand → brand ads** | In Meta Ads Library search results, clicking a brand name — or opening it in a new tab via middle-click, Ctrl/Cmd-click, or right-click — goes to that brand’s Ads Library instead of its Facebook Page, without switching away from the results. Opens the advertiser by Page ID when it can be verified. If the identity is ambiguous, it searches Ad Library for the clicked advertiser’s full name. Toggle in Settings. |
 | **Ads Library media downloads** | Adds a compact Download control to every image, video and carousel card in Meta Ads Library. Saves original/displayed images, HD/SD videos and stitched WebP carousels under `Downloads/AdLibrary/ad-&lt;LibraryID&gt;/`. Quality and carousel output are configured in Settings. |
@@ -29,7 +29,7 @@ Runs in your browser. Ads Manager tools use your existing Meta session. Research
 | **Update from GitHub** | Settings → Updates checks the latest GitHub release. **Update now** downloads the release ZIP, asks you to select the extension folder, verifies the folder and ZIP `manifest.json`, writes the new files and reloads. A manual **Download ZIP** path remains when the folder picker is unavailable. |
 
 **API duplication creates real PAUSED ads**, regardless of the source's status.
-Creative-editing features modify existing ads without changing their status.
+The v2.6.2 preview blocks in-place creative editing.
 
 ---
 
@@ -93,38 +93,26 @@ Use automated collection only where authorized. Ad Library Intelligence reads re
 
 ### Turn off creative enhancements
 
-![Confirmation dialog](docs/screenshots/confirm.png)
-
-- A confirmation lists how many ads are selected before anything runs.
-- Each ad gets a **new creative** with every known Advantage+ creative feature set to
-  `OPT_OUT`, plus the extra cleanups listed above.
-- **Likes and comments:** by default the new creative points at the ad's existing post
-  (`object_story_id`), so engagement stays on the same post. If Meta refuses the reuse,
-  a new post is created and the row is flagged. This can be turned off in Settings.
-- **Read-back:** the extension checks every key it sent. Missing or still-enrolled keys
-  appear under **Not off after the rebuild**. **Copy details** copies the raw JSON.
-
-The confirmation warns that creative changes may reset the learning phase and social
-proof. That is true of any creative replacement, including Ads Manager's own editor.
+The v2.6.2 preview keeps this action disabled while safer delivery-status review and recovery are prepared. Existing enhancement preferences and run history remain available.
 
 ### Get previews, post IDs and export
 
 ![Preview table](docs/screenshots/previews.png)
 
 - Table columns: ad ID, ad name, ad set, campaign, preview link, post ID, Instagram link.
-- **Copy CSV** / **Download CSV** for Sheets or reporting.
+- **Copy CSV** / **Download CSV** for Sheets or reporting. Both protect formula-like text cells and include the available rows if a preview lookup partially fails.
 - **Copy post IDs** copies just the numeric ID (`1538833348267056`), one per line,
   stripping the `pageid_` prefix. Every row also has its own **Copy** button.
 - **Open in Sheets** copies the CSV and opens a new Google Sheet.
 
-### Convert carousel to placement assets
+### Review carousel placements
 
 - Requires a **4, 6, 8 or 10-card** carousel with a call to action.
 - Tick the placements you want: default, Instagram Stories/Reels/profile Reels,
   Facebook Stories/Reels, Audience Network.
 - The first half of the cards becomes the default carousel; the second half becomes the
   vertical carousel for the selected placements.
-- Non-carousel ads are skipped with a prompt instead of failing the batch.
+- The review reports available assets or validation errors per ad. It performs no Meta writes. Ad Library's separate Carousel Stitcher remains available.
 
 ### Duplicate ads into ad sets
 
@@ -136,6 +124,7 @@ proof. That is true of any creative replacement, including Ads Manager's own edi
 - Duplicated ads are created **PAUSED**, even when the source is ACTIVE.
   The source ad and target ad set statuses are not changed.
   These are real API-created ads, not Ads Manager drafts.
+- Review and confirm a reduced batch if a source cannot be retrieved. Unconfirmed write outcomes appear separately. Check Ads Manager before submitting the same item again.
 
 ### Meta Ads Library brand links
 

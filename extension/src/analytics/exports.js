@@ -1,8 +1,4 @@
-const csvCell = (value) => {
-  const text = String(value ?? '');
-  const safe = /^[\s\u200b\ufeff]*[=+\-@]|^[\t\r\n]/.test(text) ? "'" + text : text;
-  return '"' + safe.replaceAll('"', '""') + '"';
-};
+import { csvCell } from '../lib/csv.js';
 
 export function researchCsv({ session, rows }) {
   const columns = ['Library ID', 'Page ID', 'Advertiser', 'Primary text', 'Headline', 'Description', 'CTA',
@@ -13,7 +9,7 @@ export function researchCsv({ session, rows }) {
     ad.headline, ad.description, ad.cta, ad.mediaType, ad.active, ad.start, ad.end, ad.platforms.join(', '),
     ad.destination, ad.repetition, new Date(firstObserved || observedAt).toISOString(), new Date(observedAt).toISOString(),
     session.context.url, ad.provenance, JSON.stringify(ad.copies), JSON.stringify(ad.headlines),
-    JSON.stringify(ad.descriptions), JSON.stringify(ad.assets)])].map((row) => row.map(csvCell).join(',')).join('\r\n');
+    JSON.stringify(ad.descriptions), JSON.stringify(ad.assets)])].map((row) => row.map((value) => csvCell(value, true)).join(',')).join('\r\n');
 }
 
 export function saveFile(name, data, type) {

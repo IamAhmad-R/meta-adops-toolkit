@@ -1,5 +1,6 @@
 // Exercises the Graph client against a fake fetch: version fallback, retry
 // policy, friendly session errors and preview chunking.
+import { rejects } from 'node:assert/strict';
 
 const local = {};
 const session = {};
@@ -16,6 +17,7 @@ globalThis.chrome = {
       set: async (values) => Object.assign(session, values),
       remove: async (key) => delete session[key],
     },
+    sync: { get: async (defaults) => defaults },
   },
 };
 
@@ -31,7 +33,7 @@ let respond = () => ({ status: 200, body: { ok: true } });
 
 globalThis.fetch = async (input, init) => {
   const url = String(input);
-  requests.push({ url, method: init?.method, body: init?.body });
+  requests.push({ url, method: init?.method, body: init?.body, redirect: init?.redirect });
   const { status, body } = respond(url, init);
   return {
     ok: status >= 200 && status < 300,
@@ -41,8 +43,9 @@ globalThis.fetch = async (input, init) => {
   };
 };
 
-const { setToken, clearToken, call, fetchPreviews, createCreative, fetchCreativeState, createDuplicateAd } = await import('../extension/src/lib/api.js');
-const { filterTrackingSpecs } = await import('../extension/src/features/duplicate.js');
+const { setToken, call, fetchPreviews, createCreative, fetchCreativeState, createDuplicateAd, setAdCreative } = await import('../extension/src/lib/api.js');
+const { filterTrackingSpecs, duplicateAds, convertCarousels } = await import('../extension/src/features/duplicate.js');
+const { turnOffEnhancements } = await import('../extension/src/features/enhancements.js');
 
 let passed = 0;
 function test(name, fn) {
@@ -67,18 +70,48 @@ await test("caches the first version Meta accepts", async () => {
   delete local.graphApiVersion;
   respond = (url) => {
     if (url.includes('/v25.0/')) {
-      return { status: 400, body: { error: { message: 'API Unknown: version v25.0 is not supported', code: 100 } } };
+      return { status: 400, body: { error: { message: 'You are calling a deprecated version of the Ads API.', code: 2635 } } };
     }
     return { status: 200, body: { id: 'creative_9' } };
   };
   await setToken('token-a');
-  const result = await call('act_1/adcreatives', { method: 'POST', body: { a: 1 } });
+  const result = await call('1');
   assert(result.id === 'creative_9', 'expected the v24 response');
   assert(local.graphApiVersion === 'v24.0', `cached version was ${local.graphApiVersion}`);
   assert(requests[0].url.includes('/v25.0/'), 'first call should try v25');
   assert(requests[1].url.includes('/v24.0/'), 'second call should try v24');
-  assert(requests[0].method === 'POST', 'POST should be forwarded');
-  assert(requests[0].body === JSON.stringify({ a: 1 }), 'body should be JSON encoded');
+  assert(requests.every(({ method }) => method === 'GET'), 'only a read should fall back');
+});
+
+await test('unsupported fields and retry:false reads do not fall back', async () => {
+  requests = [];
+  respond = () => ({ status: 400, body: { error: { message: 'The requested field is not supported in this version.', code: 100 } } });
+  await rejects(call('1'), /requested field/);
+  assert(requests.length === 1, 'field rejection must not be classified as version rejection');
+  requests = [];
+  respond = () => ({ status: 400, body: { error: { message: 'Deprecated Ads API.', code: 2635 } } });
+  await rejects(call('1', { retry: false }), /Deprecated/);
+  assert(requests.length === 1, 'read opted out of retries must not fall back');
+});
+
+await test('writes are single-submission for explicit version rejection and ambiguous outcomes', async () => {
+  const cases = [
+    ['version rejected', () => ({ status: 400, body: { error: { code: 2635, message: 'Deprecated Ads API.' } } }), 'failed'],
+    ['transport ended', () => { throw new TypeError('Fixture connection closed'); }, 'unknown'],
+    ['server timeout', () => ({ status: 504, body: { error: { code: 100, message: 'Temporary timeout.' } } }), 'unknown'],
+    ['no acknowledgement', () => ({ status: 200, body: {} }), 'unknown'],
+    ['invalid response body', () => ({ status: 200, body: null }), 'unknown'],
+  ];
+  for (const [label, response, outcome] of cases) {
+    requests = [];
+    respond = response;
+    await rejects(createCreative('123', { name: 'Fixture creative' }), (error) => error.outcome === outcome, label);
+    assert(requests.length === 1 && requests[0].redirect === 'error', label + ' must submit once and reject redirects');
+  }
+  requests = [];
+  respond = () => ({ status: 500, body: { error: { is_transient: true } } });
+  await rejects(setAdCreative('123', '456'), (error) => error.outcome === 'unknown');
+  assert(requests.length === 1, 'attach must not replay either');
 });
 
 await test("expired session error clears the token and reads friendly", async () => {
@@ -139,10 +172,11 @@ await test("previews are requested in chunks of 50", async () => {
     };
   };
   const ids = Array.from({ length: 120 }, (_, index) => String(1000 + index));
-  const rows = await fetchPreviews(ids);
+  const { rows, failures } = await fetchPreviews(ids);
   assert(rows.length === 120, `expected 120 rows, saw ${rows.length}`);
   assert(requests.length === 3, `expected 3 chunk calls, saw ${requests.length}`);
   assert(rows[0].__meta === undefined, 'internal __ fields should be stripped');
+  assert(failures.length === 0, 'every requested ad is returned');
 });
 
 await test("preview responses drop the __fb_trace_id__ envelope keys", async () => {
@@ -156,10 +190,26 @@ await test("preview responses drop the __fb_trace_id__ envelope keys", async () 
       __www_request_id__: 'def456',
     },
   });
-  const rows = await fetchPreviews(['111222333444', '555666777888']);
+  const { rows } = await fetchPreviews(['111222333444', '555666777888']);
   assert(rows.length === 2, `expected 2 rows, saw ${rows.length}`);
   assert(rows.every((row) => /^\d+$/.test(row.adId)), 'only numeric ad ids should survive');
   assert(rows[0].__meta === undefined, 'inner __ fields should still be stripped');
+});
+
+await test('preview chunks preserve requested order across an ordinary read rejection', async () => {
+  requests = [];
+  const ids = Array.from({ length: 120 }, (_, index) => String(1000 + index));
+  respond = (url) => {
+    const chunk = new URL(url).searchParams.get('ids').split(',');
+    if (chunk[0] === '1050') return { status: 400, body: { error: { code: 100, message: 'Preview data unavailable.' } } };
+    const returned = Object.fromEntries(chunk.toReversed().map((id) => [id, { name: 'Fixture ' + id }]));
+    return { status: 200, body: returned };
+  };
+  const { rows, failures } = await fetchPreviews(ids);
+  assert(JSON.stringify(rows.map(({ adId }) => adId)) === JSON.stringify([...ids.slice(0, 50), ...ids.slice(100)]),
+    'successful rows must follow submitted order');
+  assert(failures.length === 1 && failures[0].adIds.length === 50, 'the rejected chunk is reported');
+  assert(requests.length === 3, 'the rejected chunk should not be resubmitted');
 });
 
 await test("creative read-back reports OPT_IN and missing keys", async () => {
@@ -167,6 +217,7 @@ await test("creative read-back reports OPT_IN and missing keys", async () => {
   respond = () => ({
     status: 200,
     body: {
+      id: 'creative_1',
       degrees_of_freedom_spec: {
         creative_features_spec: {
           product_extensions: { enroll_status: 'OPT_IN' },
@@ -219,6 +270,73 @@ await test('ACTIVE source creates a PAUSED duplicate without modifying source or
   assert(body.tracking_specs.length === 2 && body.tracking_specs[0]['action.type'].join() === 'offsite_conversion' &&
     body.tracking_specs[1]['action.type'].join() === 'offline_conversion', 'conversion filtering must remain intact');
   assert(JSON.stringify(source) === original, 'source object must not change');
+});
+
+const creative = () => ({
+  id: '2001', account_id: '777', object_story_spec: { page_id: '9911', link_data: {
+    link: 'https://example.invalid/', call_to_action: { type: 'SHOP_NOW' },
+    child_attachments: Array.from({ length: 4 }, (_, index) => ({ image_hash: 'image-' + index })),
+  } },
+});
+const ok = (body) => ({ status: 200, body });
+const reject = (message) => ({ status: 400, body: { error: { code: 100, message } } });
+
+await test('partial duplication needs confirmation and preserves failure and unknown outcomes', async () => {
+  requests = [];
+  respond = (url, init) => {
+    if (init.method === 'POST') throw new TypeError('Fixture lost connection');
+    const id = new URL(url).pathname.split('/').at(-1);
+    return id === '111' ? reject('Source unavailable.') : ok({ id, account_id: '777', creative: { id: '222' } });
+  };
+  let rows = await duplicateAds(['111', '112'], ['333'], undefined, { accountId: '777' });
+  assert(rows[0].stage === 'preflight' && rows[1].outcome === 'skipped', 'unconfirmed reduced plan must stay read-only');
+  assert(requests.every(({ method }) => method === 'GET'), 'do not write before confirmation');
+  requests = [];
+  const steps = [];
+  rows = await duplicateAds(['111', '112'], ['333'], (done, total) => steps.push([done, total]), {
+    accountId: '777',
+    confirmPartial: async ({ eligible, unavailable, targets }) =>
+      eligible.join() === '112' && unavailable[0].sourceAdId === '111' && targets.join() === '333',
+  });
+  assert(rows[0].outcome === 'failed' && rows[1].outcome === 'unknown', 'keep explicit and uncertain failures separate');
+  assert(requests.filter(({ method }) => method === 'POST').length === 1, 'do not retry the uncertain write');
+  assert(JSON.stringify(steps) === '[[1,2],[2,2]]', 'completed item count includes the unavailable source');
+});
+
+await test('carousel keeps the new creative ID if an association is rejected', async () => {
+  requests = [];
+  respond = (url, init) => {
+    if (init.method === 'GET') return ok({ id: '123', creative: creative() });
+    if (url.endsWith('/adcreatives')) return ok({ id: '5001' });
+    return reject('Creative association rejected.');
+  };
+  const [row] = await convertCarousels(['123'], ['default']);
+  assert(row.outcome === 'partial' && row.attachment === 'failed', 'must distinguish creation from association');
+  assert(row.sourceCreativeId === '2001' && row.newCreativeId === '5001', 'keep both creative IDs');
+  assert(requests.length === 3, 'there must be no recovery write');
+});
+
+await test('enhancement readback failure never looks verified', async () => {
+  requests = [];
+  respond = (url, init) => {
+    const id = new URL(url).pathname.split('/').at(-1);
+    if (init.method === 'GET') return id === '123' ? ok({ id, name: 'Fixture', creative: creative() }) : reject('Readback unavailable.');
+    return id === 'adcreatives' ? ok({ id: '5001' }) : ok({ success: true });
+  };
+  const [row] = await turnOffEnhancements(['123']);
+  assert(row.outcome === 'applied' && !row.verified && row.notOff === null, 'a read failure cannot prove opt-outs');
+  assert(requests.length === 4, 'no recovery request');
+});
+
+await test('an ambiguous existing-post create does not fall back to a fresh-story create', async () => {
+  requests = [];
+  respond = (_url, init) => {
+    if (init.method === 'POST') throw new TypeError('Fixture lost connection');
+    return ok({ id: '123', name: 'Fixture', creative: { ...creative(), effective_object_story_id: '9911_10' } });
+  };
+  const [row] = await turnOffEnhancements(['123']);
+  assert(row.outcome === 'unknown' && row.attachment === 'not-attempted', 'record uncertain creation');
+  assert(requests.filter(({ method }) => method === 'POST').length === 1, 'do not create another creative');
 });
 
 globalThis.setTimeout = realSetTimeout;

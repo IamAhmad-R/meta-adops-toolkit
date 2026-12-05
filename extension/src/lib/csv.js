@@ -1,12 +1,19 @@
 import { shortPostId } from './adIds.js';
 
+export function csvCell(value, quote = false) {
+  let text = String(value ?? '');
+  // Only typed finite numbers may bypass text-cell protection.
+  if (!(typeof value === 'number' && Number.isFinite(value)) &&
+      (/^[\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}]*[=+\-@＝＋－＠−]/u.test(text) ||
+       /^[\p{Zs}\p{Default_Ignorable_Code_Point}]*[\t\r\n]/u.test(text))) {
+    text = "'" + text;
+  }
+  return quote || /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
 export function toCsv(rows, columns) {
-  const escape = (value) => {
-    const text = value == null ? '' : String(value);
-    return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-  };
-  const header = columns.map((column) => escape(column.label)).join(',');
-  const body = rows.map((row) => columns.map((column) => escape(column.get(row))).join(','));
+  const header = columns.map((column) => csvCell(column.label)).join(',');
+  const body = rows.map((row) => columns.map((column) => csvCell(column.get(row))).join(','));
   return [header, ...body].join('\r\n');
 }
 
