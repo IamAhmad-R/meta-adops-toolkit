@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { nativeShopifyIds, shopifyPixelMarkup } from './fixtures/shopify-native-pixels.mjs';
 
 export const pixelFixtureUrl = 'https://www.facebook.com/fixture-pixels';
 export const pixelFixture = `<!doctype html><meta charset="utf-8"><title>Product page</title>
@@ -20,6 +21,51 @@ export const pixelFixture = `<!doctype html><meta charset="utf-8"><title>Product
 <a href="https://twitter.com/fixturestore">X</a></footer>`;
 
 export async function pixelBrowserTests({ run, withBrowser, startExtension, serveFixture, until, root }) {
+  await run('Find Brand Ads reports Shopify-native pixels and clears them on website navigation', async () => {
+    await withBrowser(async (browser) => {
+      const { worker, id } = await startExtension(browser);
+      const source = await browser.newPage();
+      const url = pixelFixtureUrl + '-shopify';
+      const next = 'https://graph.facebook.com/fixture-shopify-empty';
+      const loader = 'https://sc-static.net/scevent.min.js';
+      let blocked = 0;
+      await source.setRequestInterception(true);
+      source.on('request', (request) => {
+        if (request.isNavigationRequest() && request.url() === url) {
+          return request.respond({ status: 200, contentType: 'text/html',
+            body: shopifyPixelMarkup() + `<script src="${loader}"></script>` });
+        }
+        if (request.isNavigationRequest() && request.url() === next) {
+          return request.respond({ status: 200, contentType: 'text/html', body: '<title>No pixels</title>' });
+        }
+        if (request.url() === loader) blocked++;
+        return request.abort('blockedbyclient').catch(() => {});
+      });
+      await source.goto(url, { waitUntil: 'domcontentloaded' });
+      assert.equal(blocked, 1);
+      const tab = await worker.evaluate(async (url) => (await chrome.tabs.query({ url }))[0], url);
+      const badge = () => worker.evaluate((tabId) => chrome.action.getBadgeText({ tabId }), tab.id);
+      const popup = await browser.newPage();
+      await popup.goto(`chrome-extension://${id}/ui/popup.html?navigation=1`);
+      await popup.waitForFunction(() => document.querySelector('main h1')?.textContent === 'Choose a workspace');
+      await popup.evaluate(async (tab) => (await import('./find-brand.js')).attachFindBrand(tab), tab);
+      await popup.waitForFunction(() => document.querySelector('#trackingSummary').textContent === '4 of 6 ad platforms detected');
+      await until(async () => await badge() === '4', 'four native Shopify advertising platforms');
+      assert.equal(await popup.$eval('#trackingDetails', (details) => details.open), false);
+      assert.deepEqual((await popup.$$eval('#brandDetectedRows .brand-row', (rows) =>
+        rows.map((row) => row.dataset.platform))).sort(), ['google', 'meta', 'snapchat', 'tiktok']);
+      await popup.click('#trackingDetails summary');
+      await popup.waitForFunction((expected) => Object.entries(expected).every(([platform, id]) =>
+        document.querySelector(`#trackingEvidence [data-platform="${platform}"]`)?.textContent.includes(id)), {}, nativeShopifyIds);
+      const details = await popup.$eval('#trackingEvidence [data-platform="snapchat"]', (row) => row.textContent);
+      assert.match(details, /Shopify Web Pixels configuration/);
+      assert.doesNotMatch(details, /Activity observed|Resource timing/);
+      assert.ok(await popup.$('#trackingEvidence [data-platform="merchantCenter"] button[aria-label^="Copy Google Merchant Center ID"]'));
+      await source.goto(next, { waitUntil: 'domcontentloaded' });
+      await until(async () => await badge() === '', 'Shopify badge clears on navigation');
+    });
+  });
+
   await run('Find Brand Ads groups multiple Google Ads IDs once and excludes Google analytics tags from the badge', async () => {
     await withBrowser(async (browser) => {
       const { worker, id } = await startExtension(browser);

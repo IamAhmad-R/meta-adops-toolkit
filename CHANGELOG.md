@@ -5,6 +5,7 @@
 - Retry interrupted GitHub downloads automatically and show progress from received bytes and completed writes.
 - Skip byte-identical files, reuse directory handles and write up to four distinct paths concurrently.
 - Verify installation before reloading. Recover interrupted updates in the same folder and clean up only previously verified, unchanged managed files.
+- Detect the Snapchat Ads app's Shopify configuration and Google Merchant Center destinations in Tracking Details even when trackers cannot load.
 - Chrome permissions and third-party dependencies remain unchanged.
 
 ## v2.6.2

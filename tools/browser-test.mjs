@@ -463,6 +463,8 @@ async function waitForSelection(page, text) {
 
 async function run(name, task) {
   if (process.argv.includes('--updater') && !name.startsWith('settings updater:')) return;
+  if (process.argv.includes('--shopify-native') && !name.startsWith('Find Brand Ads reports Shopify-native')) return;
+  if (process.argv.includes('--shopify-blockers') && name !== 'Native Shopify pixel blocker replay') return;
   if (process.argv.includes('--remediation') && !name.startsWith('real popup: remediation') &&
       !name.startsWith('Find Brand Ads groups multiple Google Ads IDs')) return;
   if (process.argv.includes('--pixel-audit') && name !== 'Matched pixel popup benchmark') return;
@@ -506,6 +508,10 @@ if (process.argv.includes('--pixel-storefronts')) {
 if (process.argv.includes('--google-ads-blockers')) {
   const { replayStorefronts } = await import('./pixel-storefront-replay.mjs');
   await run('Google Ads evidence with uBO Lite', () => replayStorefronts({ root: ROOT, withBrowser, serveFixture, until }, true));
+}
+if (process.argv.includes('--shopify-blockers')) {
+  const { replayNativeShopify } = await import('./pixel-storefront-replay.mjs');
+  await run('Native Shopify pixel blocker replay', () => replayNativeShopify({ root: ROOT, withBrowser, serveFixture, until }));
 }
 if (process.argv.includes('--google-ads-benchmark')) {
   const { comparePixelPopup } = await import('./pixel-popup-benchmark.mjs');

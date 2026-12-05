@@ -4,11 +4,12 @@ export function inspectPixels(expectedOrigin, previousScripts = false) {
   if (location.origin !== expectedOrigin) return { unavailable: true };
   const scriptCount = document.scripts.length;
   const resourcesOnly = previousScripts === true || previousScripts === scriptCount;
-  const pixels = Object.fromEntries(['meta', 'tiktok', 'linkedin', 'google', 'snapchat', 'x', 'ga4', 'gtm', 'googleTag']
+  const pixels = Object.fromEntries(['meta', 'tiktok', 'linkedin', 'google', 'snapchat', 'x', 'ga4', 'gtm', 'googleTag', 'merchantCenter']
     .map((platform) => [platform, { ids: new Set(), evidence: new Set(), events: new Set() }]));
   const formats = {
     meta: /^\d{5,30}$/, linkedin: /^\d{3,20}$/, tiktok: /^[A-Z0-9]{12,32}$/i,
     google: /^AW-\d{5,20}$/i, ga4: /^G-[A-Z0-9]{4,20}$/i, gtm: /^GTM-[A-Z0-9]{4,16}$/i, googleTag: /^GT-[A-Z0-9]{4,20}$/i,
+    merchantCenter: /^MC-[A-Z0-9]{4,20}$/i,
     snapchat: /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i,
     x: /^[a-z0-9]{5,12}$/i,
   };
@@ -90,7 +91,7 @@ export function inspectPixels(expectedOrigin, previousScripts = false) {
   }
   function shopifyConfig(text) {
     if (!text.includes('window.webPixelsManager.init(') || !text.includes('web-pixels-manager')) return;
-    const start = /\bwebPixelsConfigList\s*:\s*\[/.exec(text);
+    const start = /(?:\bwebPixelsConfigList\b|["']webPixelsConfigList["'])\s*:\s*\[/.exec(text);
     if (!start) return;
     const offset = start.index + start[0].length - 1;
     let depth = 0;
@@ -102,33 +103,57 @@ export function inspectPixels(expectedOrigin, previousScripts = false) {
       if (quoted) continue;
       if (char === '[') depth += 1;
       if (char !== ']' || --depth !== 0) continue;
-      try {
-        for (const record of JSON.parse(text.slice(offset, i + 1)).slice(0, 48)) {
-          if (record?.type !== 'APP' || typeof record.configuration !== 'string' || record.configuration.length > 4096) continue;
-          let config;
-          try { config = JSON.parse(record.configuration); }
-          catch { continue; }
-          if (config?.pixel_type === 'facebook_pixel' && typeof config.pixel_id === 'string' && formats.meta.test(config.pixel_id)) {
-            add('meta', 'shopify', config.pixel_id);
-          }
-          // The official TikTok Shopify app supplies pixelCode in its app pixel record.
-          if (record.apiClientId === 4383523 && typeof config?.pixelCode === 'string' && formats.tiktok.test(config.pixelCode)) {
-            add('tiktok', 'shopify', config.pixelCode);
-          }
-          // Google & YouTube serializes its tag list inside the app configuration.
-          if (record.apiClientId === 1780363 && typeof config?.config === 'string') {
-            let google;
-            try { google = JSON.parse(config.config); }
-            catch { continue; }
-            if (Array.isArray(google?.google_tag_ids)) {
-              for (const id of google.google_tag_ids.slice(0, 32)) googleId(id, 'shopify');
-            }
-          }
-        }
-      } catch { /* An incomplete or malformed list is never executed. */ }
+      let records;
+      try { records = JSON.parse(text.slice(offset, i + 1)); }
+      catch { incomplete = true; return; }
+      if (records.length > 48) incomplete = true;
+      for (const record of records.slice(0, 48)) {
+        if (record?.type !== 'APP') continue;
+        const client = record.apiClientId;
+        if (typeof client !== 'number' && typeof client !== 'string') continue;
+        const app = String(client);
+        if (!['2329312', '4383523', '2556259', '1780363'].includes(app)) continue;
+        const config = shopifySettings(record.configuration);
+        if (!config) continue;
+        if (app === '2329312' && config.pixel_type === 'facebook_pixel') shopifyId('meta', config.pixel_id);
+        if (app === '4383523') shopifyId('tiktok', config.pixelCode);
+        if (app === '2556259') shopifyId('snapchat', config.pixelId);
+        if (app === '1780363') shopifyGoogle(shopifySettings(config.config));
+      }
       return;
     }
     incomplete = true;
+  }
+  function shopifySettings(value) {
+    for (let depth = 0; depth < 2 && typeof value === 'string'; depth++) {
+      if (value.length > 4096) { incomplete = true; return null; }
+      try { value = JSON.parse(value); }
+      catch { incomplete = true; return null; }
+    }
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  }
+  function shopifyId(platform, id) {
+    if (typeof id === 'string' && formats[platform].test(id)) add(platform, 'shopify', id);
+  }
+  function shopifyGoogle(config) {
+    if (Array.isArray(config?.google_tag_ids)) {
+      for (const id of config.google_tag_ids.slice(0, 32)) {
+        googleId(id, 'shopify');
+        shopifyId('merchantCenter', id);
+      }
+    }
+    if (!Array.isArray(config?.gtag_events)) return;
+    for (const event of config.gtag_events.slice(0, 32)) {
+      if (typeof event?.type !== 'string') continue;
+      const destinations = Array.isArray(event.action_label) ? event.action_label.slice(0, 16) : [event.action_label];
+      for (const value of destinations) {
+        if (typeof value !== 'string' || value.length > 104) continue;
+        // Conversion labels are never exported, even when stored with a destination.
+        const ads = /^(AW-\d{5,20})(?:\/[\w-]{1,80})?$/i.exec(value);
+        googleId(ads ? ads[1] : value, 'shopify');
+        shopifyId('merchantCenter', value);
+      }
+    }
   }
   function destinations(text, argument, evidence) {
     const options = /^\s*,\s*\{/.exec(text);

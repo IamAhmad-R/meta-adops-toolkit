@@ -4,6 +4,7 @@ import { inspectPixels, inspectPixelRuntime } from '../extension/src/brand/pixel
 import { inspectWebsite } from '../extension/src/brand/website.js';
 import { socialProfile, websiteIdentity } from '../extension/src/brand/identity.js';
 import { platformUrl, pixelState } from '../extension/src/brand/platforms.js';
+import { nativeShopifyApps, nativeShopifyIds, shopifyPixelApp, shopifyPixelMarkup } from './fixtures/shopify-native-pixels.mjs';
 
 const source = 'https://store.example/';
 const snapId = 'ec6da5b8-5bd8-4300-95b5-3bc828ada61e';
@@ -132,6 +133,43 @@ assert.deepEqual(ids(scanWith('<script>const other = ' + JSON.stringify(shopifyR
 assert.deepEqual(ids(scanWith('<script>const other = ' + JSON.stringify(shopifyRecords) + ';</script>'), 'google'), []);
 assert.equal(pixelState(scanWith('<script src="https://analytics.tiktok.com/i18n/pixel/events.js"></script>').platforms.tiktok), 'possible');
 assert.equal(pixelState(scanWith('<main>No evidence is exposed</main>').platforms.tiktok), 'absent');
+
+const nativeShopify = scanWith(shopifyPixelMarkup());
+for (const [platform, expected] of Object.entries(nativeShopifyIds)) {
+  assert.deepEqual(ids(nativeShopify, platform), [expected]);
+  assert.deepEqual(evidence(nativeShopify, platform), ['shopify']);
+  assert.equal(nativeShopify.platforms[platform].events.length, 0);
+}
+assert.doesNotMatch(JSON.stringify(nativeShopify), /fixture-not-exported|action_label|apiClientId/);
+
+const nestedShopify = scanWith(shopifyPixelMarkup([
+  { ...shopifyPixelApp(2556259, { pixelId: nativeShopifyIds.snapchat }), configuration: '{malformed' },
+  shopifyPixelApp(9999, { pixelId: snapId }),
+  { ...shopifyPixelApp(2556259, { pixelId: snapId }, 'LAX'), type: 'CUSTOM' },
+  shopifyPixelApp(9999, { pixel_type: 'facebook_pixel', pixel_id: '12345678901234' }),
+  { ...shopifyPixelApp('2556259', { pixelId: nativeShopifyIds.snapchat.toUpperCase() }, 'LAX'),
+    configuration: JSON.stringify(JSON.stringify({ pixelId: nativeShopifyIds.snapchat.toUpperCase() })) },
+  shopifyPixelApp(2556259, { pixelId: snapId }),
+  { ...shopifyPixelApp(1780363, {}), configuration: {
+    config: JSON.stringify(JSON.stringify({ google_tag_ids: ['MC-TESTTAG01'], gtag_events: [
+      { type: 'purchase', action_label: 'AW-410000030/local-label' },
+      { type: 'purchase', action_label: ['MC-TESTTAG02', 'not-MC-FAKE1'] },
+      { type: 'purchase', unrelated: 'MC-FAKE2' },
+    ] })),
+  } },
+], { quoted: true }) + `<script>snaptr('init', '${snapId}');</script>`);
+assert.deepEqual(ids(nestedShopify, 'snapchat'), [nativeShopifyIds.snapchat, snapId]);
+assert.deepEqual(evidence(nestedShopify, 'snapchat'), ['shopify', 'initialization']);
+assert.deepEqual(ids(nestedShopify, 'meta'), []);
+assert.deepEqual(ids(nestedShopify, 'google'), ['AW-410000030']);
+assert.deepEqual(ids(nestedShopify, 'merchantCenter'), ['MC-TESTTAG01', 'MC-TESTTAG02']);
+assert.equal(nestedShopify.incomplete, true);
+const ordinary = scanWith(shopifyPixelMarkup([nativeShopifyApps[3]]).replace('"type":"APP"', '"type":APP') +
+  `<script>const unrelated = '${nativeShopifyIds.snapchat}'; gtag('config','MC-TESTTAG01'); fbq('init','123456789');</script>`);
+assert.deepEqual(ids(ordinary, 'snapchat'), []);
+assert.deepEqual(ids(ordinary, 'merchantCenter'), []);
+assert.deepEqual(ids(ordinary, 'meta'), ['123456789']);
+assert.equal(ordinary.incomplete, true);
 
 const variables = scanWith(`<script>
   const first = '${regressionMeta}'; const second = '${regressionTikTok}';

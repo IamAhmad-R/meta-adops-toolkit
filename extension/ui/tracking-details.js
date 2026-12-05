@@ -3,7 +3,7 @@ import { element, icon } from './research-panel.js';
 
 const platformLabels = { meta: 'Meta Pixel', tiktok: 'TikTok Pixel', linkedin: 'LinkedIn Insight Tag',
   google: 'Google Ads tag', snapchat: 'Snapchat Pixel', x: 'X Pixel', ga4: 'Google Analytics 4', gtm: 'Google Tag Manager',
-  googleTag: 'Google tag' };
+  googleTag: 'Google tag', merchantCenter: 'Google Merchant Center' };
 const sources = { initialization: 'Inline initialization', configuration: 'Tag configuration', loader: 'Loader',
   request: 'Resource timing', reference: 'Tracking markup', deferred: 'Consent-gated markup', initializer: 'Initializer without a confirmed ID',
   shopify: 'Shopify Web Pixels configuration', runtime: 'Page initialization data' };
@@ -128,7 +128,7 @@ export function mountTracking({ tab, documentId, restricted, rows, details }) {
       if (focus) details.querySelector('summary').focus({ preventScroll: true });
       return;
     }
-    for (const platform of [...rows.keys(), 'ga4', 'gtm', 'googleTag']) {
+    for (const platform of [...rows.keys(), 'ga4', 'gtm', 'googleTag', 'merchantCenter']) {
       const record = latest.platforms[platform];
       if (!record?.evidence.length) continue;
       const row = element('div', null, { class: 'tracking-evidence-row', 'data-platform': platform });
