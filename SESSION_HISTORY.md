@@ -6,6 +6,13 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-05 — Published Meta AdOps Toolkit v2.6.2
+
+- Fast-forwarded main over the verified remediation branch and published `v2.6.2` at `954c5489ef316444629555d892b44796309b8b5f`. Graph writes are single-submission, uncertain outcomes require Ads Manager review, and reduced duplicate plans need explicit confirmation. Live creative replacement is temporarily disabled. Read-only carousel placement review, the serial carousel flow, and existing media and collection tools remain available. [GitHub release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.6.2)
+- The final release-source checks passed `npm run check`, `npm test`, `npm run test:brand`, all 30 Chromium checks, the original audit harness, nine independent functional probes, and public HTML replay across no blocker and all three uBO Lite modes. The audit fixture measured client submission behavior. Authenticated live verification remains outstanding, and fixture runs performed no live Meta mutations. MAT-007 restore optimization remains deferred based on the measured 80 MiB restore, and MAT-008 carousel serialization remains intentional.
+- Rebuilt the 99-file, 265,062-byte ZIP from the tag using the preview entry timestamp. The archive is byte-for-byte identical to the preview. The SHA-256 is `8ecbd4793d287d0bce5983d4b00cd814ffd9cdf359df52a494b42dd3a5e65c2c`. The downloaded GitHub ZIP passed CRC, exact tagged-file verification and integrity checks against the published sidecar and GitHub digest. It contains only the production allowlist. The manifest differs from v2.6.1 only in version. [ZIP](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.6.2/meta-adops-toolkit-2.6.2.zip) · [SHA-256 file](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.6.2/meta-adops-toolkit-2.6.2.zip.sha256)
+- Installed the downloaded package in isolated Chromium. The v2.6.1 updater accepted the real GitHub metadata, ZIP length, digest and package manifest. This follow-up records verification without changing the tagged production tree.
+
 ## 2026-12-05 — v2.6.2 audit remediation preview
 
 - Verified the published v2.6.1 extension at `a63ae8e6` and used the matching production tree from `198101f` as the implementation baseline. Kept the existing local files and prepared the changes on `codex/v2.6.2-audit-remediation`.
