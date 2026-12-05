@@ -16,20 +16,20 @@ Runs in your browser. Ads Manager tools use your existing Meta session. Research
 
 | Action | What it does |
 | --- | --- |
-| **Turn off creative enhancements** | Temporarily unavailable in v2.6.2 while per-ad delivery review and write reconciliation are added. |
+| **Turn off creative enhancements** | Temporarily unavailable while per-ad delivery review and write reconciliation are added. |
 | **Get previews, post IDs and export** | Fetches the shareable preview link, post ID, Instagram permalink, ad set and campaign name for every selected ad. Copy CSV, download CSV, open in Sheets, or **Copy post IDs** as short numeric IDs (one per line). |
 | **Review carousel placements** | Checks a 4/6/8/10-card carousel and reports eligible placement assets. Applying a replacement is temporarily unavailable. |
 | **Duplicate ads into ad sets** | Creates new ads in one or more target ad sets using the **same creative ID**, so the post and its social proof are reused. Only conversion tracking specs are carried over. Search, filter and group ad sets by campaign. |
 | **Ads Library brand → brand ads** | In Meta Ads Library search results, clicking a brand name — or opening it in a new tab via middle-click, Ctrl/Cmd-click, or right-click — goes to that brand’s Ads Library instead of its Facebook Page, without switching away from the results. Opens the advertiser by Page ID when it can be verified. If the identity is ambiguous, it searches Ad Library for the clicked advertiser’s full name. Toggle in Settings. |
 | **Ads Library media downloads** | Adds a compact Download control to every image, video and carousel card in Meta Ads Library. Saves original/displayed images, HD/SD videos and stitched WebP carousels under `Downloads/AdLibrary/ad-&lt;LibraryID&gt;/`. Quality and carousel output are configured in Settings. |
 | **Ad Library Intelligence** | Analyze 100, 500 or 1,000 unique ads per saved sample. Explore creatives, advertiser activity, ad copy, headlines, landing pages and launch trends. |
-| **Find Brand Ads** | From a brand website, open Meta (Facebook and Instagram), TikTok, LinkedIn, Google, Snapchat or X. Confirmed tags appear first, with Copy ID beside the identifier and one badge count per platform. Google Ads can be detected from recognized Shopify and Google configuration even when tracking requests are blocked. Run bounded Meta discovery and save confirmed Page mappings locally. See [Find Brand Ads](docs/find-brand-ads.md). |
+| **Find Brand Ads** | From a brand website, open Meta (Facebook and Instagram), TikTok, LinkedIn, Google, Snapchat or X. Confirmed tags appear first, with Copy ID beside the identifier and one badge count per platform. Tracking Details includes recognized Shopify configuration for Meta, TikTok, Snapchat and Google, including Merchant Center destinations. Run bounded Meta discovery and save confirmed Page mappings locally. See [Find Brand Ads](docs/find-brand-ads.md). |
 | **Column Preset Manager** | Capture reporting columns into a draft, keep saved views at the top of the dropdown, discover metrics for the open account, and preview what can be transferred before applying. |
 | **Active Budget Calculator** | Review configured campaign and ad set budgets by day, lifetime, and budget type, then export the breakdown. |
-| **Update from GitHub** | Settings → Updates checks the latest GitHub release. **Update now** downloads the release ZIP, asks you to select the extension folder, verifies the folder and ZIP `manifest.json`, writes the new files and reloads. A manual **Download ZIP** path remains when the folder picker is unavailable. |
+| **Update from GitHub** | Settings → Updates checks the latest GitHub release. **Update now** verifies the ZIP, writes changed files in the selected extension folder and verifies the installation before reloading. **Recover previous update** restores an interrupted installation. **Download ZIP** remains available when the folder picker is unavailable. |
 
 **API duplication creates real PAUSED ads**, regardless of the source's status.
-v2.6.2 temporarily blocks in-place creative editing.
+In-place creative editing is temporarily unavailable.
 
 ---
 
@@ -93,7 +93,7 @@ Use automated collection only where authorized. Ad Library Intelligence reads re
 
 ### Turn off creative enhancements
 
-v2.6.2 keeps this action disabled while safer delivery-status review and recovery are prepared. Existing enhancement preferences and run history remain available.
+This action remains disabled while safer delivery-status review and recovery are prepared. Existing enhancement preferences and run history remain available.
 
 ### Get previews, post IDs and export
 

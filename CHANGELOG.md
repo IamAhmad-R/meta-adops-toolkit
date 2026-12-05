@@ -1,6 +1,6 @@
 # Changelog
 
-## v2.6.3 (preview)
+## v2.6.3
 
 - Retry interrupted GitHub downloads automatically and show progress from received bytes and completed writes.
 - Skip byte-identical files, reuse directory handles and write up to four distinct paths concurrently.
