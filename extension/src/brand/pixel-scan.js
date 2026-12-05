@@ -13,7 +13,8 @@ function merge(first, second) {
 }
 
 function withRuntime(result, runtime) {
-  const formats = { meta: /^\d{5,30}$/, tiktok: /^[A-Z0-9]{12,32}$/, x: /^[a-z0-9]{5,12}$/ };
+  const formats = { meta: /^\d{5,30}$/, tiktok: /^[A-Z0-9]{12,32}$/, x: /^[a-z0-9]{5,12}$/,
+    google: /^AW-\d{5,20}$/, ga4: /^G-[A-Z0-9]{4,20}$/, googleTag: /^GT-[A-Z0-9]{4,20}$/ };
   if (result.unavailable) return result;
   if (!runtime || runtime.unavailable) return { ...result, runtimeIncomplete: true };
   for (const [key, format] of Object.entries(formats)) {

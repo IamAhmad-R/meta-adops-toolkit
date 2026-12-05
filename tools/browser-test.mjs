@@ -453,7 +453,11 @@ async function waitForSelection(page, text) {
 async function run(name, task) {
   if (process.argv.includes('--pixel-audit') && name !== 'Matched pixel popup benchmark') return;
   if (process.argv.includes('--pixel-storefronts') && name !== 'Public storefront markup with uBO Lite') return;
+  if (process.argv.includes('--google-ads-blockers') && name !== 'Google Ads evidence with uBO Lite') return;
+  if (process.argv.includes('--google-ads-benchmark') && name !== 'Three-build Google Ads popup benchmark') return;
   if (process.argv.includes('--ui-audit') && name !== 'Matched extension UI audit') return;
+  if (process.argv.some((arg) => ['--unslop-before', '--unslop-preview', '--unslop-benchmark', '--unslop-final'].includes(arg)) &&
+      name !== 'Unslop UI evidence') return;
   if (process.argv.includes('--brand-discovery') && !name.startsWith('Find Brand Ads')) return;
   if (process.argv.includes('--research-shadow') && name !== 'Research response shadow experiment') return;
   if (process.argv.some((arg) => ['--research-phase2-benchmark', '--research-growing-benchmark', '--research-boundary-benchmark'].includes(arg)) &&
@@ -469,6 +473,10 @@ async function run(name, task) {
   }
 }
 
+if (process.argv.some((arg) => ['--unslop-before', '--unslop-preview', '--unslop-benchmark', '--unslop-final'].includes(arg))) {
+  const { captureUnslop } = await import('./unslop-audit.mjs');
+  await run('Unslop UI evidence', () => captureUnslop({ root: ROOT, withBrowser, startExtension, serveFixture, delay }));
+}
 if (process.argv.includes('--ui-audit')) {
   const { compareUI } = await import('./ui-release-audit.mjs');
   await run('Matched extension UI audit', () => compareUI({ root: ROOT, withBrowser, startExtension, serveFixture }));
@@ -480,6 +488,18 @@ if (process.argv.includes('--pixel-audit')) {
 if (process.argv.includes('--pixel-storefronts')) {
   const { replayStorefronts } = await import('./pixel-storefront-replay.mjs');
   await run('Public storefront markup with uBO Lite', () => replayStorefronts({ root: ROOT, withBrowser, serveFixture, until }));
+}
+if (process.argv.includes('--google-ads-blockers')) {
+  const { replayStorefronts } = await import('./pixel-storefront-replay.mjs');
+  await run('Google Ads evidence with uBO Lite', () => replayStorefronts({ root: ROOT, withBrowser, serveFixture, until }, true));
+}
+if (process.argv.includes('--google-ads-benchmark')) {
+  const { comparePixelPopup } = await import('./pixel-popup-benchmark.mjs');
+  const output = join(ROOT, 'analysis', 'google-ads-verification', 'benchmark');
+  const baseline = join(ROOT, 'analysis', 'pixel-release-verification', 'github-download-v2.6.0', 'unpacked');
+  const preview = join(ROOT, 'analysis', 'unslop-preview', 'unpacked-preview');
+  await run('Three-build Google Ads popup benchmark', () =>
+    comparePixelPopup({ root: ROOT, withBrowser, startExtension, serveFixture, delay }, { output, baseline, baselineVersion: '2.6.0', preview }));
 }
 
 await run('real popup: Paused wins over a stale All response and creates only PAUSED ads', async () => {

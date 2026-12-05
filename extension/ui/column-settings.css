@@ -22,6 +22,7 @@
 .cp-table-wrap th { color: var(--muted); font-size: .83rem; }
 .cp-table-wrap td:nth-child(2) { min-width: 112px; }
 .cp-table-wrap td:nth-child(4) { min-width: 130px; color: var(--muted); }
+.cp-table-wrap :is(th, td):nth-child(5) { text-align: end; font-variant-numeric: tabular-nums; }
 .cp-table-wrap td:first-child { white-space: nowrap; }
 .cp-table-wrap .cp-group { background: var(--raised); color: var(--muted); font-size: var(--label-size); font-weight: 600; }
 .cp-group td { padding: 6px 8px; }

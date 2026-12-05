@@ -20,6 +20,56 @@ export const pixelFixture = `<!doctype html><meta charset="utf-8"><title>Product
 <a href="https://twitter.com/fixturestore">X</a></footer>`;
 
 export async function pixelBrowserTests({ run, withBrowser, startExtension, serveFixture, until, root }) {
+  await run('Find Brand Ads groups multiple Google Ads IDs once and excludes Google analytics tags from the badge', async () => {
+    await withBrowser(async (browser) => {
+      const { worker, id } = await startExtension(browser);
+      const output = join(root, 'analysis', 'google-ads-verification', 'screenshots');
+      const capture = process.argv.includes('--pixel-screenshots');
+      if (capture) mkdirSync(output, { recursive: true });
+      for (const withAds of [true, false]) {
+        const url = pixelFixtureUrl + (withAds ? '-google-ads' : '-google-analytics');
+        const source = await browser.newPage();
+        // Computed values keep the Google Ads evidence exclusive to the MAIN-world queue.
+        await serveFixture(source, `<!doctype html><title>Northwind Store</title><script>
+          const command = ['con', 'fig'].join('');
+          const tag = (number) => 'AW-' + number;
+          window.dataLayer = [[command, 'G-TEST1234'], [command, 'GT-TEST123']];
+          ${withAds ? "dataLayer.push([command, tag(410000001)], [command, tag(410000002)]);" : ''}
+        </script><script src="https://www.googletagmanager.com/gtm.js?id=GTM-TEST123"></script>`, url,
+        { navHost: 'https://www.facebook.com/' });
+        const tab = await worker.evaluate(async (url) => (await chrome.tabs.query({ url }))[0], url);
+        const popup = await browser.newPage();
+        await popup.goto(`chrome-extension://${id}/ui/popup.html?navigation=1`);
+        await popup.waitForFunction(() => document.querySelector('main h1')?.textContent === 'Choose a workspace');
+        await popup.evaluate(async (tab) => (await import('./find-brand.js')).attachFindBrand(tab), tab);
+        const count = withAds ? 1 : 0;
+        await popup.waitForFunction((count) => document.querySelector('#trackingSummary')?.textContent === count + ' of 6 ad platforms detected', {}, count);
+        const badge = () => worker.evaluate((id) => chrome.action.getBadgeText({ tabId: id }), tab.id);
+        await until(async () => await badge() === (count ? '1' : ''), 'Google-only native badge');
+        assert.deepEqual(await popup.$$eval('#brandDetectedRows .brand-row', (rows) => rows.map((row) => row.dataset.platform)),
+          withAds ? ['google'] : []);
+        assert.equal(await popup.$eval('#brandUndetected', (panel) => panel.open), false);
+        if (capture && withAds) {
+          for (const theme of ['light', 'dark']) {
+            await popup.evaluate((theme) => chrome.storage.local.set({ adLibraryTheme: theme }), theme);
+            await popup.waitForFunction((theme) => document.documentElement.dataset.theme === theme, {}, theme);
+            for (const width of [380, 440]) {
+              await popup.setViewport({ width, height: 550, deviceScaleFactor: 1 });
+              await popup.screenshot({ path: join(output, `google-ads-${theme}-${width}.png`) });
+            }
+          }
+        }
+        await popup.click('#trackingDetails summary');
+        const details = await popup.$eval('#trackingEvidence', (panel) => panel.textContent);
+        for (const value of ['Google Analytics 4', 'Google Tag Manager', 'Google tag']) assert.ok(details.includes(value), value);
+        if (withAds) {
+          assert.match(details, /Page initialization data/);
+          assert.match(details, /AW-410000001/);
+          assert.match(details, /AW-410000002/);
+        } else assert.doesNotMatch(details, /Google Ads tag|AW-/);
+      }
+    });
+  });
   await run('Find Brand Ads renders local pixel evidence, preferences and accessible overflow', async () => {
     await withBrowser(async (browser) => {
       const { worker, id } = await startExtension(browser);
@@ -52,9 +102,11 @@ export async function pixelBrowserTests({ run, withBrowser, startExtension, serv
         };
       });
       await popup.evaluate(async (tab) => (await import('./find-brand.js')).attachFindBrand(tab), testTab);
-      await popup.waitForFunction(() => document.querySelector('#brandPixelStatus')?.textContent === 'Detecting pixels…');
+      await popup.waitForFunction(() => document.querySelector('#brandPixelStatus')?.textContent === 'Detecting pixels');
       assert.equal(await popup.$$eval('.brand-open', (buttons) => buttons.length), 6);
       assert.equal(await popup.$eval('#trackingDetails', (detail) => detail.open), false);
+      await popup.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+      assert.equal(await popup.$eval('#brandPixelStatus', (status) => getComputedStyle(status, '::after').animationName), 'none');
       await until(() => worker.evaluate(() => Boolean(globalThis.initialPixelGate)), 'worker pixel probe');
       await worker.evaluate(() => { globalThis.initialPixelGate(); });
       await popup.waitForFunction(() => document.getElementById('trackingSummary')?.textContent === '4 of 6 ad platforms detected');
@@ -65,6 +117,14 @@ export async function pixelBrowserTests({ run, withBrowser, startExtension, serv
       await until(async () => await badge() === '4', 'badge counts unique advertising platforms');
       assert.equal(await popup.$eval('[data-platform="x"] .brand-row-detail', (node) => node.textContent), '@fixturestore');
       assert.equal(await popup.$eval('.brand-state', (state) => state.dataset.state), 'search');
+      await popup.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', {
+        configurable: true, value: async (value) => { globalThis.brandCopiedPixel = value; },
+      }));
+      const launcherCopy = '[aria-label="Copy Meta Pixel ID 111222333444555 from launcher"]';
+      await popup.click(launcherCopy);
+      await popup.waitForFunction(() => document.getElementById('brandCopyStatus').textContent === 'Pixel ID copied');
+      assert.equal(await popup.evaluate(() => brandCopiedPixel), '111222333444555');
+      assert.equal(await popup.$eval(launcherCopy, (button) => button.dataset.copyState), 'done');
       await popup.click('#trackingDetails summary');
       const copy = '[aria-label="Copy Meta Pixel ID 111222333444555"]';
       await popup.waitForSelector(copy);
@@ -95,7 +155,7 @@ export async function pixelBrowserTests({ run, withBrowser, startExtension, serv
           assert.equal(new Set(geometry).size, 1);
           assert.ok(await popup.$eval('#platforms', (rows) => rows.scrollWidth <= rows.clientWidth));
           assert.ok(await popup.$$eval('.brand-row', (rows) => rows.every((row) =>
-            row.querySelector('.brand-row-detail span').getBoundingClientRect().right <= row.querySelector('.brand-row-states').getBoundingClientRect().left)));
+            row.querySelector('.brand-row-copy').getBoundingClientRect().right <= row.querySelector('.brand-open').getBoundingClientRect().left)));
           const glyphs = await popup.$$eval('#brandDetectedRows .brand-pixel-glyph', (items) => items.map((item) => ({
             size: item.offsetWidth, radius: getComputedStyle(item).borderRadius, fill: getComputedStyle(item).backgroundColor,
             color: getComputedStyle(item).color,

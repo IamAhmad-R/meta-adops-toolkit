@@ -2,7 +2,8 @@ import { pixelState, detectedPixel } from '../src/brand/platforms.js';
 import { element, icon } from './research-panel.js';
 
 const platformLabels = { meta: 'Meta Pixel', tiktok: 'TikTok Pixel', linkedin: 'LinkedIn Insight Tag',
-  google: 'Google Ads tag', snapchat: 'Snapchat Pixel', x: 'X Pixel', ga4: 'Google Analytics 4', gtm: 'Google Tag Manager' };
+  google: 'Google Ads tag', snapchat: 'Snapchat Pixel', x: 'X Pixel', ga4: 'Google Analytics 4', gtm: 'Google Tag Manager',
+  googleTag: 'Google tag' };
 const sources = { initialization: 'Inline initialization', configuration: 'Tag configuration', loader: 'Loader',
   request: 'Resource timing', reference: 'Tracking markup', deferred: 'Consent-gated markup', initializer: 'Initializer without a confirmed ID',
   shopify: 'Shopify Web Pixels configuration', runtime: 'Page initialization data' };
@@ -12,11 +13,23 @@ const states = {
 };
 
 function copyId(platform, id, row = false) {
-  const copy = element('button', 'Copy ID', { type: 'button', class: 'link',
-    'aria-label': 'Copy ' + platformLabels[platform] + ' ID ' + id + (row ? ' from launcher' : '') });
+  const copy = element('button', row ? null : 'Copy ID', { type: 'button', class: row ? 'icon-btn brand-copy-id' : 'link',
+    'aria-label': 'Copy ' + platformLabels[platform] + ' ID ' + id + (row ? ' from launcher' : ''), title: 'Copy ID' });
+  if (row) copy.append(icon('copy'));
   copy.onclick = async () => {
-    try { await navigator.clipboard.writeText(id); copy.textContent = 'Copied'; }
-    catch { copy.textContent = 'Copy failed'; }
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(id);
+      copied = true;
+    } catch { /* Report the clipboard error in the control. */ }
+    const text = copied ? 'Copied' : 'Copy failed';
+    copy.title = text;
+    if (row) {
+      copy.replaceChildren(icon(copied ? 'check' : 'warning'));
+      copy.dataset.copyState = copied ? 'done' : 'failed';
+      const status = document.getElementById('brandCopyStatus');
+      if (status && copy.isConnected) status.textContent = copied ? 'Pixel ID copied' : 'Could not copy pixel ID';
+    } else copy.textContent = text;
   };
   return copy;
 }
@@ -24,6 +37,7 @@ function copyId(platform, id, row = false) {
 export function mountTracking({ tab, documentId, restricted, rows, details }) {
   const $ = (id) => document.getElementById(id);
   const summary = details.querySelector('#trackingSummary');
+  const scope = details.querySelector('#trackingScope');
   const evidence = details.querySelector('#trackingEvidence');
   const notice = details.querySelector('#trackingNotice');
   const rescan = details.querySelector('#trackingRescan');
@@ -60,16 +74,17 @@ export function mountTracking({ tab, documentId, restricted, rows, details }) {
         pixel.dataset.detection = state;
         const glyph = symbol ? element('span', null, { class: 'brand-pixel-glyph', 'aria-hidden': 'true' }) : null;
         if (glyph) glyph.append(icon(symbol));
-        pixel.replaceChildren(...(glyph ? [glyph] : []), element('span', label));
+        pixel.replaceChildren(...(glyph ? [glyph] : []), element('span', label, { class: 'brand-sr-only' }));
       }
-      pixel.title = state === 'detected' ? 'No activity observed' : '';
+      pixel.title = state === 'detected' ? 'Pixel detected. No activity observed' : label;
       const ids = found ? record.ids : [];
-      const key = ids.join(',');
-      pixelId.hidden = !ids.length;
+      const key = ids.join(',') || (found ? 'no-id' : '');
+      row.dataset.showPixelIdentity = String(found);
+      pixelId.hidden = !found;
       if (pixelId.dataset.ids !== key) {
         pixelId.dataset.ids = key;
-        const identity = element('code', ids[0] || '', { title: ids[0] || '' });
-        pixelId.replaceChildren(...(ids.length ? [identity, copyId(platform, ids[0], true)] : []));
+        if (!ids.length) pixelId.replaceChildren(...(found ? [element('span', 'ID unavailable', { class: 'brand-id-empty' })] : []));
+        else pixelId.replaceChildren(element('code', ids[0], { title: ids[0] }), copyId(platform, ids[0], true));
         if (ids.length > 1) {
           const more = element('button', `+${ids.length - 1}`, { type: 'button', class: 'link',
             'aria-label': `Show all ${ids.length} ${platformLabels[platform]} IDs` });
@@ -88,12 +103,14 @@ export function mountTracking({ tab, documentId, restricted, rows, details }) {
     $('brandDetectedLabel').textContent = `Detected (${counts.detected})`;
     $('brandPossibleLabel').textContent = `Possible (${counts.possible})`;
     undetected.querySelector('summary').textContent = `Not detected (${counts.absent})`;
-    status.textContent = !result ? 'Detecting pixels…' : result.unavailable ? 'Unable to inspect pixels on this page.' :
-      counts.detected ? '' : 'No confirmed pixels in the inspected content.';
+    status.textContent = !result ? 'Detecting pixels' : result.unavailable ? 'Unable to inspect pixels on this page' :
+      counts.detected ? '' : 'No confirmed pixels in the inspected content';
+    status.classList.toggle('adops-dots', !result);
     status.hidden = !status.textContent;
     quickRescan.hidden = !result || restricted || counts.detected > 0;
     if (active?.isConnected && active !== document.body && document.activeElement !== active) active.focus({ preventScroll: true });
     summary.textContent = !result ? 'Detecting…' : result.unavailable ? 'Unable to inspect' : `${counts.detected} of ${rows.size} ad platforms detected`;
+    scope.hidden = !result || result.unavailable || ![result.inaccessibleFrames, result.incomplete, result.runtimeIncomplete].some(Boolean);
     notice.textContent = !result ? '' : result.unavailable ? 'Chrome could not inspect this document. Reopen the popup on the website to try again.' :
       [result.inaccessibleFrames && 'Some frames were inaccessible.', result.incomplete && 'Some content was beyond the scan limit.',
         result.runtimeIncomplete && 'Page initialization data was unavailable.']
@@ -111,9 +128,9 @@ export function mountTracking({ tab, documentId, restricted, rows, details }) {
       if (focus) details.querySelector('summary').focus({ preventScroll: true });
       return;
     }
-    for (const platform of [...rows.keys(), 'ga4', 'gtm']) {
+    for (const platform of [...rows.keys(), 'ga4', 'gtm', 'googleTag']) {
       const record = latest.platforms[platform];
-      if (!rows.has(platform) && !record.evidence.length) continue;
+      if (!record?.evidence.length) continue;
       const row = element('div', null, { class: 'tracking-evidence-row', 'data-platform': platform });
       row.append(element('strong', platformLabels[platform]),
         element('p', record.evidence.length ? record.evidence.map((key) => sources[key]).join(', ') : 'No evidence found', { class: 'tracking-note' }));
@@ -135,10 +152,12 @@ export function mountTracking({ tab, documentId, restricted, rows, details }) {
   async function scan(force = false) {
     const run = ++generation;
     busy = true;
+    const refreshing = Boolean(latest?.platforms);
     latest = undefined;
     rescan.setAttribute('aria-disabled', 'true');
     quickRescan.disabled = true;
-    render(null);
+    if (refreshing) summary.textContent = 'Detecting…';
+    else render(null);
     try {
       const request = { action: 'findBrandPixelScan', tabId: tab.id, documentId, origin: new URL(tab.url).origin };
       const initial = await chrome.runtime.sendMessage({ ...request, force });
@@ -184,6 +203,7 @@ export function mountTracking({ tab, documentId, restricted, rows, details }) {
     evidence.replaceChildren();
     for (const { row, pixel, pixelId } of rows.values()) {
       groups.all.append(row);
+      delete row.dataset.showPixelIdentity;
       pixel.hidden = pixelId.hidden = true;
     }
     detected.hidden = possible.hidden = undetected.hidden = true;

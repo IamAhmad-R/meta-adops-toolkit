@@ -3,14 +3,17 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pixelFixture, pixelFixtureUrl } from './pixel-browser-test.mjs';
 
-export async function comparePixelPopup({ root, withBrowser, startExtension, serveFixture, delay }) {
-  const output = join(root, 'analysis', 'pixel-release-verification');
+export async function comparePixelPopup({ root, withBrowser, startExtension, serveFixture, delay }, options = {}) {
+  const output = options.output || join(root, 'analysis', 'pixel-release-verification');
   mkdirSync(output, { recursive: true });
-  const baseline = process.env.AMH_PIXEL_BASELINE || join(output, 'baseline-v2.5.0');
-  assert.equal(JSON.parse(readFileSync(join(baseline, 'manifest.json'), 'utf8')).version, '2.5.0');
-  const results = { before: [], after: [], idle: [] };
+  const baseline = options.baseline || process.env.AMH_PIXEL_BASELINE || join(output, 'baseline-v2.5.0');
+  assert.equal(JSON.parse(readFileSync(join(baseline, 'manifest.json'), 'utf8')).version, options.baselineVersion || '2.5.0');
+  const builds = options.preview ? { before: baseline, preview: options.preview, after: join(root, 'extension') }
+    : { before: baseline, after: join(root, 'extension') };
+  const labels = Object.keys(builds);
+  const results = Object.fromEntries([...labels, 'idle'].map((label) => [label, []]));
   // Reverse the build order in the second round to limit sequential browser warmup bias.
-  for (const label of ['before', 'after', 'after', 'before']) {
+  for (const label of [...labels, ...labels.toReversed()]) {
     await withBrowser(async (browser) => {
       const { worker, id } = await startExtension(browser);
       const source = await browser.newPage();
@@ -56,7 +59,9 @@ export async function comparePixelPopup({ root, withBrowser, startExtension, ser
       }, tab);
       await capture.waitForSelector('#brandDisplay', { visible: true });
       await capture.waitForFunction(() => /^\d of [56] ad platforms detected$/.test(document.getElementById('trackingSummary')?.textContent));
-      if (label === 'after') await capture.waitForFunction(() => !document.getElementById('trackingRescan')?.hasAttribute('aria-disabled'));
+      if (label === 'after' || options.baselineVersion === '2.6.0') {
+        await capture.waitForFunction(() => !document.getElementById('trackingRescan')?.hasAttribute('aria-disabled'));
+      }
       const injections = await capture.evaluate(() => injections);
       for (const theme of ['light', 'dark']) {
         await capture.evaluate((theme) => chrome.storage.local.set({ adLibraryTheme: theme }), theme);
@@ -80,7 +85,7 @@ export async function comparePixelPopup({ root, withBrowser, startExtension, ser
       const calls = await worker.evaluate(() => idleCalls);
       results.idle.push({ build: label, idleMs: 3000, calls, injections });
       assert.deepEqual(calls, [], 'No instrumented worker operations should run after popup close');
-    }, label === 'before' ? baseline : join(root, 'extension'));
+    }, builds[label]);
   }
   writeFileSync(join(output, 'pixel-popup-benchmark.json'), JSON.stringify(results, null, 2));
 }

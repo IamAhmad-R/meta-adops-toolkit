@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.6.1
+
+- Recover Google Ads installation evidence from Shopify's Google & YouTube app, Google tag configuration and accessible `dataLayer` destinations, including when external trackers cannot load.
+- Keep Google Analytics, Tag Manager and generic Google tags separate in Tracking details. Multiple conversion IDs still contribute one Google Ads platform to the tab badge.
+- Ship the reviewed compact Find Brand Ads layout. Detected rows retain green checks, Copy ID, aligned Open buttons and keyboard-accessible menus. Secondary groups and Tracking details stay collapsed on launch.
+- Refine the existing filter, settings and reporting controls in both themes. Chrome permissions and Deep Research collection are unchanged.
+
 ## v2.6.0
 
 - Detect Meta and TikTok installations in Shopify Web Pixels configuration, plus direct, queued and delayed initialization evidence. Tracking details separates installation evidence from observed activity.

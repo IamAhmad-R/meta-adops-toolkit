@@ -242,6 +242,7 @@
     <section class="brand-libraries" aria-label="Advertising platforms">
       <div class="brand-section-title"><h2>Ad libraries</h2><button id="brandOpenAll" type="button" class="tool-control">Open all</button></div>
       <div id="platforms">
+        <p id="brandCopyStatus" class="brand-sr-only" role="status"></p>
         <div class="brand-group-feedback">
           <p id="brandPixelStatus" class="brand-group-note" role="status" hidden></p>
           <button id="brandQuickRescan" type="button" class="link" hidden>Rescan</button>
@@ -261,7 +262,7 @@
         <div id="brandAllRows"></div>
       </div>
       <details id="trackingDetails" class="brand-disclosure" hidden>
-        <summary>Tracking details <span id="trackingSummary" role="status"></span></summary>
+        <summary>Tracking details <span id="trackingSummary" class="brand-sr-only" role="status"></span><span id="trackingScope" hidden>Limited inspection</span></summary>
         <div class="tracking-content">
           <div id="trackingEvidence"></div>
           <p id="trackingNotice" class="tracking-note" role="status"></p>
@@ -282,7 +283,7 @@
     <section class="brand-deep" aria-label="Advertiser discovery">
       <div class="brand-section-title">
         <h2>Advertiser discovery</h2>
-        <button id="discover" class="primary" type="button">Deep Discovery</button>
+        <button id="discover" class="tool-control" type="button">Deep Discovery</button>
         <a href="options.html#brand-mappings" target="_blank" rel="noopener">Saved mappings</a>
       </div>
       <div class="brand-actions">

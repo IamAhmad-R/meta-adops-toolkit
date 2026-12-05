@@ -96,6 +96,8 @@ code, pre { font-family: var(--font-mono); }
   font-weight: 600;
 }
 .tool-control:hover:not(:disabled) { background: var(--raised); }
+button.destructive-control:not(:disabled) { border-color: transparent; background: transparent; color: var(--danger); }
+button.destructive-control:hover:not(:disabled) { background: var(--raised); }
 
 .adops-dots::after {
   content: "...";

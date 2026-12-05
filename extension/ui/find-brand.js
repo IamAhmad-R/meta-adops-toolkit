@@ -147,9 +147,9 @@ function initialize(identity, tab, savedMapping, { documentId, restricted }) {
   const updateQuick = () => {
     if (disposed) return;
     $('brandDisplay').title = $('brandDisplay').textContent = brand();
-    $('identityStatus').textContent = mapping.brandName ? 'Saved brand name' : restricted ? 'Name from website address' : 'Detected brand name';
+    $('identityStatus').textContent = mapping.brandName ? 'Saved name' : restricted ? 'Name from domain' : 'Website name';
     const resolved = quickMetaIdentity(mapping, rows);
-    for (const [platform, { subtitle, state, statusGlyph, statusLabel }] of platformRows) {
+    for (const [platform, { label, subtitle, state, statusGlyph, statusLabel }] of platformRows) {
       const meta = platform === 'meta';
       const google = platform === 'google';
       const x = platform === 'x';
@@ -158,12 +158,13 @@ function initialize(identity, tab, savedMapping, { documentId, restricted }) {
       state.dataset.state = warning ? 'conflict' : confirmed ? 'confirmed' : 'search';
       statusGlyph.setAttribute('href', '../icons/popup-symbols.svg#' + (warning ? 'warning' : confirmed ? 'check' : 'search'));
       statusLabel.textContent = warning ? 'Review Pages' : confirmed ?
-        (resolved.state === 'profile' ? 'Profile match' : 'Confirmed') : google ? 'Domain search' : x ? 'Manual search' : 'Keyword search';
+        (resolved.state === 'profile' ? 'Profile match' : 'Page confirmed') : google ? 'Domain search' : x ? 'Manual search' : 'Keyword search';
       state.title = platform === 'snapchat' ? 'Snap Ads Gallery covers the EU and other supported jurisdictions.' :
         meta && !warning && !confirmed && identity.profiles.some(({ platform }) => platform === 'Facebook') ?
           'Website profiles are hints until matched or confirmed.' : state.textContent;
       subtitle.textContent = google ? identity.website : confirmed ? resolved.advertiser.name || resolved.advertiser.id : x ? xSearch() : brand();
       subtitle.title = subtitle.textContent;
+      label.title = `${platforms[platform].label} · ${subtitle.textContent}`;
     }
   };
   const filters = () => {
@@ -245,8 +246,9 @@ function initialize(identity, tab, savedMapping, { documentId, restricted }) {
         row.matches.length ? 'Promotes the website' : 'Relationship unconfirmed';
       const summary = node('p', [relationship,
         row.knownDestinations ? row.matches.length + ' matching destinations' : 'Destination evidence unavailable']
-        .filter(Boolean).join(' · '), article);
+        .filter(Boolean).join(' · '), heading);
       summary.className = 'brand-ad-meta';
+      summary.title = summary.textContent;
       const actions = node('div', '', article);
       actions.className = 'brand-actions';
       actions.append(button('Open Ads', () => chrome.tabs.create({ url: metaUrl({ pageId: row.id, ...filters() }), active: false })),
@@ -355,16 +357,16 @@ function initialize(identity, tab, savedMapping, { documentId, restricted }) {
     logo.alt = '';
     const copy = node('div', '', row);
     copy.className = 'brand-row-copy';
-    node('strong', platform === 'meta' ? 'Meta' : details.label, copy).title = details.label;
+    const heading = node('div', '', copy);
+    heading.className = 'brand-row-heading';
+    const label = node('strong', platform === 'meta' ? 'Meta' : details.label, heading);
+    const pixel = node('span', '', heading);
+    pixel.className = 'brand-pixel-state';
+    pixel.hidden = true;
     const detailLine = node('div', '', copy);
     detailLine.className = 'brand-row-detail';
     const subtitle = node('span', '', detailLine);
-    const pixelId = node('div', '', row);
-    pixelId.className = 'brand-row-pixel-id';
-    pixelId.hidden = true;
-    const statuses = node('div', '', row);
-    statuses.className = 'brand-row-states';
-    const state = node('span', '', statuses);
+    const state = node('span', '', heading);
     state.className = 'brand-state';
     const statusIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     statusIcon.classList.add('icon');
@@ -373,10 +375,10 @@ function initialize(identity, tab, savedMapping, { documentId, restricted }) {
     statusIcon.append(statusGlyph);
     state.append(statusIcon);
     const statusLabel = node('span', '', state);
-    platformRows.set(platform, { subtitle, state, statusGlyph, statusLabel });
-    const pixel = node('span', '', statuses);
-    pixel.className = 'brand-pixel-state';
-    pixel.hidden = true;
+    platformRows.set(platform, { label, subtitle, state, statusGlyph, statusLabel });
+    const pixelId = node('div', '', copy);
+    pixelId.className = 'brand-row-pixel-id';
+    pixelId.hidden = true;
     trackingRows.set(platform, { row, pixel, pixelId });
     const shortcut = button('Open', () => launch(platform));
     shortcut.className = 'tool-control brand-open';

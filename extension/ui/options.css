@@ -64,9 +64,9 @@ button:disabled { color: var(--muted); border-color: var(--border); background: 
 .log-row .meta { color: var(--muted); font-size: 12px; }
 #brandMappingForm, .mapping-editor { display: grid; gap: var(--space-2); justify-items: start; }
 .mapping-editor { inline-size: 100%; border-block-start: 1px solid var(--border); padding-block-start: var(--space-2); }
-.mapping-add { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
+.mapping-add { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); inline-size: min(100%, 32rem); }
 #brandMappingForm .field { display: grid; gap: var(--space-1); inline-size: min(100%, 36rem); color: var(--muted); font-size: var(--label-size); }
-.mapping-add .field { flex: 1 1 14rem; }
+#brandMappingForm .mapping-add .field { flex: 1 1 14rem; inline-size: auto; }
 #brandMappingForm input { inline-size: 100%; min-block-size: var(--control-height); border: 1px solid var(--field); border-radius: var(--radius); padding: var(--space-1) var(--space-2); background: var(--surface); color: var(--text); }
 #brandMappingForm [role=status]:empty { display: none; }
 @media (max-width: 650px) {

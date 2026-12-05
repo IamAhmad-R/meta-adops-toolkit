@@ -15,8 +15,8 @@ const field = (label, value = '', attrs = {}) => {
   line.append(input);
   return [line, input];
 };
-const action = (text, handler) => {
-  const button = element('button', text, { type: 'button' });
+const action = (text, handler, attrs = {}) => {
+  const button = element('button', text, { type: 'button', ...attrs });
   button.onclick = async () => {
     button.disabled = true;
     try { await handler(); }
@@ -37,7 +37,7 @@ root.append(picker, newDomain, status, editor, action('Clear all mappings', asyn
   if (!window.confirm('Clear all saved advertiser mappings and rejections?')) return;
   await clearMappings();
   await load();
-}));
+}, { class: 'destructive-control' }));
 picker.onchange = () => load(picker.value).catch((error) => { status.textContent = error.message; });
 
 async function load(selected) {

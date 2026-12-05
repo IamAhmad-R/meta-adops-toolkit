@@ -40,7 +40,7 @@ Use **Deep Research** on a result to open the existing research workspace on the
 
 ## Tracking details
 
-The six ad library rows keep pixel detection and advertiser identity separate. **Detected** stays open first, **Possible** appears when the scanner finds incomplete evidence, and **Not detected** starts collapsed. Every platform remains available for search. Confirmed rows have a Copy ID button. Expand **Tracking details** for every detected ID, typed evidence, safe event names and Rescan. GA4 `G-` measurement IDs and `GTM-` container IDs do not count toward advertising platforms. Google Ads requires an `AW-` destination or recognized conversion evidence.
+The six ad library rows keep pixel detection and advertiser identity separate. **Detected** stays open first, **Possible** appears when the scanner finds incomplete evidence, and **Not detected** starts collapsed. Every platform remains available for search. Confirmed rows place the green check beside the platform name and Copy ID beside the ID. Expand **Tracking details** for every detected ID, typed evidence, safe event names and Rescan. GA4 `G-` measurement IDs, `GTM-` container IDs and generic `GT-` Google tag IDs do not count toward advertising platforms. Google Ads requires an `AW-` ID in a recognized configuration, destination, or conversion resource.
 
 | Status | Evidence |
 | --- | --- |
@@ -50,9 +50,11 @@ The six ad library rows keep pixel detection and advertiser identity separate. *
 | Not detected | No sufficient evidence was visible within the inspected content. |
 | Detecting / Unable to inspect | Inspection is pending or the browser denied access to the document. |
 
-The scanner prioritizes platform signatures before parsing scripts and timing entries. It recognizes Meta and TikTok records in Shopify's serialized Web Pixels Manager configuration, even if the external tags never load. It also reads named page-world queues and instances through bounded, read-only probes, inspects accessible frames, and makes one delayed pass for late initialization and resources. **Rescan** requests another bounded scan. Tracking details identifies unavailable frames or partial inspection. Blocking or consent controls can remove all observable evidence. A missing request does not establish that a tracker was blocked. A detected pixel does not establish active advertising, account ownership or server-side tracking. [Permissions and limits](permissions.md#website-tag-inspection) · [Shopify pixel sandboxes](https://shopify.dev/docs/api/web-pixels-api)
+The scanner prioritizes platform signatures before parsing scripts and timing entries. It recognizes Meta, TikTok and the Google & YouTube app's serialized tag list in Shopify Web Pixels Manager, even if the external tags never load. Google tag evidence also includes recognized `gtag('config', ...)` and `dataLayer.push` calls, bounded own data properties in the standard `dataLayer`, and `send_to` strings or arrays. IDs are deduplicated. Conversion labels and customer properties are excluded. Standard consent-deferred markup can provide installation evidence before execution. [Google tag API](https://developers.google.com/tag-platform/gtagjs/reference) · [Shopify pixel sandboxes](https://shopify.dev/docs/api/web-pixels-api)
 
-The toolbar badge shows the number of unique confirmed advertising platforms on the inspected tab. It clears on navigation or feature disable and ignores GA4, GTM, possible tags and advertiser identity. An already authorized scan can finish after closing the popup. A site that has not been inspected has no pixel badge.
+The scan inspects accessible frames and makes one delayed pass. **Rescan** requests another bounded inspection. Tracking details surfaces inaccessible frames, scan limits and unavailable runtime inspection. Blockers, consent, custom queues or server-side configuration can hide all evidence. A missing request alone cannot identify its cause. A detected tag establishes visible installation evidence. Account ownership, active advertising and successful event delivery require separate evidence. [Permissions and limits](permissions.md#website-tag-inspection)
+
+The toolbar badge counts unique confirmed advertising platforms on the inspected tab. Multiple Google Ads IDs contribute one. The badge clears on navigation or feature disable and ignores GA4, GTM, generic Google tags, possible tags and advertiser identity. An already authorized scan can finish after closing the popup. A site that has not been inspected has no pixel badge.
 
 ## Security and limitations
 
@@ -71,6 +73,7 @@ Platform launches, full research source tabs, and dashboards are user tabs. Only
 ## Files and verification
 
 - Website inspection and launcher: `extension/src/brand/website.js`, `launch.js`.
+- Pixel evidence and badge lifecycle: `extension/src/brand/pixels.js`, `pixel-scan.js`, and `extension/ui/tracking-details.js`.
 - URL adapters, evidence and coordination: `extension/src/brand/platforms.js`, `identity.js`, `discovery.js`, `store.js`, `tabs.js`.
 - Popup and Settings: `extension/ui/popup.html`, `popup-entry.js`, `find-brand.css`, `find-brand.js`, `brand-settings.js`. This replaces the previous standalone Find Brand Ads page. Research panel lifecycle is in `library-panel.js` and `panel-lifetime.js`.
 - Shared integration: the existing Ads Library resolver, content reader, brand navigation observer, research database, source context, appearance and dashboard.
@@ -86,3 +89,5 @@ Load the repository’s `extension/` directory or extract the versioned release 
 `node tools/brand-live-replay.mjs analysis/brumano-live-observations.json` mounts the existing Find Brand Ads UI in JSDOM. Its input is limited to public storefront metadata and social links, a same-record Meta advertiser ID and alias, and a public ad destination with tracking parameters removed. The harness calls the production extractor and discovery logic, replaces Chrome actions with local assertions, and makes no network requests. It is outside the extension package.
 
 Chromium integration tests exercise the six shortcut routes, discovery tab ownership, popup dismissal and Research panel teardown with fixtures. For the pixel regression, `npm run test:browser -- --pixel-storefronts` replays saved public homepage HTML with scripts and subresources blocked. Nutrifactor's public Shopify configuration contained both supplied IDs. The v2.5.0 detector missed both, and the updated detector found both with no blocker and under uBO Lite Basic, Optimal and Complete. The same replay found Meta installation evidence on Ace Blend and Brumano. These checks establish visible installation evidence. They do not measure tracking delivery or an authenticated browsing session.
+
+`npm run test:browser -- --google-ads-blockers` compares the published v2.6.0 parser with the current parser on captured public storefront HTML. It exercises real uBlock Origin Lite profiles and a separate synthetic loader and queue test. The replay suppresses storefront script execution and outbound subresources. Modes and fixture outcomes are recorded in the session history.

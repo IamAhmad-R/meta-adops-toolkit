@@ -3,11 +3,11 @@
 - **Project** Meta AdOps Toolkit
 - **Repository** `IamAhmad-R/meta-adops-toolkit`
 - **Local Windows checkout** `D:\opencode\meta-ads-ops-toolkit`
-- **Current source version** `v2.6.0` (manifest and package). The Ads Library reader build marker remains `2.4.0` so this popup update needs no source-tab refresh.
+- **Current source version** `v2.6.1` (manifest and package). The Ads Library reader build marker remains `2.4.0` so this popup update needs no source-tab refresh.
 - **Latest published version** [`v2.6.0`](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.6.0), released 2026-12-04
 - **Tagged release commit** `9dea92038f6e55c7469c5207a09e4d8869078db9`
 - **Published ZIP SHA-256** `325365564029bb169f2930abbc07e56899829c270aaa24bd790a76fe5805e821`
-- **Last updated** 2026-12-04
+- **Last updated** 2026-12-05
 
 This file records the current architecture, permanent rules, permissions and release
 workflow. For dated engineering history use `SESSION_HISTORY.md`. For the UI system use `DESIGN.md`. Do not put session
@@ -29,7 +29,7 @@ Supported surfaces:
   settings and updates.
 - **Meta Ads Library card downloader** on public Ads Library pages.
 - **Ad Library Intelligence** in the popup and sidebar, with a full-screen local research dashboard.
-- **Find Brand Ads** in the existing toolbar popup on brand websites, with six library launchers including a shared Meta launcher, Snap Ads Gallery and X Ads Repository. It reads bounded site identity and browser-side tag evidence and gives inspected tabs a confirmed-platform badge. It starts Meta discovery only on request and keeps user-confirmed mappings locally. User library tabs are separate from discovery leases and survive popup dismissal. See [Find Brand Ads](docs/find-brand-ads.md).
+- **Find Brand Ads** in the toolbar popup on brand websites, with six launchers for Meta (Facebook and Instagram), TikTok, LinkedIn, Google, Snapchat and X. It reads browser-side tag evidence and gives inspected tabs a confirmed-platform badge. See [Find Brand Ads](docs/find-brand-ads.md).
 - **Ads Library brand → brand Ads Library** routing.
 
 Current workflows:
@@ -60,6 +60,7 @@ Core safety invariants remain:
 - observes the existing Graph token only in Ads Manager context and keeps it in session storage when an Ads Manager feature is enabled;
 - routes extension messages for previews, enhancements, carousels, duplicates, account utilities and Ads Library brand links;
 - owns the context menu for brand Ads Library links;
+- registers the website launch, advertiser discovery, and document-bound tag inspection handlers;
 - refreshes open Ads Library tabs when `ADS_LIBRARY_BUILD` changes;
 - imports the vendored downloader background:
   `import '../vendor/adlibrary/background.js';`
@@ -179,13 +180,23 @@ Behavior:
   automatic update without the folder picker.
 - Versions 1.x require a [one-time in-place migration](docs/update-migration.md) because both the repository and manifest name changed.
 
+### 2.8 Find Brand Ads
+
+The toolbar grants access to the current website document. `launch.js` runs the bounded, isolated `website.js` extractor and verifies the origin. `identity.js` combines public site metadata, social profiles and local corrections. The six adapters in `platforms.js` build library navigation URLs. Google uses the domain and X opens its manual search. Separate user-launched library tabs survive popup dismissal. Only Deep Discovery leases disposable Meta sample tabs. It uses public search, rendered cards and record-bounded advertiser identity. Domain matches show promotion evidence and user-confirmed mappings are kept in local storage. Research handoff remains an explicit user action.
+
+`pixel-scan.js` ties both worlds to the authorized document ID and merges initial and delayed samples by evidence type and normalized ID. The isolated pass checks known loader and conversion endpoints, recognized inline/deferred calls, accessible frames, Resource Timing and Shopify Web Pixels Manager bootstrap configuration. Shopify extraction recognizes Meta and TikTok records and the Google & YouTube app's serialized `google_tag_ids`. Only verified vendor fields may add Shopify evidence. The MAIN-world pass reads named Meta, TikTok and X queues or instances and the standard Google `dataLayer`. It reads own data properties, never invokes tag functions or accessors, and retains only validated IDs. The Google queue probe reads up to 64 recent commands per accessible frame. It checks `config` IDs and at most 16 `send_to` destinations per event, with a cap of 16 IDs per classification. Conversion labels and customer data stay out of the results.
+
+An `AW-` ID in recognized Google Ads configuration or a recognized conversion resource confirms installation evidence. GA4 `G-`, Tag Manager `GTM-` and generic Google `GT-` IDs are separate details and never count as advertising platforms. A possible loader or Resource Timing observation has its own status. Timing establishes a browser observation, with delivery and server processing unverified.
+
+The popup groups detected platforms first, shows Copy ID beside confirmed IDs, and collapses Not detected and Tracking details by default. The native badge counts each confirmed advertising platform once per tab. It clears on navigation, replacement or disabling inspection, then falls back to the Creative Downloads badge. The authorized follow-up can finish after popup dismissal. Feature Management separately gates Find Brand Ads and its default-on pixel detection. Disabling the parent leaves existing mappings intact and does not turn off Ad Library Intelligence.
+
 ---
 
 ## 3. Permissions and data
 
 Manifest permissions:
 
-`storage`, `tabs`, `webRequest`, `contextMenus`, `clipboardWrite`,
+`activeTab`, `scripting`, `storage`, `tabs`, `webRequest`, `contextMenus`, `clipboardWrite`,
 `downloads`, `offscreen`.
 
 Host permissions:
@@ -200,8 +211,7 @@ Host permissions:
 - `https://*.github.com/*`
 - `https://*.githubusercontent.com/*`
 
-There is **no** `scripting` permission, no `<all_urls>`, no side-panel permission
-and no extension backend. Do not add `scripting` back without a traced call site.
+Find Brand Ads uses the existing `activeTab` and `scripting` grants for user-authorized website inspection. The manifest has no `<all_urls>` or side-panel permission. There is no extension backend. Tag IDs and evidence stay in popup and short-lived worker memory, with no storage writes, tracking traffic or consent changes. [Permissions and publishing review](docs/permissions.md)
 
 Token handling:
 
@@ -232,6 +242,7 @@ Always run from the repository root:
 ```powershell
 npm test
 npm run check
+npm run test:brand
 npm run test:browser
 ```
 
@@ -241,6 +252,8 @@ module graph. The browser suite uses real Chromium with a fresh temporary profil
 and mocked Graph/download/update responses.
 
 The browser suite covers popup races, the embedded sidebar, downloader and updater flows, account utilities, and research. Research fixtures cover automatic pagination, stale loading signals, partial results, cancellation, reply replay, recycled windows, dataset migration, and metadata preservation. The suite and targeted fixture commands are maintained in `tools/browser-test.mjs`.
+
+Website fixtures cover the six launchers, advertiser discovery, Google Ads classification and badge behavior. Use `--brand-discovery` for focused Chromium checks, `--google-ads-blockers` for public markup replay and a blocked-loader fixture, `--unslop-final` for rendered light/dark captures, and `--google-ads-benchmark` for matched published, preview and candidate popup benchmarks.
 
 #### Deep Research verification
 
@@ -277,22 +290,22 @@ For a new release:
    - `package-lock.json` (root and `packages[""].version`)
 2. If Ads Library content changes, bump `ADS_LIBRARY_BUILD` in
    `extension/src/background.js`.
-3. Run `npm test`, `npm run check`, `npm run test:browser`.
+3. Run `npm test`, `npm run check`, `npm run test:brand`, and `npm run test:browser`.
 4. Commit the tested changes and build the ZIP from the committed extension contents (manifest at ZIP root):
 
    ```powershell
    git -c core.autocrlf=false -c core.eol=lf archive --format=zip --output=meta-adops-toolkit-X.Y.Z.zip HEAD:extension
    ```
 
-5. Verify the ZIP manifest version matches the tag and that it contains all files.
-6. Push the tested commit to `main`.
-7. Create the GitHub release with the ZIP asset:
+5. Compare every ZIP file byte for byte with the release commit, generate the SHA-256 sidecar, compare manifest permissions with the previous release and test the extracted package and updater.
+6. Verify the remote branch and tag are clear, then push the tested commit to `main` and create its version tag without force-pushing.
+7. Publish the GitHub release with the ZIP and checksum:
 
    ```powershell
-   gh release create vX.Y.Z --target main --title vX.Y.Z --notes-file <notes> --latest <zip>
+   gh release create vX.Y.Z --verify-tag --title "Meta AdOps Toolkit vX.Y.Z" --notes-file <notes> --latest <zip> <checksum>
    ```
 
-8. Verify the tag, asset and `manifest.json` inside the published asset.
+8. Download both assets, verify the public checksum and exact tagged tree, install the extracted package in Chromium, and validate the real release with the previous Toolkit updater. Record the release commit, links and checksum in a docs-only follow-up. Keep the tagged production tree intact.
 
 The updater requires a release ZIP asset. A release without the asset is not
 installable from Settings.
@@ -317,13 +330,14 @@ installable from Settings.
   required.
 - Keep ZIP parsing tolerant of both `/` and `\` entry separators.
 - Keep `docs/` and README claims aligned with actual permissions and behavior.
+- Preserve document-scoped website inspection. Never execute tracking commands, follow blocked tracker URLs, change consent, or scan arbitrary page objects for tag strings.
 - When changing shared Ads Manager or Ad Library code, run the full Node and browser suites.
 
 ---
 
 ## 7. Known limits and follow-ups
 
-- **Deep Research milestone complete.** Published in `v2.3.2` after Node, manifest, 23 Chromium, and controlled DOM benchmark checks passed. The downloaded ZIP matched all 79 committed extension files byte for byte. The owner accepted the existing authenticated coverage and waived further live performance verification. The `ALL` runs saved the same 859 IDs in the same 29 batches with zero duplicates, losses or communication failures. Phase 2 completed faster in the `PK` pair. Phase 3A completed more slowly in `ALL` despite a 90.5% reduction in measured card-boundary lookup time from Phase 2. The post-boundary delay remains unattributed. The adaptive idle budget explained most of the longer final wait and retains its 12–30 s range and delayed-batch protection. Preserve `342ded8`, `f2935d9` and `aec8a0d` as rollback checkpoints. Phase 2C remains experimental and outside production. See [release verification](SESSION_HISTORY.md#2026-12-04--published-meta-adops-toolkit-v232).
+- **Deep Research milestone complete.** Published in `v2.3.2` after Node, manifest, 23 Chromium, and controlled DOM benchmark checks passed. The downloaded ZIP matched all 79 committed extension files byte for byte. The owner accepted the existing authenticated coverage and waived further live performance verification. The `ALL` runs saved the same 859 IDs in the same 29 batches with zero duplicates, losses or communication failures. Phase 2 completed faster in the `PK` pair. Phase 3A completed more slowly in `ALL` despite a 90.5% reduction in measured card-boundary lookup time from Phase 2. The post-boundary delay remains unattributed. The adaptive idle budget explained most of the longer final wait and retains its 12–30 s range and delayed-batch protection. Preserve `342ded8`, `f2935d9`, `41316f3` and `aec8a0d` as rollback and evidence checkpoints. Phase 2C remains experimental and outside production. See [release verification](SESSION_HISTORY.md#2026-12-04--published-meta-adops-toolkit-v232).
 - **Deep Research metadata.** The reader compares link identities after removing only `fbclid`, retaining other query parameters and fragments. Identical raw URLs keep their existing selection behavior. When click IDs differ, the reader retains a common destination and only the headline and CTA supported across matching links. Keep ambiguous values and unavailable platform labels blank.
 - **Chrome session access:** Use the explicit checkout path for commands. A remote chat failed before tab enumeration after the checkout move. Desktop Chrome can list the authenticated source and saved dashboard tabs, but its URL policy can block access to `chrome-extension:` pages. Use the dashboard directly to export CSVs and diagnostics when that policy applies.
 
@@ -343,6 +357,7 @@ installable from Settings.
   red error persists after a file saved, inspect the job’s download/stitch records.
 - **Ads Library markup changes:** vendor `content.js` card detection and page parser
   are the first places to update if Meta changes the DOM.
+- **Website tag visibility:** Cross-origin sandbox frames, blockers, consent and private tag containers can hide observable installation evidence. Missing evidence cannot establish that tracking is absent. Standard `dataLayer` commands can recover resolved variables when available. The static scan handles recognized literals and simple constants and cannot resolve arbitrary code, custom queues or server-side configurations.
 
 ---
 
@@ -355,6 +370,8 @@ extension/
     background.js                 helper service worker + vendor import
     config.js                     sync/session defaults
     sidebar.js                    in-page sidebar
+    brand/                         website identity, platform adapters, discovery, mappings and tag inspection
+    core/features.js               feature defaults and gates
     content/
       ads-library-main.js         page-data capture
       ads-library.js              brand routing + control guard
@@ -372,11 +389,16 @@ extension/
   ui/
     popup.html / popup.js / popup.css
     options.html / options.js / options.css
+    find-brand.js / tracking-details.js / brand-settings.js
+    design-system.css             shared visual tokens and controls
     update.js                     GitHub updater UI
     analytics.js / analytics.html  research dashboard and diagnostics export
   vendor/adlibrary/               vendored downloader (MIT)
 tools/
   browser-test.mjs                real Chromium suite
+  pixel-test.mjs                  browser tag evidence and privacy fixtures
+  pixel-browser-test.mjs          rendered popup, Copy ID and tab badge
+  pixel-storefront-replay.mjs     passive public markup with uBO Lite profiles
   popup-test.mjs                  jsdom popup tests
   update-test.mjs                 version/ZIP tests
   check.mjs                       manifest/syntax/vendor checks

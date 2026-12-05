@@ -76,12 +76,42 @@ assert.deepEqual(evidence(scanWith("<script>fbq('init', id);</script>"), 'meta')
 assert.deepEqual(evidence(scanWith('<script type="text/plain" data-cookieconsent="marketing" src="https://www.googletagmanager.com/gtag/js?id=AW-123456789"></script>'), 'google'), ['deferred']);
 assert.deepEqual(ids(scanWith("<script>gtag('event', 'conversion', {'send_to': 'AW-123456789/private-label'});</script>"), 'google'), ['AW-123456789']);
 
+const configuredGoogle = scanWith(`
+  <script>const ads = 'AW-410000001'; gtag('config', ads);
+    window.dataLayer.push(["config", "AW-410000002"]);
+    gtag('event', 'purchase', { value: { nested: true }, 'send_to': ['AW-410000003/label', ads, 'G-TEST1234'] });
+    dataLayer.push(['event', 'conversion', { 'send_to': 'AW-410000004/label' }]);
+  </script>
+  <script type="text/plain" data-cookieconsent="marketing">gtag('config', 'AW-410000005');</script>`);
+assert.deepEqual(ids(configuredGoogle, 'google'), ['AW-410000001', 'AW-410000002', 'AW-410000003', 'AW-410000004', 'AW-410000005']);
+assert.deepEqual(evidence(configuredGoogle, 'google'), ['initialization', 'deferred']);
+assert.doesNotMatch(JSON.stringify(configuredGoogle), /purchase|\/label/);
+const notAds = scanWith(`<p>AW-410000010</p>
+  <script src="https://www.googletagmanager.com/gtm.js?id=GTM-TEST123"></script>
+  <script src="https://www.googletagmanager.com/gtag/js?id=GT-TEST123"></script>
+  <script>gtag('config', 'G-TEST1234'); gtag('set', 'AW-410000010');
+    gtag('config', 'AW-410000010' + unknown);
+    gtag('event', 'conversion', { customer: { send_to: 'AW-410000012' }, note: "send_to: 'AW-410000013'" });
+    const docs = "gtag('config', 'AW-410000014')"; // gtag('config', 'AW-410000015')
+    notdataLayer.push(['config', 'AW-410000016']);
+  </script>`, ['https://www.google-analytics.com/g/collect?tid=AW-410000017']);
+assert.deepEqual(ids(notAds, 'google'), []);
+assert.deepEqual(ids(notAds, 'ga4'), ['G-TEST1234']);
+assert.deepEqual(ids(notAds, 'gtm'), ['GTM-TEST123']);
+assert.deepEqual(ids(notAds, 'googleTag'), ['GT-TEST123']);
+
 const regressionMeta = '583645616123545';
 const regressionTikTok = 'D2VT0J3C77UEPCPINF90';
 const shopifyRecords = [
   { type: 'APP', apiClientId: 4383523, configuration: JSON.stringify({ pixelCode: regressionTikTok }) },
   { type: 'APP', apiClientId: 2329312, configuration: JSON.stringify({ pixel_id: regressionMeta, pixel_type: 'facebook_pixel' }) },
   { type: 'APP', apiClientId: 123, configuration: JSON.stringify({ pixelCode: 'C1D2E3F4G5H6I7J8K9L0' }) },
+  { type: 'APP', apiClientId: 1780363, configuration: JSON.stringify({ config: JSON.stringify({
+    google_tag_ids: ['AW-410000001', 'G-TEST1234', 'GT-TEST123', 'AW-410000002', 'AW-410000001', 'GTM-TEST123'],
+    unrelated: 'AW-410000006',
+  }) }) },
+  { type: 'APP', apiClientId: 123, configuration: JSON.stringify({ config: '{"google_tag_ids":["AW-410000007"]}' }) },
+  { type: 'CUSTOM', apiClientId: 1780363, configuration: JSON.stringify({ config: '{"google_tag_ids":["AW-410000008"]}' }) },
 ];
 // Redacted shape of the public storefront bootstrap, with no runtime or loaded trackers.
 const configMarkup = `<script>(function(){const wpmLoader = function(){};
@@ -92,8 +122,14 @@ const deferredShopify = scanWith(configMarkup + '<script>const unrelated = 1;</s
 assert.deepEqual(ids(deferredShopify, 'meta'), [regressionMeta]);
 assert.deepEqual(ids(deferredShopify, 'tiktok'), [regressionTikTok]);
 assert.deepEqual(evidence(deferredShopify, 'meta'), ['shopify']);
+assert.deepEqual(ids(deferredShopify, 'google'), ['AW-410000001', 'AW-410000002']);
+assert.deepEqual(evidence(deferredShopify, 'google'), ['shopify']);
+assert.deepEqual(ids(deferredShopify, 'ga4'), ['G-TEST1234']);
+assert.deepEqual(ids(deferredShopify, 'googleTag'), ['GT-TEST123']);
+assert.deepEqual(ids(deferredShopify, 'gtm'), []);
 assert.equal(pixelState(deferredShopify.platforms.tiktok), 'detected');
 assert.deepEqual(ids(scanWith('<script>const other = ' + JSON.stringify(shopifyRecords) + ';</script>'), 'tiktok'), []);
+assert.deepEqual(ids(scanWith('<script>const other = ' + JSON.stringify(shopifyRecords) + ';</script>'), 'google'), []);
 assert.equal(pixelState(scanWith('<script src="https://analytics.tiktok.com/i18n/pixel/events.js"></script>').platforms.tiktok), 'possible');
 assert.equal(pixelState(scanWith('<main>No evidence is exposed</main>').platforms.tiktok), 'absent');
 
@@ -128,8 +164,23 @@ runtime.window.recognizedAlias = { _i: { [regressionTikTok]: [] } };
 runtime.window.twq = { queue: [['config', 'abc12'], ['init', 'abc12'], ['event', 'tw-abc12-12345']] };
 Object.defineProperty(runtime.window.fbq.queue[0], '2', { get() { assert.fail('Runtime inspection read an event payload'); } });
 Object.defineProperty(runtime.window, 'ttq', { get() { assert.fail('Runtime inspection invoked a tagged getter'); } });
+let customerReads = 0;
+const options = { send_to: ['AW-410000002/label', 'AW-410000003', 'GT-TEST123', ' AW-410000004', 'AW-410000005/label/extra'] };
+Object.defineProperty(options, 'customer', { get() { customerReads += 1; } });
+const accessor = Object.defineProperty({}, 'send_to', { get() { customerReads += 1; } });
+runtime.window.dataLayer = [runtime.window.eval("(function () { return arguments; })('config', 'AW-410000001')"),
+  ['config', 'G-TEST1234'], ['config', 'GT-TEST123'], ['event', 'purchase', options], ['event', 'conversion', accessor],
+  ['config', 'GTM-TEST123'], ['set', 'AW-410000007'], { send_to: 'AW-410000008' }];
+Object.defineProperty(runtime.window.dataLayer[0], '2', { get() { customerReads += 1; } });
+Object.defineProperty(runtime.window, 'gtag', { get() { customerReads += 1; } });
 const runtimeResult = evaluate(runtime, inspectPixelRuntime)(domain);
-assert.deepEqual(JSON.parse(JSON.stringify(runtimeResult)), { meta: [regressionMeta], tiktok: [regressionTikTok], x: ['abc12'] });
+assert.deepEqual(JSON.parse(JSON.stringify(runtimeResult)), { meta: [regressionMeta], tiktok: [regressionTikTok], x: ['abc12'],
+  google: ['AW-410000001', 'AW-410000002', 'AW-410000003'], ga4: ['G-TEST1234'], googleTag: ['GT-TEST123'] });
+assert.equal(customerReads, 0);
+delete runtime.window.dataLayer;
+Object.defineProperty(runtime.window, 'dataLayer', { get() { customerReads += 1; } });
+assert.deepEqual(Array.from(evaluate(runtime, inspectPixelRuntime)(domain).google), []);
+assert.equal(customerReads, 0);
 runtime.window.close();
 assert.deepEqual(socialProfile('https://twitter.com/northwind?ref=fixture'), {
   platform: 'X', handle: 'northwind', url: 'https://x.com/northwind',

@@ -23,7 +23,7 @@ Runs in your browser. Ads Manager tools use your existing Meta session. Research
 | **Ads Library brand → brand ads** | In Meta Ads Library search results, clicking a brand name — or opening it in a new tab via middle-click, Ctrl/Cmd-click, or right-click — goes to that brand’s Ads Library instead of its Facebook Page, without switching away from the results. Opens the advertiser by Page ID when it can be verified. If the identity is ambiguous, it searches Ad Library for the clicked advertiser’s full name. Toggle in Settings. |
 | **Ads Library media downloads** | Adds a compact Download control to every image, video and carousel card in Meta Ads Library. Saves original/displayed images, HD/SD videos and stitched WebP carousels under `Downloads/AdLibrary/ad-&lt;LibraryID&gt;/`. Quality and carousel output are configured in Settings. |
 | **Ad Library Intelligence** | Analyze 100, 500 or 1,000 unique ads per saved sample. Explore creatives, advertiser activity, ad copy, headlines, landing pages and launch trends. |
-| **Find Brand Ads** | From a brand website, open Meta (Facebook and Instagram), TikTok, LinkedIn, Google, Snapchat or X. Confirmed pixels appear first and the toolbar badge counts detected platforms on that tab. Run bounded Meta discovery and save confirmed Page mappings locally. See [Find Brand Ads](docs/find-brand-ads.md). |
+| **Find Brand Ads** | From a brand website, open Meta (Facebook and Instagram), TikTok, LinkedIn, Google, Snapchat or X. Confirmed tags appear first, with Copy ID beside the identifier and one badge count per platform. Google Ads can be detected from recognized Shopify and Google configuration even when tracking requests are blocked. Run bounded Meta discovery and save confirmed Page mappings locally. See [Find Brand Ads](docs/find-brand-ads.md). |
 | **Column Preset Manager** | Capture reporting columns into a draft, keep saved views at the top of the dropdown, discover metrics for the open account, and preview what can be transferred before applying. |
 | **Active Budget Calculator** | Review configured campaign and ad set budgets by day, lifetime, and budget type, then export the breakdown. |
 | **Update from GitHub** | Settings → Updates checks the latest GitHub release. **Update now** downloads the release ZIP, asks you to select the extension folder, verifies the folder and ZIP `manifest.json`, writes the new files and reloads. A manual **Download ZIP** path remains when the folder picker is unavailable. |
@@ -296,7 +296,7 @@ CDN to Chrome’s Downloads folder.
 ## Privacy
 
 - No backend, no account, no telemetry.
-- Pixel inspection keeps validated tag IDs and evidence types in the popup until it closes. It reads browser-side evidence, sends no events of its own, and skips inaccessible frames. [Permissions review](docs/permissions.md#website-tag-inspection)
+- Pixel inspection keeps validated tag IDs and evidence in popup and short-lived worker memory. It sends no events and skips inaccessible frames. [Permissions review](docs/permissions.md#website-tag-inspection)
 - The token never leaves your browser except as the auth header to `graph.facebook.com`.
 - The updater contacts `api.github.com` only when you click **Check for updates**;
   it sends no Ads Manager token, cookies or account data. A release ZIP is fetched
@@ -314,6 +314,7 @@ CDN to Chrome’s Downloads folder.
 npm install            # development-only test tools (jsdom, puppeteer-core)
 npm test               # domain, API request, ad-set filter, worker and data-preservation checks
 npm run check          # manifest paths, JS syntax, imports, element ids, key list
+npm run test:brand     # website identity, launcher adapters and tag detection
 npm run test:browser   # real Chromium: popup/sidebar, Paused filter, worker restart, downloads, updater
 ```
 
@@ -330,6 +331,7 @@ extension/          loadable Manifest V3 extension
   src/
     background.js   service worker: token capture, message router
     sidebar.js      in-page sidebar overlay
+    brand/          website identity, six launchers, advertiser discovery and tag detection
     content/        context-scoped content scripts and column verification
     features/       creative operations, budget summaries and column presets
     lib/            Graph client, errors, CSV, IDs, concurrency pool

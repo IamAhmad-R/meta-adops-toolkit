@@ -136,7 +136,7 @@ button { color: inherit; }
 .research-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
 .research-toolbar label { display: grid; gap: var(--space-1); }
 .inline-checkbox { display: flex; align-items: center; gap: 8px; color: var(--muted); }
-.downloads-panel .action { border: 1px solid var(--border); }
+.downloads-panel .action { border-block-start: 1px solid var(--border); padding-inline: var(--space-1); }
 
 .table-view { display: grid; gap: 8px; }
 .table-head, .table-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }

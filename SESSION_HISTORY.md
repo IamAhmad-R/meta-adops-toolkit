@@ -6,6 +6,35 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-05 — Google Ads detection and Unslop v2.6.1 verification
+
+- **Reproduced.** Fresh public homepage HTML from Nutrifactor, Ace Blend and Shopbrumano exposed Google Ads IDs in Shopify's Google & YouTube app. v2.6.0 ignored that app's serialized tag list and did not inspect standard Google `dataLayer` commands in MAIN. Brooklinen exposed two Ads IDs through different mechanisms, and v2.6.0 found only the pre-existing loader reference. A valid runtime-only command independently reproduced the second gap.
+- **Detection.** Parse the verified Shopify app's `google_tag_ids`, inspect recognized Google configuration calls and consent-deferred markup, and read up to 64 recent commands per accessible same-origin scope. Only the command, tag ID or `send_to` destination fields are eligible. Keep AW, GA4, GTM and generic Google tags distinct, limit and deduplicate the output, and keep a single Google Ads badge count regardless of how many IDs are present. No new injections, permissions, hosts, requests or tracking events.
+- **Public source and Chromium replay.** The live retrieval was limited to public homepage HTML. Replays suppressed storefront code and network resources. With no blocker and with uBlock Origin Lite 2026.1127.1828 in Basic, Optimal and Complete, the matched v2.6.0 and v2.6.1 parsers produced the following Google Ads IDs:
+
+  | Storefront | v2.6.0 | v2.6.1 |
+  | --- | --- | --- |
+  | Nutrifactor | None | `AW-18553660855` |
+  | Ace Blend | None | `AW-775753552` |
+  | Shopbrumano | None | `AW-874487163` |
+  | ColourPop | None | `AW-727142071` |
+  | Brooklinen | `AW-930458877` | `AW-930458877`, `AW-973522331` |
+  | Allbirds snapshot | None | None. GTM evidence remained visible. |
+
+- **Blocker control.** A separate synthetic loader was locally fulfilled with no blocker and returned Chromium's `ERR_BLOCKED_BY_CLIENT` in all three Lite modes. The computed Ads IDs in local commands and the consent-deferred ID were still detected. Classic uBlock Origin was unavailable on the Chromium test host. No user profile settings or filtering rules changed. The storefront results establish visible configuration only. Runtime tags, consent, cross-origin frames or blockers can hide all observable evidence. Neither observed markup nor a timing entry verifies conversion delivery. Nutrifactor's Meta `583645616123545` and TikTok `D2VT0J3C77UEPCPINF90` remained visible in all four profiles.
+- **Unslop refinement.** Shipped the reviewed compact layout with 16 px green checks, Copy ID next to the ID, aligned Open controls, keyboard-accessible menus, detected-first order, collapsed secondary disclosures and a compact Deep Discovery action. Kept the existing native badge and themes. At 380 px the matched two-platform fixture's identity header shrank from 79 to 66 px, its detected group from 162 to 131 px, and Advertiser Discovery moved from y505 to y461. The six-platform group shrank from 431 to 339 px. The 380 and 440 px renders in both themes retained the Open column and showed no horizontal overflow. [Design verification](DESIGN.md#v261-unslop-refinement)
+- **Verification.** `npm run check`, `npm test`, `npm run test:brand` and all 29 Chromium checks passed, including the original 28 and one new popup and badge check. The separate uBO Lite replay, loader fixture and final render audit passed. The Google Ads fixture verifies two IDs in one detected row, a native badge of 1, and no badge count for GA4, GTM and generic Google tags.
+- **Matched popup benchmark.** Chromium 158 used 12 measured opens per build, alternating the order and excluding the first open in each profile. Values below are medians with observed ranges in parentheses. The reviewed preview's earlier run measured 134.6 ms identity, 159.7 ms first evidence and 3.77 MB heap at identity. The measurements varied between runs and the matched ranges overlap. Six monitored idle windows showed no worker calls after the bounded follow-up. These benchmarks cover synthetic popup opens.
+
+  | Measurement | Published v2.6.0 | Unslop preview | v2.6.1 |
+  | --- | ---: | ---: | ---: |
+  | Visible identity, ms | 146.53 (119.97–262.80) | 167.88 (137.17–304.44) | 177.91 (142.26–225.08) |
+  | First pixel result, ms | 169.75 (131.55–282.31) | 201.62 (160.20–321.41) | 205.94 (167.53–278.61) |
+  | Renderer heap at identity, MB | 3.76 (1.93–4.98) | 3.79 (1.99–5.04) | 3.79 (1.94–5.02) |
+  | Renderer heap at first result, MB | 3.82 (1.99–4.44) | 3.84 (2.00–5.10) | 3.85 (2.00–5.09) |
+
+- **Scope and files.** Production detection is in `src/brand/pixels.js`, `pixel-scan.js` and `ui/tracking-details.js`. The retained preview includes the popup CSS, markup and Find Brand Ads controller, shared controls and copy symbol, and targeted polish in Analytics, Column Presets and Settings. Test changes cover runtime and static fixtures, the real popup and native badge, passive storefront replay, rendered UI checks and the matched popup benchmark. The manifest differs from v2.6.0 only in version. The Deep Research reader, Meta API operations, and updater code were outside the change. Phase 2C remains experimental.
+
 ## 2026-12-04 — Published Meta AdOps Toolkit v2.6.0
 
 The release tag `v2.6.0` resolves to `9dea92038f6e55c7469c5207a09e4d8869078db9`. The published ZIP contains 99 files and is 262,691 bytes, up 6,928 bytes (2.7%) from v2.5.0. Its SHA-256 is `325365564029bb169f2930abbc07e56899829c270aaa24bd790a76fe5805e821`. The downloaded archive passed CRC, matched the local ZIP and published checksum, and matched every file in the tagged extension tree. The v2.5.0 Toolkit updater accepted GitHub's published release metadata and ZIP. [GitHub release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.6.0) · [ZIP](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.6.0/meta-adops-toolkit-2.6.0.zip) · [SHA-256 file](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.6.0/meta-adops-toolkit-2.6.0.zip.sha256)

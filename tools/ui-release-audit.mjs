@@ -3,14 +3,15 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 // Opt-in, synthetic comparison against an unpacked copy of the prior preview.
-export async function compareUI({ root, withBrowser, startExtension, serveFixture }) {
-  const output = join(root, 'analysis', 'ui-release-verification');
+export async function compareUI({ root, withBrowser, startExtension, serveFixture }, options = {}) {
+  const output = options.output || join(root, 'analysis', 'ui-release-verification');
+  const builds = options.builds || [['before', join(output, 'before-extension')], ['after', join(root, 'extension')]];
   mkdirSync(output, { recursive: true });
   const brandUrl = 'https://www.facebook.com/fixture-store';
   const libraryUrl = 'https://www.facebook.com/ads/library/?country=ALL&ad_type=all&active_status=active&q=Fixture';
   const managerUrl = 'https://adsmanager.facebook.com/adsmanager/manage/ads?act=200';
   const results = {};
-  for (const label of ['before', 'after']) {
+  for (const [label, extension] of builds) {
     await withBrowser(async (browser) => {
       const { worker, id } = await startExtension(browser);
       const base = `chrome-extension://${id}/ui/`;
@@ -27,7 +28,7 @@ export async function compareUI({ root, withBrowser, startExtension, serveFixtur
         return target.asPage();
       };
       const timings = [];
-      for (let iteration = 0; iteration < 11; iteration += 1) {
+      for (let iteration = 0; iteration < (options.measurePopup === false ? 0 : 11); iteration += 1) {
         const started = performance.now();
         const popup = await toolbar(brand);
         await popup.waitForSelector('#brandDisplay', { visible: true });
@@ -129,6 +130,8 @@ export async function compareUI({ root, withBrowser, startExtension, serveFixtur
           $('workspaceBar').hidden = false;
         }, managerUrl);
         await capture('ads-manager', 440, 550);
+        await page.click('#accountTab');
+        await capture('account-utilities', 440, 550);
         await page.setViewport({ width: 1100, height: 790 });
         for (const [name, path, selector] of [
           ['settings', 'options.html', '#general:not([hidden])'],
@@ -138,6 +141,7 @@ export async function compareUI({ root, withBrowser, startExtension, serveFixtur
           ['active-budget', 'account-tools.html?view=budget', '.account-title'],
           ['analytics', `analytics.html?view=overview&session=${session}`, '.metrics'],
           ['top-ads', `analytics.html?view=top-ads&session=${session}`, '.longevity-table'],
+          ['saved-research', 'analytics.html?view=saved', '.sample-list article'],
         ]) {
           await open(path);
           await page.waitForSelector(selector, { visible: true });
@@ -163,7 +167,7 @@ export async function compareUI({ root, withBrowser, startExtension, serveFixtur
           await page.waitForFunction(async () => (await chrome.storage.sync.get('findBrandAds')).findBrandAds === true);
         }
       }
-    }, join(output, label === 'before' ? 'before-extension' : '../../extension'));
+    }, extension);
   }
   writeFileSync(join(output, 'popup-metrics.json'), JSON.stringify(results, null, 2));
 }

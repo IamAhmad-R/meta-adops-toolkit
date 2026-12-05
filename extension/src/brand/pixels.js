@@ -4,11 +4,11 @@ export function inspectPixels(expectedOrigin, previousScripts = false) {
   if (location.origin !== expectedOrigin) return { unavailable: true };
   const scriptCount = document.scripts.length;
   const resourcesOnly = previousScripts === true || previousScripts === scriptCount;
-  const pixels = Object.fromEntries(['meta', 'tiktok', 'linkedin', 'google', 'snapchat', 'x', 'ga4', 'gtm']
+  const pixels = Object.fromEntries(['meta', 'tiktok', 'linkedin', 'google', 'snapchat', 'x', 'ga4', 'gtm', 'googleTag']
     .map((platform) => [platform, { ids: new Set(), evidence: new Set(), events: new Set() }]));
   const formats = {
     meta: /^\d{5,30}$/, linkedin: /^\d{3,20}$/, tiktok: /^[A-Z0-9]{12,32}$/i,
-    google: /^AW-\d{5,20}$/i, ga4: /^G-[A-Z0-9]{4,20}$/i, gtm: /^GTM-[A-Z0-9]{4,16}$/i,
+    google: /^AW-\d{5,20}$/i, ga4: /^G-[A-Z0-9]{4,20}$/i, gtm: /^GTM-[A-Z0-9]{4,16}$/i, googleTag: /^GT-[A-Z0-9]{4,20}$/i,
     snapchat: /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i,
     x: /^[a-z0-9]{5,12}$/i,
   };
@@ -27,10 +27,9 @@ export function inspectPixels(expectedOrigin, previousScripts = false) {
     }
   }
   function googleId(id, evidence) {
-    if (typeof id !== 'string') return;
-    const prefix = id.split('-')[0].toUpperCase();
-    const platform = prefix === 'AW' ? 'google' : prefix === 'G' ? 'ga4' : prefix === 'GTM' ? 'gtm' : '';
-    if (!platform || !formats[platform].test(id)) return false;
+    if (typeof id !== 'string' || id.length > 24) return false;
+    const platform = ['google', 'ga4', 'googleTag'].find((key) => formats[key].test(id));
+    if (!platform) return false;
     add(platform, evidence, id);
     return true;
   }
@@ -65,10 +64,14 @@ export function inspectPixels(expectedOrigin, previousScripts = false) {
       report('linkedin', 'loader');
     } else if (['px.ads.linkedin.com', 'dc.ads.linkedin.com'].includes(host) && /^\/collect\/?$/.test(path)) {
       report('linkedin', request, param('pid'));
-    } else if (host === 'www.googletagmanager.com' && ['/gtag/js', '/gtm.js', '/ns.html'].includes(path)) {
+    } else if (host === 'www.googletagmanager.com' && path === '/gtag/js') {
       recognized = googleId(param('id'), source === 'deferred' ? 'deferred' : 'configuration');
+    } else if (host === 'www.googletagmanager.com' && ['/gtm.js', '/ns.html'].includes(path)) {
+      const id = param('id');
+      if (id && formats.gtm.test(id)) report('gtm', 'configuration', id);
     } else if (/^(?:(?:www|region\d+)\.)?google-analytics\.com$/.test(host) && /^\/(?:g\/)?collect\/?$/.test(path)) {
-      recognized = googleId(param('tid'), source === 'deferred' ? 'deferred' : request);
+      const id = param('tid');
+      if (id && formats.ga4.test(id)) report('ga4', request, id);
     } else if (['www.googleadservices.com', 'googleadservices.com', 'googleads.g.doubleclick.net', 'www.google.com', 'td.doubleclick.net'].includes(host)) {
       const id = /^\/(?:pagead\/(?:conversion|viewthroughconversion|1p-conversion|1p-user-list)|td\/rul)\/(\d{5,20})\/?$/.exec(path)?.[1];
       if (id) report('google', request, 'AW-' + id);
@@ -112,38 +115,72 @@ export function inspectPixels(expectedOrigin, previousScripts = false) {
           if (record.apiClientId === 4383523 && typeof config?.pixelCode === 'string' && formats.tiktok.test(config.pixelCode)) {
             add('tiktok', 'shopify', config.pixelCode);
           }
+          // Google & YouTube serializes its tag list inside the app configuration.
+          if (record.apiClientId === 1780363 && typeof config?.config === 'string') {
+            let google;
+            try { google = JSON.parse(config.config); }
+            catch { continue; }
+            if (Array.isArray(google?.google_tag_ids)) {
+              for (const id of google.google_tag_ids.slice(0, 32)) googleId(id, 'shopify');
+            }
+          }
         }
       } catch { /* An incomplete or malformed list is never executed. */ }
       return;
     }
     incomplete = true;
   }
+  function destinations(text, argument, evidence) {
+    const options = /^\s*,\s*\{/.exec(text);
+    if (!options) return;
+    let depth = 1;
+    let key = true;
+    const tokens = /\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\r\n]*|"(?:\\[\s\S]|[^"\\])*(?:"|$)|'(?:\\[\s\S]|[^'\\])*(?:'|$)|\x60(?:\\[\s\S]|[^\x60\\])*(?:\x60|$)|[\w$]+|[^\s]/g;
+    for (const { 0: token, index } of text.slice(options[0].length).matchAll(tokens)) {
+      if (token.startsWith('//') || token.startsWith('/*')) continue;
+      if (depth === 1 && key && /^(?:send_to|"send_to"|'send_to')$/.test(token)) {
+        const rest = text.slice(options[0].length + index + token.length);
+        const value = /^\s*:\s*(\[[^\[\]]{0,4096}\]|"[^"\r\n]{1,104}"|'[^'\r\n]{1,104}'|[\w$]+)\s*(?=[,}])/.exec(rest)?.[1];
+        if (!value) continue;
+        const literal = /^(?:"[^"\r\n]{1,104}"|'[^'\r\n]{1,104}'|[\w$]+)$/;
+        const entries = value.startsWith('[') ? value.slice(1, -1).split(',').map((entry) => entry.trim()) : [value];
+        if (!entries.every((entry) => literal.test(entry))) return;
+        for (const entry of entries) {
+          const destination = /^(AW-\d{5,20})(?:\/[\w-]{1,80})?$/i.exec(argument(entry));
+          if (destination) googleId(destination[1], evidence);
+        }
+        return;
+      }
+      if (depth === 1) key = token === ',';
+      if (/^[{[(]$/.test(token)) depth += 1;
+      if (/^[}\])]$/.test(token) && --depth === 0) return;
+    }
+  }
   // Match known literal initialization calls, skipping comments and quoted examples.
   function inline(text, deferred) {
     const evidence = deferred ? 'deferred' : 'initialization';
     const constants = new Map();
-    const calls = /\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\r\n]*|(?<![\w$.])(?:const\s+(?<binding>[\w$]+)\s*=\s*(?<quote>['"])(?<value>[\w-]+)\k<quote>|(?:(?:window|self|globalThis)\s*\.\s*)?(?:(?<fn>fbq|snaptr|gtag|twq|ttq\s*\.\s*load)(?<queue>\s*\.\s*queue\s*\.\s*push)?\s*\(\s*\[?\s*(?<arg>['"][\w-]+['"]|[\w$]+)(?:\s*,\s*(?<second>['"][\w-]+['"]|[\w$]+))?|(?<legacy>twttr\s*\.\s*conversion\s*\.\s*trackPid)\s*\(\s*(?<legacyId>['"][a-z0-9]+['"])|_linkedin_partner_id\s*=\s*['"](?<partner>\d{3,20})['"]|_linkedin_data_partner_ids\s*\.\s*push\s*\(\s*['"](?<extraPartner>\d{3,20})['"]))|"(?:\\[\s\S]|[^"\\])*?(?:"|$)|'(?:\\[\s\S]|[^'\\])*?(?:'|$)|\x60(?:\\[\s\S]|[^\x60\\])*?(?:\x60|$)/g;
+    const calls = /\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\r\n]*|(?<![\w$.])(?:const\s+(?<binding>[\w$]+)\s*=\s*(?<quote>['"])(?<value>[\w-]+)\k<quote>|(?:(?:window|self|globalThis)\s*\.\s*)?(?:(?:(?<fn>fbq|snaptr|gtag|twq|ttq\s*\.\s*load)(?:\s*\.\s*queue\s*\.\s*push)?\s*\(\s*\[?|(?<googleQueue>dataLayer)\s*\.\s*push\s*\(\s*\[)\s*(?<arg>['"][\w-]+['"]|[\w$]+)(?:\s*,\s*(?<second>['"][\w-]+['"]|[\w$]+))?|(?<legacy>twttr\s*\.\s*conversion\s*\.\s*trackPid)\s*\(\s*(?<legacyId>['"][a-z0-9]+['"])|_linkedin_partner_id\s*=\s*['"](?<partner>\d{3,20})['"]|_linkedin_data_partner_ids\s*\.\s*push\s*\(\s*['"](?<extraPartner>\d{3,20})['"]))|"(?:\\[\s\S]|[^"\\])*?(?:"|$)|'(?:\\[\s\S]|[^'\\])*?(?:'|$)|\x60(?:\\[\s\S]|[^\x60\\])*?(?:\x60|$)/g;
     const argument = (value) => {
       if (!value) return '';
       if (/^(['"]).*\1$/.test(value)) return value.slice(1, -1);
       return constants.get(value) || (/^\d+$/.test(value) ? value : '');
     };
     for (const match of text.matchAll(calls)) {
-      const { binding, value, fn, arg, second, partner, extraPartner, legacyId } = match.groups;
+      const { binding, value, fn, googleQueue, arg, second, partner, extraPartner, legacyId } = match.groups;
       if (binding && constants.size < 80) constants.set(binding, value);
       if (partner || extraPartner) add('linkedin', evidence, partner || extraPartner);
       if (legacyId && formats.x.test(argument(legacyId))) add('x', evidence, argument(legacyId));
-      if (!fn) continue;
+      if (!fn && !googleQueue) continue;
       const command = argument(arg);
       const id = argument(second);
-      if (fn === 'gtag' && command === 'config') googleId(id, evidence);
-      if (fn === 'gtag' && command === 'event' && id === 'conversion') {
+      if (fn === 'gtag' || googleQueue) {
         const start = match.index + match[0].length;
-        const conversion = /^\s*,\s*\{\s*(?:"send_to"|'send_to'|send_to)\s*:\s*(['"])(AW-\d{5,20})(?:\/[\w-]{1,80})?\1/i
-          .exec(text.slice(start, start + 160));
-        if (conversion) googleId(conversion[2], evidence);
+        const tail = text.slice(start, start + 4096);
+        if (command === 'config' && /^\s*[,\])]/.test(tail)) googleId(id, evidence);
+        if (command === 'event') destinations(tail, argument, evidence);
       }
-      if (fn.startsWith('ttq') && formats.tiktok.test(command)) add('tiktok', evidence, command);
+      if (fn?.startsWith('ttq') && formats.tiktok.test(command)) add('tiktok', evidence, command);
       if (command === 'init' && fn === 'fbq') add('meta', formats.meta.test(id) ? evidence : 'initializer', id);
       if (command === 'init' && fn === 'snaptr') add('snapchat', formats.snapchat.test(id) ? evidence : 'initializer', id);
       if ((command === 'config' || command === 'init') && fn === 'twq') add('x', formats.x.test(id) ? evidence : 'initializer', id);
@@ -158,7 +195,7 @@ export function inspectPixels(expectedOrigin, previousScripts = false) {
   }
 
   const trackingHost = /^(?:https?:)?\/\/(?:connect\.facebook\.net|(?:www\.)?facebook\.com|analytics\.tiktok\.com|snap\.licdn\.com|(?:px|dc)\.ads\.linkedin\.com|www\.googletagmanager\.com|(?:(?:www|region\d+)\.)?google-analytics\.com|(?:www\.)?googleadservices\.com|(?:googleads\.g|td)\.doubleclick\.net|www\.google\.com|sc-static\.net|tr\.(?:snapchat|snap)\.com|static\.ads-twitter\.com|analytics\.twitter\.com|t\.co)\//i;
-  const signature = /\b(?:fbq|ttq|twq|snaptr|gtag|trackPid|_linkedin_partner_id|_linkedin_data_partner_ids|googletagmanager\.com|wpmLoader|webPixelsConfigList)\b/;
+  const signature = /\b(?:fbq|ttq|twq|snaptr|gtag|dataLayer|trackPid|_linkedin_partner_id|_linkedin_data_partner_ids|googletagmanager\.com|wpmLoader|webPixelsConfigList)\b/;
   const scopes = [document];
   let inaccessibleFrames = false;
   let incomplete = false;
@@ -261,11 +298,12 @@ export function inspectPixels(expectedOrigin, previousScripts = false) {
 }
 
 // MAIN world. Inspect only known tags and their own data properties. Never
-// call a tag method, inspect payload objects, or return the page's values verbatim.
+// call a tag method or inspect any payload field other than the Google destination.
 export function inspectPixelRuntime(expectedOrigin) {
   if (location.origin !== expectedOrigin) return { unavailable: true };
-  const ids = { meta: new Set(), tiktok: new Set(), x: new Set() };
-  const formats = { meta: /^\d{5,30}$/, tiktok: /^[A-Z0-9]{12,32}$/i, x: /^[a-z0-9]{5,12}$/i };
+  const ids = { meta: new Set(), tiktok: new Set(), x: new Set(), google: new Set(), ga4: new Set(), googleTag: new Set() };
+  const formats = { meta: /^\d{5,30}$/, tiktok: /^[A-Z0-9]{12,32}$/i, x: /^[a-z0-9]{5,12}$/i,
+    google: /^AW-\d{5,20}$/i, ga4: /^G-[A-Z0-9]{4,20}$/i, googleTag: /^GT-[A-Z0-9]{4,20}$/i };
   const own = (object, key) => {
     if (!object || !['object', 'function'].includes(typeof object)) return undefined;
     try { return Object.getOwnPropertyDescriptor(object, key)?.value; } catch { return undefined; }
@@ -289,6 +327,25 @@ export function inspectPixelRuntime(expectedOrigin) {
       if (platform === 'x' && (command === 'config' || command === 'init')) add('x', id);
     });
   }
+  function googleCommands(queue) {
+    if (!Array.isArray(queue)) return;
+    arrayItems(queue, 64, (entry) => {
+      const command = own(entry, 0);
+      if (command === 'config') {
+        const id = own(entry, 1);
+        if (typeof id !== 'string' || id.length > 24) return;
+        for (const platform of ['google', 'ga4', 'googleTag']) add(platform, id);
+      } else if (command === 'event') {
+        const sendTo = own(own(entry, 2), 'send_to');
+        const destination = (value) => {
+          const id = typeof value === 'string' && value.length < 105 && /^(AW-\d{5,20})(?:\/[\w-]{1,80})?$/i.exec(value)?.[1];
+          if (id) add('google', id);
+        };
+        if (Array.isArray(sendTo)) arrayItems(sendTo, 16, destination);
+        else destination(sendTo);
+      }
+    });
+  }
   const scopes = [window];
   for (const scope of scopes) {
     try {
@@ -299,6 +356,7 @@ export function inspectPixelRuntime(expectedOrigin) {
         arrayItems(own(meta, key), 16, (pixel) => add('meta', own(pixel, 'id') ?? own(pixel, 'pixelId')));
       }
       commands(own(x, 'queue'), 'x');
+      googleCommands(own(scope, 'dataLayer'));
       const alias = own(scope, 'TiktokAnalyticsObject');
       const named = typeof alias === 'string' && /^[a-zA-Z_$][\w$]{0,31}$/.test(alias) && alias !== 'ttq';
       const tiktok = [own(scope, 'ttq')];

@@ -370,7 +370,7 @@ function savedView() {
       await deleteSession(session.id);
       requests.postMessage('updated');
       await refreshSaved();
-    }));
+    }, { class: 'destructive-control' }));
     const row = el('article');
     const summary = el('div');
     summary.append(el('h2', session.name), muted(searchLabel(session.context)),
