@@ -181,6 +181,7 @@ Behavior:
 - Only the exact release URL and versioned `meta-adops-toolkit-X.Y.Z.zip` asset are accepted. Verify its size and SHA-256 against GitHub metadata.
 - GitHub requests run in Settings. Transient GET failures get at most two retries
   after 500 ms and 1,500 ms, starting each ZIP attempt at the stable release URL.
+  The first ZIP request uses normal caching. Retries bypass cached redirects.
   Honor rate-limit headers within the retry wait budget. Package validation,
   permission failures and cancellation never restart an installation.
 - `Update now` uses the native File System Access picker and validates the

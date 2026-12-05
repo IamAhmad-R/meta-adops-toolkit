@@ -227,8 +227,8 @@ await test('retries an interrupted transfer from the stable URL and resets measu
   const waits = [];
   const stages = [];
   const actual = await fetchUpdatePackage(packageRelease, undefined, {
-    fetcher: async (url) => {
-      requests.push(url);
+    fetcher: async (url, { cache }) => {
+      requests.push({ url, cache });
       if (requests.length === 1) throw new TypeError('Failed to fetch');
       if (requests.length === 2) return new Response(new ReadableStream({
         start(controller) { controller.error(new TypeError('Connection reset')); },
@@ -238,7 +238,7 @@ await test('retries an interrupted transfer from the stable URL and resets measu
     wait: async (ms) => waits.push(ms),
     progress: (stage, details) => stages.push([stage, details]),
   });
-  strict.deepEqual(requests, Array(3).fill(packageRelease.asset.url));
+  strict.deepEqual(requests, ['default', 'no-store', 'no-store'].map((cache) => ({ url: packageRelease.asset.url, cache })));
   strict.deepEqual(waits, [500, 1500]);
   equal(actual.entries.size, 2, 'verified files');
   assert(stages.some(([stage, details]) => stage === 'downloading' && details.received === packageZip.length));

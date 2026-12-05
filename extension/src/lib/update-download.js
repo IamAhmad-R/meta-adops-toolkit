@@ -54,7 +54,9 @@ async function request(url, options, timeout, consume, hooks) {
     const deadline = AbortSignal.timeout(timeout);
     const signal = cancellation ? AbortSignal.any([cancellation, deadline]) : deadline;
     try {
-      const response = await readNetwork(() => fetcher(url, { credentials: 'omit', ...options, signal }), signal);
+      const response = await readNetwork(() => fetcher(url, {
+        credentials: 'omit', ...options, cache: attempt ? 'no-store' : options.cache, signal,
+      }), signal);
       if (!response.ok) {
         const after = retryAfter(response.headers, now());
         const limited = response.status === 429 || (response.status === 403 &&
@@ -130,8 +132,9 @@ function rootEntries(entries) {
 
 export async function fetchUpdatePackage(release, key, hooks = {}) {
   hooks.progress?.('downloading', { received: 0, total: release.asset.size });
-  // Always start from the validated stable URL so GitHub can issue a fresh CDN redirect.
-  const buffer = await request(release.asset.url, { cache: 'no-store' }, 60000,
+  // Use the stable URL on every attempt. Retries bypass cached redirects so
+  // GitHub can issue a fresh CDN URL without penalizing normal warm downloads.
+  const buffer = await request(release.asset.url, { cache: 'default' }, 60000,
     (response, signal) => readAsset(response, signal, release.asset.size, hooks.progress), hooks);
   hooks.progress?.('checksum');
   await verifyReleaseBytes(buffer, release.asset);
