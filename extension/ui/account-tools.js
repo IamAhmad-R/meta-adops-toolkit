@@ -174,7 +174,7 @@ function budgetUI(tabs) {
 
   function draw() {
     if (!summary) return;
-    const { account, rows, excluded, warnings, partial, daily, lifetime, totals, aboPercent, cboPercent, calculatedAt } = summary;
+    const { account, rows, excluded, warnings, partial, daily, lifetime, totals, aboPercent, calculatedAt } = summary;
     const money = (value) => formatBudget(value, account.currency);
     const uncertain = excluded.filter((entry) => entry.unclassified).length;
     const coverage = partial ? 'Partial results. At least one API response or page could not be read.' :
@@ -187,25 +187,33 @@ function budgetUI(tabs) {
     headline.append(accountMeta);
     const summaries = el('div', null, { class: 'budget-summaries' });
     for (const [title, period, amount] of [['Daily budget', 'daily', daily], ['Lifetime budget', 'lifetime', lifetime]]) {
-      const group = el('div', null, { class: 'budget-summary' });
+      const group = el('div', null, { class: 'budget-summary', 'data-period': period });
       const metrics = el('dl', null, { class: 'account-metrics' });
-      for (const [caption, value] of [
-        [`Combined ${period}`, money(amount)],
-        [`ABO ${period}`, money(totals.ABO[period])],
-        [`CBO ${period}`, money(totals.CBO[period])],
+      for (const [kind, caption, value] of [
+        ['combined', `Combined ${period}`, money(amount)],
+        ['abo', `ABO ${period}`, money(totals.ABO[period])],
+        ['cbo', `CBO ${period}`, money(totals.CBO[period])],
       ]) {
-        const tile = el('div', null, { class: 'budget-metric' });
+        const tile = el('div', null, { class: 'budget-metric', 'data-budget-kind': kind });
         tile.append(el('dt', caption), el('dd', value));
         metrics.append(tile);
       }
       group.append(el('h3', title), metrics);
+      const combined = BigInt(amount);
+      const aboShare = period === 'daily' ? aboPercent :
+        combined > 0n ? Number((BigInt(totals.ABO.lifetime) * 10000n + combined / 2n) / combined) / 100 : null;
+      if (aboShare === null) {
+        group.append(muted(`${title} share is unavailable when the combined total is zero.`));
+      } else {
+        const split = `ABO ${aboShare.toFixed(2)}% / CBO ${(100 - aboShare).toFixed(2)}% of the configured ${period} budget`;
+        const bar = el('div', null, { class: 'budget-share', role: 'img', 'aria-label': split });
+        const abo = el('span', null, { 'data-budget-kind': 'abo', 'aria-hidden': 'true' });
+        abo.style.inlineSize = `${aboShare}%`;
+        bar.append(abo);
+        group.append(bar, muted(split));
+      }
       summaries.append(group);
     }
-    if (aboPercent !== null) {
-      const split = `ABO ${aboPercent.toFixed(2)}% / CBO ${cboPercent.toFixed(2)}% of the configured daily budget`;
-      summaries.firstElementChild.append(el('meter', null, { min: '0', max: '100', value: String(aboPercent), 'aria-label': split }),
-        el('p', split, { class: 'muted' }));
-    } else summaries.firstElementChild.append(muted('Daily budget share is unavailable when the combined daily total is zero.'));
     const entityCount = (count, label) => `${number(count)} ${label}${count === 1 ? '' : 's'}`;
     const totalsLabel = (kind) => `${kind} ${entityCount(totals[kind].campaigns, 'campaign')} / ${entityCount(totals[kind].adsets, 'ad set')}`;
     headline.append(summaries, muted(`Active coverage: ${totalsLabel('ABO')} and ${totalsLabel('CBO')}`),

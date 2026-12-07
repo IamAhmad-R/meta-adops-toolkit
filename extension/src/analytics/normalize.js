@@ -1,5 +1,6 @@
 export const LIMITS = Object.freeze({ 100: 'Quick Research', 500: 'Standard Research', 1000: 'Deep Research' });
 export const MEDIA = ['Image', 'Video', 'Carousel', 'Mixed', 'Other or unknown'];
+export const reportFormat = (value) => MEDIA.includes(value) ? value : MEDIA.at(-1);
 export const DAY = 86400000;
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 

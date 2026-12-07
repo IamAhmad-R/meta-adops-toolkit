@@ -4,10 +4,10 @@
     all: initial;
     color-scheme: light dark;
     --download-surface: #ffffff;
-    --download-hover: #f0e7fa;
-    --download-border: #8b8193;
-    --download-text: #1c1924;
-    --download-accent: #6d3eb0;
+    --download-hover: #eef1dc;
+    --download-border: #787a70;
+    --download-text: #191919;
+    --download-accent: #404d21;
     --download-success: #14623d;
     --download-warning: #80520b;
     --download-danger: #ab2e32;
@@ -15,11 +15,11 @@
   }
   @media (prefers-color-scheme: dark) {
     :host {
-      --download-surface: #232227;
-      --download-hover: #382d46;
-      --download-border: #928899;
-      --download-text: #f5f3f7;
-      --download-accent: #d0a9ff;
+      --download-surface: #232323;
+      --download-hover: #34382a;
+      --download-border: #94948a;
+      --download-text: #f5f5f3;
+      --download-accent: #ddf58c;
       --download-success: #83d9a2;
       --download-warning: #f4c370;
       --download-danger: #ff9595;

@@ -184,7 +184,7 @@ body.brand-popup .topbar { border: 0; background: transparent; min-block-size: 4
 body.brand-popup .brand-nav { order: 2; margin: 0 12px 5px; grid-template-columns: repeat(3,minmax(0,1fr)); background: var(--surface); box-shadow: var(--shadow-panel); border-radius: 12px; }
 body.brand-popup .brand-nav:has(#brandTrackingTab[hidden]) { grid-template-columns: repeat(2,minmax(0,1fr)); }
 body.brand-popup .brand-nav button { border: 0; border-radius: 8px; font-size: 11px; min-block-size: 29px; padding-inline: 3px; }
-body.brand-popup .brand-nav button[aria-pressed=true] { background: var(--accent-soft); box-shadow: inset 0 -2px var(--chart-violet); }
+body.brand-popup .brand-nav button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 -2px var(--focus); }
 body.brand-popup .footer { order: 3; min-block-size: 0; padding-block: 2px; border: 0; background: transparent; }
 .brand-card { border: 0; background: var(--surface); box-shadow: var(--shadow-panel); border-radius: 13px; }
 .brand-card .brand-title h1 { font-size: 15px; font-weight: 600; }

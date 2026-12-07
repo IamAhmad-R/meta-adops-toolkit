@@ -1,15 +1,15 @@
 import { sameSearch } from '../core/context.js';
-import { DAY, calendarDate, ctaKey, ctaLabel, daysSince, textKey } from './normalize.js';
+import { DAY, MEDIA, calendarDate, ctaKey, ctaLabel, daysSince, reportFormat, textKey } from './normalize.js';
 
 export const AGE_THRESHOLDS = [7, 14, 30, 60, 90, 180, 365];
 export const AGE_WINDOWS = [
-  ['fresh', 'Fresh Launches', 0, 6],
-  ['emerging', 'Emerging Winners', 7, 13],
-  ['early', 'Early Winners', 14, 20],
-  ['sustained', 'Sustained Winners', 21, 29],
-  ['established', 'Established Winners', 30, 59],
-  ['long-term', 'Long-term Winners', 60, 89],
-  ['evergreen', 'Evergreen Winners', 90, null],
+  ['fresh', 'Fresh', 0, 6],
+  ['emerging', 'Emerging', 7, 13],
+  ['early', 'Early', 14, 20],
+  ['sustained', 'Sustained', 21, 29],
+  ['established', 'Established', 30, 59],
+  ['long-term', 'Long-term', 60, 89],
+  ['evergreen', 'Evergreen', 90, null],
 ];
 export const QUICK_MINIMUM_AGES = [null, ...AGE_THRESHOLDS.filter((age) => age <= 180)];
 
@@ -46,7 +46,7 @@ export function filterBaseRows(rows, filters, now = Date.now()) {
   const callToAction = ctaKey(filters.cta);
   return rows.filter(({ ad, observedAt }) => {
     if (filters.advertiser && filters.advertiser !== ad.pageId) return false;
-    if (filters.media && filters.media !== ad.mediaType) return false;
+    if (filters.media && filters.media !== reportFormat(ad.mediaType)) return false;
     if (filters.active && filters.active !== 'any' && filters.active !== String(ad.active)) return false;
     if (filters.platform && !ad.platforms.includes(filters.platform)) return false;
     if (callToAction && callToAction !== ctaKey(ad.cta)) return false;
@@ -83,7 +83,7 @@ export function sortLongevity(entries, sort = 'longest') {
   const compare = {
     recent: (a, b) => a.age - b.age,
     advertiser: (a, b) => name(a).localeCompare(name(b), undefined, { sensitivity: 'base' }),
-    media: (a, b) => a.row.ad.mediaType.localeCompare(b.row.ad.mediaType),
+    media: (a, b) => reportFormat(a.row.ad.mediaType).localeCompare(reportFormat(b.row.ad.mediaType)),
   };
   const primary = Object.hasOwn(compare, sort) ? compare[sort] : () => 0;
   return [...entries].sort((a, b) => (primary(a, b) || b.age - a.age) ||
@@ -143,7 +143,7 @@ export function overview(rows, now = Date.now()) {
   const labels = ctaOptions(rows);
   return { ...groupStats(rows, now), copies: adGroups(rows, 'copies').length,
     headlines: adGroups(rows, 'headlines').length, destinations: adGroups(rows, 'destination').length,
-    media: countBy(rows, (ad) => [ad.mediaType]), platforms: countBy(rows, (ad) => ad.platforms.length ? ad.platforms : ['Unknown']),
+    media: countBy(rows, (ad) => [reportFormat(ad.mediaType)]), platforms: countBy(rows, (ad) => ad.platforms.length ? ad.platforms : ['Unknown']),
     ctas: countBy(rows, (ad) => [ctaKey(ad.cta)]).map(([key, count]) => [labels.get(key) || 'Unknown', count]) };
 }
 
@@ -159,23 +159,83 @@ export function advertisers(rows, includeNameOnly = false) {
   return [...groups.values()].map((matches) => {
     const id = matches[0].ad.pageId;
     return { id, label: matches.find(({ ad }) => ad.advertiser)?.ad.advertiser || id, rows: matches,
-      ...groupStats(matches), media: countBy(matches, (ad) => [ad.mediaType]) };
+      ...groupStats(matches), media: countBy(matches, (ad) => [reportFormat(ad.mediaType)]) };
   }).sort((a, b) => b.count - a.count);
+}
+
+export function launchActivity(rows, now, { days, periods, monday = false }) {
+  const byDay = new Map();
+  const today = Math.floor(now / DAY);
+  let latest = -Infinity;
+  let dated = 0;
+  for (const { ad } of rows) {
+    const age = adAge(ad.start, now);
+    if (age === null) continue;
+    const day = today - age;
+    latest = Math.max(latest, day);
+    byDay.set(day, (byDay.get(day) || 0) + 1);
+    dated++;
+  }
+  const missing = rows.length - dated;
+  if (!dated) return { buckets: [], displayed: 0, outside: 0, missing };
+  const finalStart = monday ? latest - (new Date(latest * DAY).getUTCDay() + 6) % 7 : latest - days + 1;
+  const first = finalStart - (periods - 1) * days;
+  let displayed = 0;
+  const buckets = Array.from({ length: periods }, (_, index) => {
+    const start = first + index * days;
+    let count = 0;
+    for (let offset = 0; offset < days; offset++) count += byDay.get(start + offset) || 0;
+    displayed += count;
+    return { start: start * DAY, end: (start + days - 1) * DAY, count };
+  });
+  return { buckets, displayed, outside: dated - displayed, missing };
+}
+
+// Attach the exact matching rows to a displayed UTC window. The same cells
+// drive the counts, format subdivisions and chart-to-gallery drill-downs.
+export function launchWindowRows(entries, buckets) {
+  if (!buckets.length) return [];
+  const first = buckets[0].start;
+  const width = buckets[0].end - first + DAY;
+  const groups = buckets.map(() => []);
+  for (const { row, age } of entries) {
+    if (age === null) continue;
+    const index = Math.floor((Date.parse(row.ad.start) - first) / width);
+    groups[index]?.push(row);
+  }
+  return groups;
+}
+
+export function formatAgeGroups(entries) {
+  const groups = new Map(MEDIA.map((format) => [format, {
+    format, bands: AGE_WINDOWS.map(() => []), recent: [], older: [], missing: [],
+  }]));
+  for (const { row, age } of entries) {
+    const group = groups.get(reportFormat(row.ad.mediaType));
+    if (age === null) {
+      group.missing.push(row);
+      continue;
+    }
+    const index = AGE_WINDOWS.findIndex(([, , min, max]) => age >= min && (max === null || age <= max));
+    group.bands[index].push(row);
+    (age < 7 ? group.recent : group.older).push(row);
+  }
+  return [...groups.values()];
 }
 
 export function trends(rows, now = Date.now()) {
   const ages = new Map(rows.map(({ ad }) => [ad, adAge(ad.start, now)]));
   const dated = rows.filter(({ ad }) => ages.get(ad) !== null);
-  const buckets = (key) => countBy(dated, (ad) => [key(ad.start)]).sort(([a], [b]) => b.localeCompare(a));
-  return { daily: buckets((date) => date), weekly: buckets((date) => {
-    const time = Date.parse(date);
-    return new Date(time - ((new Date(time).getUTCDay() + 6) % 7) * DAY).toISOString().slice(0, 10);
-  }), age: countBy(rows, (ad) => {
+  const durationOrder = ['0–6 days', '7–29 days', '30–89 days', '90+ days', 'Unknown'];
+  const durationCounts = new Map(countBy(rows, (ad) => {
     const age = ages.get(ad);
-    return [age === null ? 'Unknown' : age < 7 ? '0–6 days' : age < 30 ? '7–29 days' :
-      age < 90 ? '30–89 days' : '90+ days'];
-  }), recentMedia: countBy(dated.filter(({ ad }) => ages.get(ad) < 7), (ad) => [ad.mediaType]),
-  olderMedia: countBy(dated.filter(({ ad }) => ages.get(ad) >= 7), (ad) => [ad.mediaType]) };
+    return [durationOrder[age === null ? 4 : age < 7 ? 0 : age < 30 ? 1 : age < 90 ? 2 : 3]];
+  }));
+  return { daily: launchActivity(rows, now, { days: 1, periods: 10 }),
+    weekly: launchActivity(rows, now, { days: 7, periods: 10, monday: true }),
+    age: durationOrder.filter((label) => durationCounts.has(label)).map((label) => [label, durationCounts.get(label)]),
+    recentMedia: countBy(dated.filter(({ ad }) => ages.get(ad) < 7), (ad) => [reportFormat(ad.mediaType)]),
+    olderMedia: countBy(dated.filter(({ ad }) => ages.get(ad) >= 7), (ad) => [reportFormat(ad.mediaType)]) };
 }
 
 export function compareObservations(newer, older) {

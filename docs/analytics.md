@@ -10,7 +10,7 @@ In Chrome 116 or newer, open Extensions, enable Developer mode, and load the rep
 
 Use automated collection only where authorized. The isolated reader scrolls the selected page after an explicit click and relies on Meta's own result loading. It uses no Meta API, new permissions, or background fetches. [Meta collection policy](https://about.fb.com/news/2021/04/how-we-combat-scraping/)
 
-Media Mix includes **Carousel**, classified from the card's carousel label or horizontal media layout. Gallery cards show the available previews automatically. Landing Pages shows the ads grouped by destination, with pagination for larger samples. Ad tables show a thumbnail below the Library ID. Images load lazily, and videos use browser controls with playback off by default.
+Media Mix includes **Carousel**, classified from the card's carousel label or horizontal media layout. Gallery cards show the available previews automatically. Landing Pages ranks destination groups by normalized URL, exact hostname or inferred type. It paginates groups and opens the selected group's ads in Creative Gallery. See [Landing Page Intelligence](LANDING-PAGE-INTELLIGENCE.md). Ad tables show a thumbnail below the Library ID. Images load lazily, and videos use browser controls with playback off by default.
 
 ### Research metadata
 

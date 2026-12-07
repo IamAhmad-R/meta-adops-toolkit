@@ -620,9 +620,14 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       assert.match(await dashboard.$eval('#report', (node) => node.textContent), /Magnesium Capsules/);
       assert.match(await dashboard.$eval('#report', (node) => node.textContent), /Magnesium Drink Mix/);
       await dashboard.click('a[href*="view=landing"]');
+      const destination = 'tr[data-destination-group="https://example.com/magnesium?size=60"]';
+      await dashboard.waitForSelector(destination);
+      await dashboard.click(destination + ' button[aria-expanded="false"]');
       await dashboard.waitForFunction(() => [...document.querySelectorAll('#report a')].some((link) =>
-        link.href === 'https://example.com/magnesium?size=60' && link.textContent === link.href));
-      await dashboard.waitForSelector('.ad-thumbnail img');
+        link.href === 'https://example.com/magnesium?size=60' && link.rel === 'noopener noreferrer'));
+      await dashboard.click(destination + ' button:first-child');
+      await dashboard.waitForSelector('.creative');
+      assert.match(await dashboard.$eval('.associated-selection', (node) => node.textContent), /magnesium\?size=60/);
       await dashboard.click('a[href*="view=gallery"]');
       assert.equal((await dashboard.$$('.preview-carousel img')).length, 2);
       await dashboard.click('#report button');

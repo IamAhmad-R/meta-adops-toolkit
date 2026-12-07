@@ -85,7 +85,7 @@ export function attachFindBrand(tab, pixelsEnabled = true) {
     const details = $('trackingDetails');
     if (details && document.body.classList.contains('brand-popup')) {
       details.open = false;
-      $('platforms').scrollIntoView({ block: 'nearest' });
+      $('brandDisplay').scrollIntoView({ block: 'nearest' });
       return;
     }
     return show();
@@ -94,7 +94,8 @@ export function attachFindBrand(tab, pixelsEnabled = true) {
     const details = $('trackingDetails');
     if (!details || details.hidden) return;
     details.open = true;
-    details.querySelector('summary').focus();
+    details.querySelector('summary').focus({ preventScroll: true });
+    details.scrollIntoView({ block: 'start' });
   };
   other.onclick = () => { stop(); select(false); showNavigation(); };
   const onSetting = (changes, area) => {

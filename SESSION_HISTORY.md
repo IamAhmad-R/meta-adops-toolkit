@@ -6,6 +6,46 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-07 — v2.8.0 release preparation
+
+- Verified that v2.7.1 is the latest GitHub release and v2.8.0 is available. Staged the production ZIP, checksum, and release notes in an isolated local branch for approval.
+- Kept missing destinations outside competitive ranking positions while preserving the group in filters, CSV and exact Gallery selection. Made the promoted chart collapsible and enlarged the destination longevity meters. Open and Copy stay in Details.
+
+---
+
+## 2026-12-07 — Chart Intelligence final layout and Landing Page Intelligence
+
+- Refined the approved chart layout, stepped mint scales, calendar widths, advertiser bars and comparative format labels. Overview and Trends now share the age bands and cumulative thresholds.
+- Replaced repeated Landing Pages ad tables with paginated destination groups, conservative URL-pattern types, exact Gallery drill-down, a coverage summary, and formula-safe group CSV. The existing URL normalizer, collector and permissions stay in place.
+- Verified both themes, three desktop widths, isolated research fixtures and exact chart selection. Prepared a focused offline comparison package for approval.
+
+---
+
+## 2026-12-07 — Proposed V2.8 chart intelligence
+
+- Built on the approved final-polish preview. Added the Trends timeline, format-by-age matrix, age cohort comparison and UTC launch calendar. Added Overview thresholds, compatible sample summaries and separate daily and lifetime configured budget shares.
+- Documented denominators, unavailable records, exact drill-downs, UTC boundaries, visual references and the fixed palettes. Kept the native Manifest V3 architecture and the public 2.7.1 version.
+- Prepared focused before-and-after fixture captures, browser and data reconciliations, and a local review package for approval.
+
+---
+
+## 2026-12-07 — V2.8 final visual polish and release preparation
+
+- Used the approved V2.8 preview as the visual comparison baseline. Polished Creative Formats, age and advertiser bars, Trends ordering, popup tab selection, Top Ads filters, Gallery cards and configured budget summaries.
+- Preserved the collection and report populations, duration boundaries, status scopes, safeguards, local data and extension identity. Manifest and package remain v2.7.1.
+- Prepared an isolated unpacked preview, focused paired gallery, regression and analytical verification, and draft release notes. Hosted Meta workflows were exercised through fixtures.
+
+---
+
+## 2026-12-07 — Proposed v2.8 UI/UX and analytics preview
+
+- Used the audited v2.7.1 main commit `271103654ae8475c24563ca03325e708b979b219` and the full screenshot inventory as the baseline. Implemented the preview in an isolated worktree with the same version and extension identity.
+- Refined surfaces using warm-white, graphite, lime and pastel tokens, including shadow-root equivalents for reporting and Creative Downloads. The popup retains its platform and tag UX, with Tracking navigation bringing the evidence disclosure into view.
+- Added fixed format colors and Gallery drill-down that retains the chart population. Split session totals from matching metrics, surfaced unresolved advertisers and reported-launch exclusions, and filled every calendar period in the documented Trends windows. Preserved dated ranking behavior and verified-label distinctions.
+- Fixture-only verification and matched startup timings are included in the preview review package. Publication and live Meta verification are outside this preview.
+
+---
+
 ## 2026-12-07 — Published Settings corrections in v2.7.1
 
 - Aligned the six Feature Management rows, including the dependent pixel-detection switch, and added compact descriptions. The pixel title previously started 28 px farther right because it was rendered in a separate indented row.

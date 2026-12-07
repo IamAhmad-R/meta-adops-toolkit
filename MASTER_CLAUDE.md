@@ -3,10 +3,11 @@
 - **Project** Meta AdOps Toolkit
 - **Repository** `IamAhmad-R/meta-adops-toolkit`
 - **Local Windows checkout** `D:\opencode\meta-ads-ops-toolkit`
-- **Current source version** `v2.7.1`. The Ads Library content build marker is `2.7.0`.
+- **Current source version** `v2.8.0`. The Ads Library content build marker is `2.8.0`.
 - **Latest published version** [`v2.7.1`](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.7.1), released 2026-12-07
 - **Tagged release commit** `31339aca7d1ec22dee1417f4e3a205d3cedd8b44`
 - **Published ZIP SHA-256** `1075aea20697d5e32093acaf3032ff783f18d18716f0b1434a4419527487022a`
+- **Prepared release** v2.8.0, awaiting publication approval. The public release is v2.7.1. See [v2.8.0 release notes](docs/release-v2.8.0.md).
 - **Visual system** V5.4 is the internal design iteration for v2.7.0. See [DESIGN.md](DESIGN.md) and [release notes](docs/release-v2.7.0.md).
 - **Last updated** 2026-12-07
 
@@ -15,6 +16,17 @@ workflow. For dated engineering history use `SESSION_HISTORY.md`. For the UI sys
 summaries or debugging logs here.
 
 ---
+
+## v2.8.0 report behavior
+
+- Collection progress remains a session total divided by the requested scan limit. The overview's activity, verified advertiser and longevity metrics use matching records and disclose unresolved Page IDs.
+- Overview launch activity uses four consecutive five-day UTC buckets ending with the newest valid matching launch. Trends uses ten daily and ten Monday-aligned weekly periods, with explicit zero-count periods. All series disclose their windows, matching counts and exclusions.
+- Format drill-down opens Creative Gallery and preserves the current report population, including undated ads where allowed by the filters. Age selection narrows to the intersection of the current age range and clicked band. Top Ads requires a valid reported launch date. See [DESIGN.md](DESIGN.md) for stable format colors.
+- Trends consolidates launch periods into a native keyboard-accessible timeline with total bars, format stacks and a zero-based linear area. It adds a format × launch-age matrix, comparative cohorts and a 30/90/180-day launch calendar. Exact Gallery selections intersect with the existing filter population.
+- Overview preserves its ring and duration palette and adds cumulative minimum-age thresholds. Compatible saved samples show scope and overlapping known status changes. The Budget Calculator draws separate configured daily and lifetime shares above the existing campaign breakdown. See [CHART-ANALYTICS.md](docs/CHART-ANALYTICS.md) for formulas and [CHART-RESEARCH.md](docs/CHART-RESEARCH.md) for references.
+
+- Trends reuses the Overview longevity widget and adapts calendar card width to its 30-, 90- and 180-day windows. Five mint steps encode heatmap intensity. Budget summaries retain the approved daily and lifetime format.
+- Landing Page Intelligence groups normalized URLs, exact hostnames or conservative inferred types. Summary counts use the shared filter population. Local destination filters narrow ranking groups, Missing destination stays unranked, and exact Gallery selection remains page-local. See [Landing Page Intelligence](docs/LANDING-PAGE-INTELLIGENCE.md).
 
 ## 1. Current product state
 

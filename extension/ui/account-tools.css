@@ -109,14 +109,14 @@
 .account-main :focus-visible,
 .account-app-header :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .account-main .account-primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
+  border-color: var(--field);
+  background: var(--primary);
+  color: var(--on-primary);
 }
 .account-main .account-primary:hover:not(:disabled) {
-  border-color: var(--accent-hover);
-  background: var(--accent-hover);
-  color: var(--on-accent);
+  border-color: var(--focus);
+  background: var(--primary-hover);
+  color: var(--on-primary);
 }
 .account-summary-meta { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; }
 .budget-summaries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
@@ -126,11 +126,10 @@
   background: var(--raised);
   padding: clamp(0.65rem, 1.25vw, 0.9rem);
 }
-.budget-summary:first-child { border-top-color: var(--accent); }
 .account-main .budget-summary > * + * { margin-top: 0.35rem; }
 .account-metrics {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.4rem 0.7rem;
   margin: 0;
 }
@@ -142,14 +141,9 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.budget-metric:first-child dd { font-size: clamp(1.13rem, 2.75vw, 1.75rem); font-weight: 720; letter-spacing: -0.025em; }
-.budget-summary meter { display: block; width: 100%; height: 0.6rem; appearance: none; }
-.budget-summary meter::-webkit-meter-bar {
-  border: 0;
-  background: var(--border);
-  border-radius: 0.12rem;
-}
-.budget-summary meter::-webkit-meter-optimum-value { background: var(--accent); }
+.budget-metric[data-budget-kind="combined"] dd { font-size: clamp(1.13rem, 2.75vw, 1.75rem); font-weight: 720; letter-spacing: -0.025em; }
+.budget-share { display: flex; block-size: 0.6rem; overflow: hidden; border-radius: 20px; background: var(--format-carousel); }
+.budget-share span[data-budget-kind="abo"] { display: block; background: var(--format-video); }
 .account-coverage { border-inline-start: 2px solid currentColor; padding-inline-start: 0.55rem; }
 .account-tools.table-wrap {
   overflow-x: auto;
@@ -217,8 +211,32 @@
   border-radius: 10px;
   background: var(--raised);
 }
-.budget-summary:first-child { background: var(--surface-tint); border-block-start-color: var(--accent); }
-.budget-summary meter::-webkit-meter-bar, .budget-summary meter::-webkit-meter-optimum-value { border-radius: 20px; }
+.budget-summary h3 { display: inline-block; border-radius: 6px; padding: 3px 7px; background: var(--surface); }
+.budget-summary[data-period="daily"] h3 { background: var(--primary); color: var(--on-primary); }
+.budget-metric { min-width: 0; padding: 4px 5px; }
+.budget-metric[data-budget-kind="combined"] {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+  background: var(--surface);
+  border-radius: 6px;
+}
+.budget-metric[data-budget-kind="abo"] { --budget-kind-color: var(--format-video); }
+.budget-metric[data-budget-kind="cbo"] { --budget-kind-color: var(--format-carousel); }
+.budget-metric:is([data-budget-kind="abo"], [data-budget-kind="cbo"]) dt::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-inline-end: 4px;
+  border-radius: 50%;
+  background: var(--budget-kind-color);
+  border: 1px solid color-mix(in srgb, var(--text) 55%, var(--budget-kind-color));
+}
+.account-main button:not(.account-primary, :disabled) { border-color: var(--secondary-edge); }
 .account-tools.table-wrap { border: 1px solid var(--border); border-radius: 10px; }
 .account-tools tbody tr:hover { background: var(--bg); }
 @media (min-width: 960px) {

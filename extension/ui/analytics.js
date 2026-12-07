@@ -10,7 +10,7 @@ import { parsePastedAds } from '../src/analytics/pasted-ads.js';
 import { AGE_THRESHOLDS, AGE_WINDOWS, QUICK_MINIMUM_AGES, adAge, advertisers, ageWindowCounts, compareObservations, ctaOptions,
   filterBaseRows, filterRows, matchesAge, minimumAgeCounts, readAgeRange } from '../src/analytics/reports.js';
 import { element as el } from './research-panel.js';
-import { button, options, showCreativePreview, reportView, section } from './analytics-views.js';
+import { button, formatKey, options, showCreativePreview, reportView, section } from './analytics-views.js';
 
 const $ = (id) => document.getElementById(id);
 const filters = $('filters');
@@ -275,12 +275,14 @@ $('resetFilters').onclick = () => {
 };
 
 function drill(rows, label) {
+  state.filter.active = displayedStatus();
   state.drill = { label, ids: new Set(rows.map(({ ad }) => ad.id)) };
   changeView('gallery', true);
+  $('sample').querySelector('.associated-selection')?.focus();
 }
 
 function setFilter(key, value, view) {
-  if (state.view === 'overview' && view === 'top-ads' && !state.filter.active) state.filter.active = 'any';
+  state.filter.active = displayedStatus();
   state.filter[key] = value;
   renderFilterChoices();
   changeView(view);
@@ -296,7 +298,8 @@ function sampleContent(session, count, active) {
   const status = session.status === 'exhausted' && session.reason?.startsWith('Meta stopped loading new cards.') &&
     session.reportedCount > session.count ? 'partial' : session.status;
   const tone = ['completed', 'exhausted'].includes(status) ? 'success' :
-    ['partial', 'stopped', 'interrupted', 'failed', 'error', 'access limited'].includes(status) ? 'warning' : '';
+    ['failed', 'error'].includes(status) ? 'error' :
+      ['partial', 'stopped', 'interrupted', 'access limited'].includes(status) ? 'warning' : '';
   context.append(el('strong', type), el('time', date(session.createdAt), { datetime: new Date(session.createdAt).toISOString() }),
     el('span', status === 'partial' && session.reason?.startsWith('Probable end.') ? 'Probable end' : sessionStatus[status] || status, { class: 'badge', 'data-tone': tone }), source);
   const coverage = el('dl', null, { class: 'sample-counts' });
@@ -337,10 +340,32 @@ function comparePanel() {
     try {
       const earlier = await readSession(id);
       if (!earlier || picker.value !== id) return;
-      const currentlyFiltered = filterRows(base.rows, state.filter);
-      const earlierFiltered = filterRows(earlier.rows, state.filter);
+      const now = Date.now();
+      const currentlyFiltered = filterRows(base.rows, state.filter, now);
+      const earlierFiltered = filterRows(earlier.rows, state.filter, now);
       const data = compareObservations({ ...base, rows: currentlyFiltered }, { ...earlier, rows: earlierFiltered });
       if (!data) return;
+      const sessions = el('div', null, { class: 'research-compare-sessions' });
+      for (const [label, item, count] of [
+        ['Earlier', earlier.session, earlierFiltered.length], ['Newer', base.session, currentlyFiltered.length],
+      ]) {
+        const tile = el('div');
+        tile.append(el('strong', `${label} · ${date(item.createdAt)}`),
+          muted(`${searchLabel(item.context)} · ${number(item.count)} of ${number(item.limit)} collected · ${sessionStatus[item.status] || item.status} · ${number(count)} matching ads`));
+        sessions.append(tile);
+      }
+      const totals = el('dl', null, { class: 'research-compare-metrics' });
+      for (const [label, count] of [
+        ['Observed in both', new Set(currentlyFiltered.map(({ ad }) => ad.id)).size - data.newlyObserved.length],
+        ['Newly observed', data.newlyObserved.length],
+        ['Not observed again', data.notObserved.length],
+        ['Known status changes', data.reportedStatusChanges.length],
+      ]) {
+        const item = el('div');
+        item.append(el('dt', label), el('dd', number(count)));
+        totals.append(item);
+      }
+      results.append(sessions, totals, muted('Status changes are included in the ads observed in both samples.'));
       for (const [label, ids] of [['Newly observed in this sample', data.newlyObserved],
         ['Not observed in this sample', data.notObserved], ['Reported status changed', data.reportedStatusChanges]]) {
         const detail = el('details');
@@ -349,7 +374,7 @@ function comparePanel() {
       }
     } catch (error) { errorNotice(error); }
   };
-  panel.append(muted('Comparisons use the current filters. Missing IDs are marked as not observed.'), picker, results);
+  panel.append(muted('Compares saved sessions from the same source search using the current filters. These are differences between collected samples.'), picker, results);
   return panel;
 }
 
@@ -732,7 +757,6 @@ function importView() {
               const openSaved = () => notice('Open the saved report to explore or filter the collected ads.');
               preview.append(reportView('overview', rows, session, state, {
                 now, entries: rows.map((row) => ({ row, age: adAge(row.ad.start, now) })),
-                totals: { active: rows.filter(({ ad }) => ad.active === true).length, advertisers: session.advertiserIds.length },
                 drill: openSaved, navigate: openSaved, setFilter: openSaved, filterAge: openSaved,
                 notice,
                 preview: (ad) => showCreativePreview($('creativePreview'), ad),
@@ -816,15 +840,39 @@ function reportRows(data, now = Date.now()) {
     const local = filterBaseRows(data.rows, filters, now)
       .filter(({ ad }) => !state.drill || state.drill.ids.has(ad.id));
     baseCache = { rows: data.rows, key, drill: state.drill, candidates: local.map((row) => ({ row, age: adAge(row.ad.start, now) })),
-      active: data.rows.reduce((count, { ad }) => count + Number(ad.active === true), 0),
-      advertisers: new Set(data.rows.flatMap(({ ad }) => ad.pageId ? [ad.pageId] : [])).size };
+      active: data.rows.reduce((count, { ad }) => count + Number(ad.active === true), 0) };
   }
   const range = readAgeRange({ minAge, maxAge });
   const entries = baseCache.candidates.filter(({ age }) => unknownLaunch === '1' ? !topAds() && age === null : matchesAge(age, range, topAds()));
   const counts = topAds() ? (baseCache.counts ??= minimumAgeCounts(baseCache.candidates)) : null;
   const windows = baseCache.windows ??= ageWindowCounts(baseCache.candidates);
   const undated = topAds() ? (baseCache.undated ??= baseCache.candidates.reduce((sum, { age }) => sum + Number(age === null), 0)) : 0;
-  return { entries, range, counts, windows, undated, active: baseCache.active, advertisers: baseCache.advertisers };
+  return { entries, range, counts, windows, undated, active: baseCache.active };
+}
+
+function paintFilterStatus(range) {
+  const media = control('media');
+  media.dataset.format = media.value ? formatKey(media.value) : '';
+  const values = ['advertiser', 'media', 'active', 'platform', 'cta']
+    .filter((name) => state.filter[name] && control(name).value !== 'any')
+    .map((name) => control(name).selectedOptions[0]?.textContent)
+    .filter(Boolean);
+  if (state.filter.text) values.push(`Search: ${state.filter.text}`);
+  if (state.filter.preset) {
+    const basis = control('dateBasis').selectedOptions[0].textContent;
+    const period = state.filter.preset === 'custom' ?
+      [state.filter.from, state.filter.to].filter(Boolean).join(' to ') || 'unbounded' :
+      control('preset').selectedOptions[0].textContent;
+    values.push(`${basis}: ${period}`);
+  }
+  if (state.filter.unknownLaunch === '1') values.push('Unknown launch date');
+  else if (range.minimum !== null || range.maximum !== null) {
+    values.push(range.maximum === null ? `${range.minimum}+ days old` : `${range.minimum ?? 0}–${range.maximum} days old`);
+  }
+  $('filterStatus').textContent = values.join(' · ');
+  // Show reset even for settings without a visible filter value, such as the date basis.
+  $('resetFilters').disabled = !Object.keys(state.filter).some((key) => key !== 'dateBasis' || state.filter[key] !== 'launched') &&
+    !state.drill && !state.ageDraft;
 }
 
 function render() {
@@ -864,27 +912,33 @@ function render() {
   }
   const data = state.data;
   const now = Date.now();
-  const { entries, range, counts, windows, undated, active, advertisers: advertiserCount } = reportRows(data, now);
+  const { entries, range, counts, windows, undated, active } = reportRows(data, now);
   const filtered = entries.map(({ row }) => row);
   if (windows !== lastWindowCounts) {
     populateAgeWindows(windows);
     lastWindowCounts = windows;
   }
   paintAge(range, counts);
+  paintFilterStatus(range);
   if (state.ageDraft) validateAgeEditor();
   const sample = $('sample');
   const detailsOpen = Boolean(sample.querySelector('details[open]'));
   sample.replaceChildren(...sampleContent(data.session, filtered.length, active));
   sample.querySelector('details').open = detailsOpen;
-  if (state.drill) $('sample').append(el('p', `Associated ads: ${state.drill.label}`));
+  if (state.drill) {
+    const selected = el('p', `Associated ads: ${state.drill.label}`, { class: 'associated-selection', tabindex: '-1' });
+    selected.append(el('small', 'Selection applies to this open report. Clear it to show all ads matching your filters.'));
+    $('sample').append(selected);
+  }
   report.replaceChildren(reportView(state.view, filtered, data.session, state, {
     render, notice, drill, setFilter, comparison: comparePanel, entries, undated, now, navigate: changeView,
-    totals: { active, advertisers: advertiserCount },
     filterAge: (min, max) => {
-      const next = { ...state.filter, active: displayedStatus(), minAge: String(min) };
+      const minimum = Math.max(min, range.minimum ?? 0);
+      const maximum = Math.min(max ?? Infinity, range.maximum ?? Infinity);
+      const next = { ...state.filter, active: displayedStatus(), minAge: String(minimum) };
       delete next.unknownLaunch;
-      if (max === null) delete next.maxAge;
-      else next.maxAge = String(max);
+      if (maximum === Infinity) delete next.maxAge;
+      else next.maxAge = String(maximum);
       state.ageDraft = null;
       state.filter = next;
       renderFilterChoices();

@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { mock } from 'node:test';
 import { collectionClock, connectLibrary } from '../extension/src/analytics/live-collection.js';
 import { libraryContext, sameSearch, siteContext } from '../extension/src/core/context.js';
+import { destinationAges, destinationEntries, destinationGroups, filterDestinations, sortDestinations } from '../extension/src/analytics/destinations.js';
 import { researchCsv } from '../extension/src/analytics/exports.js';
-import { DAY, LIMITS, normalizeAd, parseAdFile, textKey, validLimit } from '../extension/src/analytics/normalize.js';
+import { DAY, LIMITS, MEDIA, normalizeAd, parseAdFile, textKey, validLimit } from '../extension/src/analytics/normalize.js';
 import { parsePastedAds } from '../extension/src/analytics/pasted-ads.js';
 import { AGE_WINDOWS, adAge, adGroups, advertisers, compareObservations, filterBaseRows, filterRows,
-  matchesAge, minimumAgeCounts, overview, readAgeRange, sortLongevity, trends } from '../extension/src/analytics/reports.js';
+  formatAgeGroups, launchActivity, launchWindowRows, matchesAge, minimumAgeCounts, overview, readAgeRange, sortLongevity, trends } from '../extension/src/analytics/reports.js';
 
 const now = Date.parse('2026-11-30');
 const url = 'https://www.facebook.com/ads/library/?q=Brand&country=US&active_status=all';
@@ -117,11 +118,143 @@ const tests = [
   ['keeps reported repetition in exports and compares absence as not observed', () => {
     assert.equal(rows[2].ad.repetition, 3);
     assert.match(researchCsv({ session: { context }, rows: [rows[2]] }), /"Reported repetition".*\r\n.*"3"/);
-    assert.deepEqual(trends(rows, now).weekly[0], ['2026-11-23', 2]);
+    assert.deepEqual(trends(rows, now).weekly.buckets.at(-1),
+      { start: Date.parse('2026-11-23'), end: Date.parse('2026-11-29'), count: 2 });
     const older = { session: { context }, rows: rows.slice(0, 2) };
     const later = { session: { context }, rows: [{ ...rows[0], ad: { ...rows[0].ad, active: false }, observedAt: now + DAY }, rows[2]] };
     assert.deepEqual(compareObservations(later, older), { newlyObserved: [rows[2].ad.id],
       notObserved: [rows[1].ad.id], reportedStatusChanges: [rows[0].ad.id] });
+  }],
+  ['preserves chronological launch gaps and reconciles missing and outside dates', () => {
+    const sample = ['2026-10-31', '2026-11-20', '2026-11-25', '2026-11-29', '2026-11-29', null,
+      '2026-11-31', '2026-12-20'].map((start) => ({ ad: { start } }));
+    const reference = Date.parse('2026-12-03');
+    const daily = launchActivity(sample, reference, { days: 1, periods: 10 });
+    assert.deepEqual(daily.buckets.map(({ count }) => count), [1, 0, 0, 0, 0, 1, 0, 0, 0, 2]);
+    assert.deepEqual({ displayed: daily.displayed, outside: daily.outside, missing: daily.missing },
+      { displayed: 4, outside: 1, missing: 3 });
+    assert.equal(daily.buckets[0].start, Date.parse('2026-11-20'));
+    assert.equal(daily.buckets.at(-1).end, Date.parse('2026-11-29'));
+    const overview = launchActivity(sample, reference, { days: 5, periods: 4 });
+    assert.deepEqual(overview.buckets.map(({ count }) => count), [0, 0, 1, 3]);
+    assert.deepEqual(launchActivity(sample.slice(5), reference, { days: 1, periods: 10 }),
+      { buckets: [], displayed: 0, outside: 0, missing: 3 });
+    const legacy = [{ ...rows[0], ad: { ...rows[0].ad, mediaType: undefined } }];
+    assert.equal(filterRows(legacy, { media: 'Other or unknown' }, now).length, 1);
+  }],
+  ['orders Trends longevity bands by duration and puts unknown dates last', () => {
+    const sample = [null, null, '2026-08-01', '2026-11-30', '2026-11-16', '2026-10-20',
+      '2026-10-20', '2026-10-20'].map((start) => ({ ad: { start } }));
+    assert.deepEqual(trends(sample, Date.parse('2026-12-03')).age, [
+      ['0–6 days', 1], ['7–29 days', 1], ['30–89 days', 3], ['90+ days', 1], ['Unknown', 2],
+    ]);
+  }],
+  ['destination groups preserve normalized URL distinctions and reconcile filters and ages at 100, 500 and 1,000 ads', () => {
+    const values = [
+      'https://shop.example/products/Tea?variant=1&utm_source=a',
+      'https://shop.example/products/Tea?fbclid=b&variant=1',
+      'https://shop.example/products/Tea?variant=2',
+      'https://shop.example/products/tea?variant=1',
+      'https://shop.example/',
+      'https://shop.example/?offer=summer',
+      'https://store.shop.example/collections/tea',
+      'https://shop.example/lp/matcha',
+      'https://shop.example/blogs/journal/matcha',
+      'https://www.etsy.com/listing/1234',
+      'https://shop.example/q/' + 'p'.repeat(400),
+      'https://shop.example/path?access_token=test&size=large',
+      'https://user:pass@shop.example/products/Secret',
+      'javascript:alert(0)', null,
+    ];
+    for (const size of [100, 500, 1000]) {
+      const input = Array.from({ length: size }, (_, index) => {
+        const age = [0, 6, 7, 13, 14, 20, 21, 29, 30, 59, 60, 89, 90, 105, null][(index + Math.floor(index / 15)) % 15];
+        return { ad: normalizeAd(raw(String(9_000_000 + index), {
+          destination: values[index % values.length], active: [true, false, null][index % 3],
+          start: age === null ? null : new Date(now - age * DAY).toISOString().slice(0, 10),
+          page_id: index % 5 ? String(1110 + index % 8) : null,
+        })), observedAt: now };
+      });
+      for (const reportFilter of [{}, { media: 'Image', active: 'true', minAge: 7, maxAge: 105 }]) {
+        const matches = filterRows(input, reportFilter, now);
+        const entries = destinationEntries(matches.map((row) => ({ row, age: adAge(row.ad.start, now) })));
+        for (const filters of [{}, { query: 'tea', availability: 'available' }, { type: 'homepage' }, { availability: 'missing' }]) {
+          const selected = filterDestinations(entries, filters);
+          for (const mode of ['url', 'hostname', 'type']) {
+            const groups = destinationGroups(selected, mode);
+            assert.equal(groups.flatMap(({ entries }) => entries).length, selected.length);
+            for (const group of groups) {
+              const active = group.entries.filter(({ row }) => row.ad.active === true);
+              assert.equal(group.active, active.length);
+              assert.equal(group.active30, active.filter(({ age }) => age !== null && age >= 30).length);
+              assert.equal(group.active90, active.filter(({ age }) => age !== null && age >= 90).length);
+              assert.equal(group.pages.size, new Set(group.entries.map(({ row }) => row.ad.pageId).filter(Boolean)).size);
+              const age = destinationAges(group.entries, true);
+              assert.equal(age.total, group.active);
+              assert.equal(age.counts.reduce((sum, n) => sum + n, 0) + age.missing, age.total);
+            }
+            const sorted = sortDestinations(groups, 'active90');
+            assert.ok(sorted.every((group, i) => !i || sorted[i - 1].active90 >= group.active90));
+          }
+        }
+        if (reportFilter.minAge) continue;
+        assert.notEqual(entries[0].row.ad.pageId, entries[1].row.ad.pageId);
+        assert.equal(entries[0].value, entries[1].value);
+        assert.notEqual(entries[0].value, entries[2].value);
+        assert.notEqual(entries[0].value, entries[3].value);
+        assert.deepEqual(entries.slice(4, 11).map(({ type }) => type),
+          ['homepage', 'unknown', 'collection', 'landing', 'article', 'marketplace', 'unknown']);
+        assert.equal(entries[11].value, 'https://shop.example/path?size=large');
+        assert.ok(entries.slice(12, 15).every(({ type, value }) => type === 'missing' && value === null));
+        const grouped = destinationGroups(entries, 'hostname');
+        assert.equal(grouped.find(({ key }) => key === 'shop.example').urls.size, 9);
+        assert.equal(grouped.find(({ key }) => key === 'store.shop.example').urls.size, 1);
+      }
+    }
+  }],
+  ['chart intersections, launch rows and age cohorts reconcile for 0 to 1,000 matches', () => {
+    const ages = [0, 6, 7, 13, 14, 20, 21, 29, 30, 59, 60, 89, 90, 500, null, -3];
+    for (const size of [0, 1, 100, 500, 1000]) {
+      const matching = Array.from({ length: size }, (_, index) => {
+        const age = ages[index % ages.length];
+        const format = MEDIA[index % MEDIA.length];
+        return { ad: normalizeAd(raw(String(8_000_000 + index), {
+          start: age === null ? null : new Date(now - age * DAY).toISOString().slice(0, 10),
+          mediaType: format, active: index % 5 === 0 ? null : index % 3 === 0,
+          page_id: index % 7 ? '900000000000000002' : null,
+        })) };
+      });
+      for (const filters of [{}, { active: 'true', minAge: '7', maxAge: '90' }]) {
+        const filtered = filterRows(matching, filters, now);
+        const entries = filtered.map((row) => ({ row, age: adAge(row.ad.start, now) }));
+        const groups = formatAgeGroups(entries);
+        const dated = entries.filter(({ age }) => age !== null);
+        const unavailable = groups.reduce((sum, group) => sum + group.missing.length, 0);
+        assert.equal(dated.length + unavailable, filtered.length);
+        for (const group of groups) {
+          assert.equal(group.bands.flat().length, group.recent.length + group.older.length);
+          assert.equal(group.bands.flat().length + group.missing.length,
+            filtered.filter(({ ad }) => ad.mediaType === group.format).length);
+        }
+        for (const [i, [, , min, max]] of AGE_WINDOWS.entries()) {
+          assert.equal(groups.reduce((sum, group) => sum + group.bands[i].length, 0),
+            dated.filter(({ age }) => age >= min && (max === null || age <= max)).length);
+        }
+        const cumulative = [7, 14, 21, 30, 60, 90].map((minimum) => dated.filter(({ age }) => age >= minimum).length);
+        assert.ok(cumulative.slice(1).every((count, i) => count <= cumulative[i]));
+        for (const [days, periods] of [[5, 4], [7, 10], [1, 30], [1, 90], [1, 180]]) {
+          const activity = launchActivity(filtered, now, { days, periods, monday: days === 7 });
+          const windows = launchWindowRows(entries, activity.buckets);
+          assert.deepEqual(windows.map((group) => group.length), activity.buckets.map(({ count }) => count));
+          assert.equal(activity.displayed + activity.outside + activity.missing, filtered.length);
+          assert.ok(activity.buckets.slice(1).every(({ start }, i) => start - activity.buckets[i].start === DAY * days));
+          assert.ok(windows.every((group, i) => group.every(({ ad }) => {
+            const start = Date.parse(ad.start);
+            return start >= activity.buckets[i].start && start <= activity.buckets[i].end;
+          })));
+        }
+      }
+    }
   }],
   ['matches inclusive age windows and retains unknown ages only in unconstrained reports', () => {
     const valid = [0, 6, 7, 13, 14, 20, 21, 29, 30, 59, 60, 89, 90, 180];

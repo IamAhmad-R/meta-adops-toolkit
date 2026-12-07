@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.8.0 — Prepared
+
+- Updated the workspace palette and clarified collected, matching, verified and unavailable research counts.
+- Added the interactive UTC timeline, shared longevity controls, format-age heatmap, comparative format mix, launch calendar and clearer saved-sample comparison.
+- Added Landing Page Intelligence. Missing destinations stay unranked and selectable. The promoted destinations chart is collapsible.
+- Added separate daily and lifetime ABO/CBO budget share bars. See the [release notes](docs/release-v2.8.0.md).
+
 ## v2.7.1
 
 - Aligned all six Feature Management switches and added short descriptions, including for pixel detection.
