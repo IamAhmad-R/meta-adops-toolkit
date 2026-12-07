@@ -6,6 +6,12 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-07 — Published Meta AdOps Toolkit v2.7.0
+
+- Published the approved v2.7.0 package from commit `c4d1d0c935df336007f8385257f86478cec73919`. The 104-file ZIP is 349,765 bytes. The public download, checksum sidecar, GitHub asset digest, tested ZIP and tagged extension contents matched. The manifest differs from v2.6.3 only in version. [GitHub release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.7.0) · [ZIP](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.7.0/meta-adops-toolkit-2.7.0.zip) · [SHA-256](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.7.0/meta-adops-toolkit-2.7.0.zip.sha256)
+- Static, unit, brand, tracking, all 32 Chromium regressions and both-theme popup and desktop assertions passed against the exact release ZIP. All network fixtures avoided live Meta writes.
+- The live v2.6.3 updater found v2.7.0 and validated the public package before installing all 104 files into isolated browser storage. Reloading the upgraded extension in the same Chromium profile preserved its identity, saved ads and research, reporting presets, brand mappings and preferences. Settings in v2.7.0 reported it was up to date. Native desktop folder picker interaction and live tracker delivery remain outside this verification.
+
 ## 2026-12-07 — V5.4 design and v2.7.0 release preparation
 
 - Integrated the approved Purse-inspired research dashboard, popup and shared workspace styling in production. The system uses local Plus Jakarta Sans variable WOFF2, warm-white and charcoal surfaces, lavender and peach gradients, and purple and orange accents. The popup retains compact platforms, detection, Copy ID, and Deep Discovery. [Design system](DESIGN.md)
