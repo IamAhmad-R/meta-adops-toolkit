@@ -10,11 +10,67 @@
 - **Published ZIP SHA-256** `d7b5730a7f3a0935cae1bccf606ec853ac4dcf048035e6f51f7b2b9d52b47630`.
 - **Public verification** The 367,861-byte ZIP matches the approved candidate and all 107 tagged runtime files. The published v2.7.1 extension offered v2.8.0 using direct GitHub requests from Chromium. The installer verified every file in a controlled folder, and a same-folder upgrade in the original disposable profile retained theme, downloader and sync preferences, the saved column preset and IndexedDB research. The native desktop picker and live Meta interactions remain outside this check. See [release notes](docs/release-v2.8.0.md) and [public verification](docs/verification.md#v280-publication-verification).
 - **Visual system** v2.8 uses the approved obsidian, lime and pastel system. V5.4 names the historical v2.7.0 iteration. See [DESIGN.md](DESIGN.md).
-- **Last updated** 2026-12-07
+- **Last updated** 2026-12-08 (PKT)
 
-This file records the current architecture, permanent rules, permissions and release
-workflow. For dated engineering history use `SESSION_HISTORY.md`. For the UI system use `DESIGN.md`. Do not put session
-summaries or debugging logs here.
+This file is the authoritative permanent project knowledge and rolling current checkpoint. For chronological engineering history use `SESSION_HISTORY.md`. Existing focused guides are supporting references, not additional required memory files. Do not put a chronological debugging diary here.
+
+---
+
+
+## Start here — cross-agent session recovery
+
+This repository uses **two primary continuity files**, independent of the coding agent. Their historical filenames are intentional; Claude is not a requirement. The owner's manually supplied **UNIVERSAL AI AGENT MASTER PROTOCOL** applies when provided. Do not duplicate the entire universal protocol in project files.
+
+| Universal protocol role | Existing project equivalent |
+| --- | --- |
+| AGENTS.md — operating instructions | Existing `AGENTS.md` entry point plus permanent project rules in this file. Preserve the entry point. |
+| MASTER.md — permanent knowledge | `MASTER_CLAUDE.md` (this file). |
+| MEMORY.md — current actionable state | The rolling **Current checkpoint** below; replace outdated values, do not append a second state file. |
+| SESSION.md — dated engineering history | `SESSION_HISTORY.md`; newest first, with historical entries preserved. |
+
+**Initialization sequence for any local, cloud, browser or remote coding agent:**
+
+1. Identify the actual environment and repository root. The Windows path above is a known checkout, not a universal path or evidence that a cloud agent has access to it. Check capabilities, credentials by presence only, Git status, branch, HEAD, remote main and release state. Preserve uncommitted and unrelated work.
+2. Read this master file and the latest relevant entries of `SESSION_HISTORY.md`. Search older entries when a task touches an existing feature, incident or prior investigation. Inspect affected code and tests; the current implementation and verified Git state take precedence over stale memory.
+3. Start from the current verified checkout, not an old preview ZIP or historical release unless explicitly reproducing that baseline. Identify the user's new objective and the affected existing functionality. If no unfinished authorized task remains, do not invent one.
+4. For substantial tasks establish scope, acceptance criteria, rollback point and verification method. Continue safe work independently; distinguish static, fixture, actual runtime and authenticated live evidence. Record environmental limitations. Never claim local or remote actions that were not actually performed.
+5. After major milestones update the rolling checkpoint, relevant permanent contracts here and dated history. Preserve all meaningful decisions, errors, root causes, attempts, rejected options, source references, measurements, evidence, pending work and approval boundaries. Update both files before handoff or a substantial task ends, including blocked/partial work. Keep the universal protocol external. No extra permanent memory files are required.
+6. In cloud sessions record whether work is only in the workspace, committed, pushed or published and where another agent can obtain it. Do not treat temporary evidence paths as durable. Keep authorized changes and documentation together; use direct non-forced main updates when the owner authorizes integration. Publication, deployment and live Meta mutations are not implied by the protocol.
+
+**Documentation authority:** this file contains the operative project rules, technical contracts and current checkpoint; the history contains chronology, evidence and lessons. Existing focused guides, README, CHANGELOG, release notes, notices and required instructions may remain as reference or public documentation. They are not additional memory files that an agent must discover before beginning. Consolidate any new durable learning from them into these two primary files. Keep references valid; do not remove guides or historical evidence merely to reduce file count. Avoid storing credentials, private browser data or tokens.
+
+### Current checkpoint (rolling MEMORY equivalent)
+
+Snapshot of the completed v2.8.0 cycle, verified against GitHub before the documentation-only continuity update on 2026-12-08 PKT. Recheck the actual branch and HEAD on every new session.
+
+| Field | Current state |
+| --- | --- |
+| Objective | Maintain a reliable, lightweight Chrome MV3 toolkit for Meta Ads Manager, competitor ad research, creative downloads, account utilities and cross-platform advertiser discovery. |
+| Version / release | v2.8.0 latest stable as recorded in the preceding release verification; published 2026-12-07 UTC / 2026-12-08 PKT. |
+| Release tag | `f2ba932c5b3ac493a406566a4db230c8eb21eb33`; immutable rollback point. |
+| Last verified implementation/documentation baseline before this continuity update | `main` at `bd9b52aa138b9c6861b693b3e967f322c0a72150`. The commit that introduces this checkpoint is documentation-only; discover its actual hash with Git instead of treating this historical baseline as HEAD. |
+| Current task / step | Cross-agent continuity consolidation of the two primary files; no runtime implementation or release changes authorized by this documentation task. |
+| Completed work | V2.8 design, Chart Intelligence, Landing Page Intelligence, budget visualization, verified production packaging and public updater upgrade; see current contracts and newest release entries in history. |
+| User decisions | Freeze approved V2.8 design. Non-technical, simple English. Preserve existing features and lightweight architecture; no additional charts or redesign without a new objective. Two authoritative knowledge files. Direct main integration after authorization; no unnecessary PR or force push. |
+| Next action | Read the next user request, check actual repository state and implement only the newly authorized work. No outstanding release approval for v2.8.0. |
+| Pending / deferred | Native Windows folder-picker validation and authenticated Meta behavior are not covered by the latest release tests. Existing known limits, deferred research experiments and remediation are listed in section 7; they are not automatic work orders. |
+| Verification | Release report: 107 tagged files match 367,861-byte ZIP and SHA-256 above; 32 Chromium regressions plus static/unit/brand/tracking/reconciliation passed. Public v2.7.1 updater detected v2.8.0; controlled install and same-folder restart retained settings, presets, extension ID and research. Latest documentation-only change does not imply a new browser run. |
+| Environment | Local Windows checkout above; cloud/remote sessions may lack local browser, authenticated Meta, local paths and native picker. Discover tools rather than assuming them. |
+| Important paths / commands | `extension/` is loadable unpacked, no production build. Repo root: `npm ci` only when development dependencies are needed, then `npm run check`, `npm test`, `npm run test:brand`, `npm run test:browser` as relevant. See sections 2, 4, 5, 7 and 8 for ownership, checks, release, unresolved limits and paths. |
+| Approval boundary | Documentation maintenance is distinct from runtime changes. No live Meta writes or publication without applicable explicit authorization; disabled live creative replacement stays disabled. |
+
+### Navigation for task-specific context
+
+- Current visual and analytical contracts: next section, plus the consolidated detailed contracts below it.
+- Product scope and workflows: section 1.
+- Module responsibilities, updater, collector, tracking, account and write safeguards: section 2.
+- Permission and privacy boundaries: section 3.
+- Test commands, browser evidence and performance history: section 4.
+- Packaging, publication and rollback: section 5.
+- Permanent engineering constraints: section 6.
+- Known limits and deferred work: section 7.
+- File map: section 8.
+- Dated evidence, bugs, prior attempts and release history: `SESSION_HISTORY.md`.
 
 ---
 
@@ -39,6 +95,173 @@ summaries or debugging logs here.
 - `normalize.js` accepts valid HTTP(S) links up to 4,096 characters and rejects embedded credentials. It strips recognized tracking and credential query keys while preserving meaningful parameters, case-sensitive paths and fragments. `destinations.js` groups normalized full URL, exact parsed hostname or conservative case-sensitive URL-pattern type. Subdomains stay separate. Homepage-only captures and unavailable destinations are disclosed. A type is an inference from a route and carries no evidence of a visit, page content, traffic or conversion.
 - `landing-pages.js` renders metadata first and paginates 20 or 50 ranked groups. A hostname can reveal captured URLs in batches of 12. Shared filters define the summary and denominator. Destination-local filters narrow chart, table and CSV without rebasing the summary. Rank or sort by supported counts, name and dates. Share and associated count sort equivalently because the denominator is fixed. Missing destination is a separate unranked group and remains filterable, exportable and selectable.
 - The collapsible five-destination chart measures frequency in the matching collection. Details preserves the full normalized URL and only opens it on explicit action with `noopener noreferrer`. Copy and Open stay in Details to keep the ranking table compact. The age breakdown reuses seven UTC bands, with its own reported-active selector and an unavailable-date count. **Show ads** passes exact observation IDs to the shared Gallery path. CSV uses the shared formula-cell guard and exports all locally filtered groups independent of paging. See [Landing Page Intelligence](docs/LANDING-PAGE-INTELLIGENCE.md).
+
+
+## Consolidated detailed v2.8 contracts (canonical project knowledge)
+
+The following specific implementation rules are incorporated from the existing specialist guides so a fresh agent can work from the master and history alone. Relative links in the original guides remain available as supporting references. Current v2.8 rules supersede historical design iterations.
+
+### Exact design tokens, geometry and behavior
+
+| Role | Light | Dark |
+| --- | --- | --- |
+| Canvas | #FAFAF8 | #151515 |
+| Surface | #FFFFFF | #232323 |
+| Raised | #F3F3EE | #2D2D2D |
+| Text | #191919 | #F5F5F3 |
+| Muted text | #5D5E56 | #BDBDB5 |
+| Field edge | #787A70 | #94948A |
+| Text accent | #404D21 | #DDF58C |
+| Focus | #56642F | #DDF58C |
+| Primary action with #191919 text | #DDF58C | #DDF58C |
+| Confirmed/success | #14623D | #83D9A2 |
+| Warning/partial | #80520B | #F4C370 |
+| Error/destructive | #AB2E32 | #FF9595 |
+
+The light canvas uses faint warm-neutral and lavender ambient gradients. The dark canvas uses a neutral charcoal gradient. White or charcoal surfaces carry routine operational content. Colored summary cards identify session collection, matching reported-active ads, and verified advertisers among matching records. The selected navigation uses a visible accent and retains its text and selected state. Controls keep residual borders and visible keyboard focus. Dark theme preserves text contrast on the shared lime actions with the same dark foreground as light theme.
+
+Format colors are invariant across themes and sorting. Image is butter yellow **#F4E18D**, Video is lavender **#DCD5EF**, Carousel is mint **#B7DCD0**, Mixed is soft blue **#BDDBF2**, and Other or unknown is neutral gray **#B6B6AF**. Donut arcs, legends, Trends format stacks, badges and the selected media filter share this mapping. Accessible names and accompanying text carry category and value. Launch bars use a single lavender series with a darker light-theme value for contrast. Longevity assigns fixed colors to age bands, and advertiser rank bars use one restrained mint series. Green detection and completion, amber warnings and red errors retain their delivery and operational meanings.
+
+The popup and injected sidebar reuse shared tokens. The Column Preset toolbar/Reporting Desk and the vendored download controls use equivalent tokens in their isolated shadow roots. The vendored host control still follows the browser color scheme. Gallery media and operational thumbnails preserve the image aspect ratio with containment. Top Ads remains a dense table with separately scrollable results.
+
+The shared stylesheet retains 8 px controls, 18 px panels and dialogs, tabs with trailing labels, and the existing responsive breakpoints. Overview summary cards are distinct only where the metric scope warrants it. Screenshot evidence is fixture-based.
+
+### Approved design decisions
+
+Use the Purse-inspired care for alignment, hierarchy, contrast and surface finish. The reference image guided composition and palette. Its example winning-ad KPIs and survival labels were rejected because the available records do not measure effectiveness or uninterrupted delivery. Keep the collection ring and meaningful existing components. Avoid decorative watchlists, stock-image visual filler, glowing gradients and repeated generic cards. Favor one main action, concise labels, restrained category accents and useful disclosure. Keep the popup compact and use selected underlines, keyboard focus and icon/text pairs to distinguish states. The purple/orange and older Harbor palettes below describe historical builds.
+
+### Final visual polish
+
+- The Creative Formats donut uses a 13-unit SVG stroke and exact normalized arc lengths. The larger center and aligned legend give the total, count and share a stable reading order. A focused or hovered segment uses a 16-unit stroke without changing arc length.
+- Overview longevity uses these fixed duration colors: Fresh **#B9BCB5**, Emerging **#DDD4F3**, Early **#BDA9E3**, Sustained **#9280BC**, Established **#F4E18D**, Long-term **#B7DCD0**, and Evergreen **#DDF58C**. The hues identify elapsed-day bands. Trends uses the same age bands and cumulative thresholds as Overview.
+- Advertiser rankings use one restrained mint series in both themes, with darker mint on white surfaces and pale mint on dark surfaces. The series keeps the same baseline and scale for every advertiser.
+- The selected popup tab uses the shared focus color for its underline, with the existing accent tint. Secondary button outlines can use **#87897D** in light theme and **#818379** in dark theme on scoped controls. Fields and focus indicators keep their stronger tokens.
+- Gallery media uses contained rendering with a shared media frame, a three-line copy excerpt and a consistent action footer. Full copy, launch metadata and destination stay in Creative details. Top Ads keeps the quick age controls and age fields side by side when there is room.
+- Budget summaries identify Daily and Lifetime, with the Combined amount in its own row. Lavender represents ABO and mint represents CBO in both period-specific share bars. Amounts are configured budgets.
+
+### Chart intelligence
+
+- Overview keeps the radial sampler and thick format ring. Longevity adds a compact segmented control for overlapping thresholds. Launch bars use the lavender series and expose focus and hover details.
+- The Trends timeline uses an evenly spaced UTC grid, compact daily or weekly and bar or area controls, and one stable readout. Total bars and the zero-based linear area are lavender. The stacked view and age cohort bars use the five fixed creative format colors.
+- Heatmaps use five mint steps from neutral zero to the highest intensity. Light uses **#F0F0EB**, **#DCEEE5**, **#B7DCD0**, **#83BEA6**, and **#367A61**. Dark uses **#30312E**, **#29473D**, **#38604F**, **#5A9A80**, and **#85C8AD**, with dark text on the two brightest steps. Marks preserve exact counts and shares. Solid neutral dates indicate zero, a dot indicates positive counts, and dashed positions fall outside the calendar window. Dashes identify percentages without a dated denominator.
+- Trends places the launch timeline across the report, then pairs longevity and format mix. Its 30-day calendar shares a row with advertiser activity, the 90-day window receives more room, and the 180-day calendar uses the full row. Verified advertiser bars are 11 CSS pixels high and scale to all matching ads. Comparative format segments gain visible percentage labels as room allows.
+- Landing Page Intelligence uses four small coverage tiles in graphite, lavender, lime and butter yellow. The ranking table uses compact text, wrapped hostnames, and truncated paths with access to the full normalized URL. Destination details use the same age colors as Overview and Trends, with media available through Creative Gallery.
+- The reports use native HTML, CSS and SVG with no chart animation. Tables and calendars can scroll inside their cards when constrained. The local font and existing layout architecture stay in place.
+
+
+### Complete chart formulas, scope and actions
+
+| Visualization | Formula and scope | Color, unavailable data and interaction | Research use |
+| --- | --- | --- | --- |
+| Collection coverage | Unique collected records divided by the requested scan limit. The displayed fraction uses the session, including partial or interrupted collections. | Lime progress uses the requested limit. Coverage is unavailable without a usable limit. The Meta-reported search total is separate. | Check how much of the requested sample was collected. |
+| Active and verified summary | Count matching rows explicitly reported active. Count distinct valid Page IDs in matching rows. The 90+ active figure is the intersection of active status and valid age of at least 90 days. | Separate summary surfaces. Unknown status is excluded from active. Rows without Page IDs are disclosed as unresolved. | Check status and verified identity coverage after filtering. |
+| Overview launch activity | Count valid launch dates in four consecutive five-day UTC buckets ending on the latest valid matching launch. Hover share equals bucket count divided by all matching ads. | All periods use the same lavender. In-window, outside-window and unavailable counts partition the matching sample. Focus or hover reads the period. Select it to open its ads. | Inspect launch clusters without leaving Overview first. |
+| Creative format donut | Count each matching ad once in Image, Video, Carousel, Mixed or Other or unknown. Divide by all matching ads, including unclassified formats. Arc length is the exact fraction and text is rounded. | Fixed category hues keyed by format. Native legend buttons and keyboard-enabled arcs open Gallery filtered by format. The ring is absent if there are no matches. | Measure the creative mix and inspect its creatives. |
+| Overview longevity | Count matching records in Fresh 0–6, Emerging 7–13, Early 14–20, Sustained 21–29, Established 30–59, Long-term 60–89 and Evergreen 90+ inclusive. Threshold mode counts valid ages ≥7, ≥14, ≥21, ≥30, ≥60 and ≥90. Divide both by all matching ads including unavailable ages. | Fixed duration colors. A cumulative bar uses the color associated with its minimum age band. Unavailable ages are disclosed separately. Thresholds overlap. Selecting a nonzero band or threshold intersects current age bounds and opens Top Ads. | Compare age bands or inspect the creatives past a chosen minimum age. |
+| Advertiser rankings | Group by verified Page ID and sort by matching row count. Overview displays the top three and scales bars to the largest verified group. Trends shows up to eight and divides by all matching ads. | Overview uses mint. Trends uses mint bars scaled against all matching ads. Name-only groups do not contribute to verified chart values. Overview links to advertiser-filtered Gallery or the full Advertisers view, including separately identified name-only groups. | Find major verified contributors to the observed sample. |
+| Overview additional signals | Each platform or CTA count is over all matching ads. A single ad can contribute to several platforms. Copy, headline and landing-page groups count associated ads divided by matching ads. Ad copies and headlines can each belong to more than one group. | Neutral bars. Platform and CTA values can be Unknown. Empty text or unavailable destination is omitted from its group. Repeated-message and landing-page observations can open associated ads. | Find frequently observed messaging, platforms and destinations. |
+| Trends launch timeline | Ten daily periods ending at the latest valid matching launch or ten weekly UTC periods, Monday through Sunday, with the latest launch in the terminal week. Include zero periods. Total mode gives counts and share of all matching ads. By format divides a bar into exact per-format counts and each segment tooltip uses its period total. | Lavender totals and fixed format colors for stacks. Area is total-only and connects observed counts with straight lines above zero. In-window, outside and unavailable partition the matching sample. Focus or hover shows exact dates and counts. Date labels select the whole period in stacked mode. | Compare cadence across time and discover which formats drove reported launches. |
+| Trends longevity | Uses the same seven exclusive bands and six cumulative thresholds as Overview, over the same matching-record denominator. | Reuses the same colors, unavailable-age disclosure and intersecting Top Ads drill-down. | Read and compare ages consistently across research tabs. |
+| Format × launch age | Count valid matching dates jointly by five format categories and seven Overview age bands. Percent mode divides each cell by the number of dated matching ads in that format. | Mint intensity encodes count from zero to the highest cell in Counts mode, and share from 0 to 100% in Percent mode. A zero is a known count of zero. A dash means the format has no dated denominator. The Unavailable column reports missing ages separately. Each cell opens its exact Gallery intersection. | Check whether observed creative formats differ across launch ages. |
+| Comparative format mix | Split matching dated ads into 0–6 and 7+ day cohorts. Each segment is the format count divided by that cohort’s dated total. Shares within a cohort sum to 100% before display rounding. | Shared fixed format key, exact counts and percentages in the expandable table. Unavailable dates are disclosed below the bars. Empty cohorts show a message. Select a segment to open its exact Gallery results. | Compare format choices in recent and older collected creatives. |
+| Launch calendar | One cell per UTC date in the last 30, 90 or 180 days ending at the latest valid matching launch. Count matches on that date. Week columns run Monday to Sunday. | Shared mint scale from zero to the largest date count in the selected window. A neutral cell marks zero, a dot marks any positive count, and a dashed outline marks positions outside the window. Dates without matching observations are selectable. Missing and outside counts are disclosed. | Identify clusters by date or weekday, then inspect their actual records. |
+| Saved research comparison | Apply the current filters and clock to both compatible searches. Shared IDs are the intersection. Newly observed and not observed again are directional set differences. Known status changes require the same ID and two non-null statuses that differ. | Independent numbers, because status changes are a subset of shared IDs. Shows session dates, contexts, sample completeness, limits and matching counts. Expand each defined difference for the IDs. | Understand collected-sample overlap and changes to reported status. |
+| Active Budget Calculator | Configured daily and lifetime budgets each sum their classified ABO and CBO amounts. The share is ABO minor-unit amount divided by its own period total, rounded to 0.01 percentage points. CBO is the complement. | Lavender ABO and mint CBO. A zero total has no share. The account currency, partial-result warnings, campaign filter and reporting scope remain available. Campaign search filters the breakdown, while summary amounts describe the calculation scope. | Distinguish budget ownership by period. |
+
+The active chart controls expose their pressed state. New chart marks expose their exact values to assistive technology through native button names. Arrow keys move between marks, Home and End jump to the ends, and Enter or Space activates the focused mark. Heatmap and calendar coordinates remain available via row and weekday labels. Readouts support hover and focus, and charts render without motion.
+
+## Reconciliation invariants
+
+A stated count is the contract for its drill-down within the same population. For every Timeline window, matching ads partition into in-window, outside and unavailable. Date coverage spans zero-count UTC periods, including week boundaries. At each age cutoff a cumulative count may stay equal or decrease, and the exclusive age rows plus unavailable equal the matching total. Heatmap counts aggregate back to the dated cell population. Percentage mode is within a dated format row, with unavailable separate and zero denominators shown as a dash. An empty comparative cohort has no ratio. Selected zero-count calendar dates yield an empty Gallery selection, not a fallback to all ads. Age filters and observed-versus-launched filters continue to apply when an exact ID selection is present.
+
+The older library build used session-wide active and advertiser cards beside filtered charts, an always-orange final launch bucket, and sort-dependent format colors. Those behaviors belong to the historical audit and are not the current contracts. See [verification and screenshot methodology](docs/verification.md).
+
+
+### Complete destination classification, ranking and verification
+
+URL validation accepts HTTP(S) up to 4,096 characters, rejects embedded credentials and removes `utm_*`, `fbclid`, `gclid`, `msclkid`, `access_token`, `authorization`, `api_key` and `client_secret` case-insensitively. Preserve meaningful query values, path case and fragments. The normalized capture is not necessarily the original link.
+
+| Type | URL evidence |
+| --- | --- |
+| Product page | A case-sensitive `/products/<item>` or `/collections/<group>/products/<item>` route. |
+| Collection or category | A case-sensitive `/collections/<group>`, `/category/<group>`, or `/categories/<group>` route. |
+| Dedicated landing page | A case-sensitive `/lp/<page>`, `/landing/<page>`, or `/landing-pages/<page>` route. |
+| Homepage | A website root with no remaining query or fragment. A root with meaningful parameters stays unclassified. |
+| Article or advertorial | A case-sensitive `/articles/<item>`, `/blogs/<blog>/<item>`, or `/advertorial/<page>` route. |
+| Marketplace | A supported listing route on Etsy, eBay or Amazon’s .com host, with or without the www prefix. |
+| Other or unknown | A valid destination without one of these narrow path signals. |
+| Missing destination | Missing or rejected destination values. |
+
+These types are inferred from URL patterns. The extension does not visit or inspect destinations to classify them. Localized or platform-specific paths can remain unknown. A recognized path does not verify the advertised page content. The workspace uses the availability metrics for coverage instead of a type distribution chart because URL pattern coverage varies by site. The type grouping remains available for inspection.
+
+## Metrics and rankings
+
+- **Unique destination URLs** counts distinct valid normalized captured URLs. **Unique hostnames** counts distinct parsed hostnames. The summary labels homepage-only captures separately.
+- **Ads with or without destinations** partition the report’s matching ads. Both shares divide by all matching ads.
+- **Associated ads** counts every matching observation within a destination group. **Reported active** requires explicit active status. **Verified advertisers** counts distinct captured Page IDs. Ads from the same advertiser are still separate observations.
+- **Active 30+** and **Active 90+** require reported-active status, a valid non-future launch date and an inclusive minimum elapsed UTC age. The oldest and newest dates exclude unavailable and future launch dates.
+- **Share** divides the group count by all ads matching the shared research filters. The denominator stays fixed when a destination filter narrows the visible groups. Because the denominator is shared, sorting by share gives the same order as sorting by associated ads.
+- The collapsible **Most promoted destinations** chart uses the five highest-count URL groups after local destination filters. Bars scale to the full matching dataset. The chart measures frequency among collected ads. Traffic, conversion volume and advertising effectiveness are unmeasured.
+- Competitive group pagination supports 20 or 50 groups. Missing destination is shown separately without a rank and keeps its counts, filters, CSV entry and Show ads action. A hostname can show its exact URLs in batches of 12. The CSV exports all groups in the current sort and filter scope, with the shared formula-cell guard.
+- A group’s detail panel reuses the seven UTC launch-age bands and shows unavailable dates separately. The status selector applies only to that breakdown. Percentages divide by all ads in the shown breakdown, including unavailable dates.
+- **Show ads** opens Creative Gallery with the exact group’s saved Library IDs and preserves shared filters. Gallery supplies the thumbnail, advertiser, headline, full copy, format, status, age, Library ID, preview and original-ad actions. The selected group is shown on arrival, with **Clear associated ads** available. A session change, reload, or regular report navigation clears the temporary selection.
+
+Open and copy actions use the full normalized URL. The external action opens only on click with `noopener noreferrer`. There are no new browser permissions. The ranking table and summary render metadata only. Media is deferred until the user opens Gallery.
+
+## Regression cases
+
+Exercise known tracking-parameter coalescing, different meaningful queries, path case, variants and fragments, embedded-credential rejection, subdomain and homepage distinction, unknown type and missing destination only. Verify both sort and rank continuity across pages and all grouping modes. Compare missing counts before and after excluding them from positions. Verify detail status scope, URL opening and clipboard payload, the CSV guard, exact Library IDs, and clearing selection after a session change. At narrow widths keep Open and Copy in Details so the ranking can retain its count and action columns. See [verification fixtures](docs/verification.md).
+
+
+### Chart reference selection and licensing
+
+#### References inspected
+
+| Reference / live gallery | Specific source examined | Selected pattern and compatibility |
+| --- | --- | --- |
+| [Bklit UI](https://github.com/bklit/bklit-ui) · [gallery](https://bklit.com/) | [Ring demo](https://github.com/bklit/bklit-ui/blob/main/apps/web/components/docs/ring-chart-demo.tsx), [tooltip demo](https://github.com/bklit/bklit-ui/blob/main/apps/web/components/docs/area-tooltip-demo.tsx), [heatmap cells](https://github.com/bklit/bklit-ui/blob/main/packages/native/src/charts/heatmap-cells.tsx) | Keep center labels and stable tooltips. The native app heatmap layout is inspiration only. |
+| [Evil Charts](https://github.com/legions-developer/evilcharts) · [gallery](https://evilcharts.com/) | [Stackable area renderer](https://github.com/legions-developer/evilcharts/blob/main/src/registry/charts/recharts-area-chart.tsx), [brush example](https://github.com/legions-developer/evilcharts/blob/main/src/registry/examples/echarts/ex-brush-echarts-area-chart.tsx), [clickable heatmap](https://github.com/legions-developer/evilcharts/blob/main/src/registry/examples/echarts/ex-clickable-echarts-heatmap-chart.tsx) | Clear chart mode switches and mark selection. Use truthful linear areas and native focus. |
+| [Tremor](https://github.com/tremorlabs/tremor) · [Category Bar](https://www.tremor.so/docs/visualizations/category-bar) | [CategoryBar](https://github.com/tremorlabs/tremor/blob/main/src/components/CategoryBar/CategoryBar.tsx), [BarList](https://github.com/tremorlabs/tremor/blob/main/src/components/BarList/BarList.tsx) | Full-width proportional category strips and aligned ranking values with a common maximum. |
+| [Nivo](https://github.com/plouc/nivo) · [Calendar gallery](https://nivo.rocks/calendar/) | [Calendar computation](https://github.com/plouc/nivo/blob/master/packages/calendar/src/compute/calendar.ts), [CalendarDay](https://github.com/plouc/nivo/blob/master/packages/calendar/src/CalendarDay.tsx), [HeatMap](https://github.com/plouc/nivo/blob/master/packages/heatmap/src/HeatMap.tsx), [stacked bar computation](https://github.com/plouc/nivo/blob/master/packages/bar/src/compute/stacked.ts) | Real weekday alignment, distinguish empty from absent, shared scale for comparable cells. |
+| [Apache ECharts](https://github.com/apache/echarts) · [examples](https://echarts.apache.org/examples/en/index.html) | [Calendar](https://github.com/apache/echarts/blob/master/src/coord/calendar/Calendar.ts), [HeatmapView](https://github.com/apache/echarts/blob/master/src/chart/heatmap/HeatmapView.ts), [BarView](https://github.com/apache/echarts/blob/master/src/chart/bar/BarView.ts), [TooltipView](https://github.com/apache/echarts/blob/master/src/component/tooltip/TooltipView.ts), [brush selector](https://github.com/apache/echarts/blob/master/src/component/brush/selector.ts) | Reuse one dataset-derived scale and fixed time cells. Date-range controls are sufficient for the short timelines and 180-day calendar. |
+| [shadcn/ui](https://github.com/shadcn-ui/ui) · [Chart gallery](https://ui.shadcn.com/docs/components/chart) | [Chart configuration and tooltip](https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/new-york-v4/ui/chart.tsx) | Centralized color mapping and label/value pairs. |
+| [Recharts](https://github.com/recharts/recharts) · [examples](https://recharts.github.io/en-US/examples/) | [ResponsiveContainer](https://github.com/recharts/recharts/blob/main/src/component/ResponsiveContainer.tsx), [Tooltip](https://github.com/recharts/recharts/blob/main/src/component/Tooltip.tsx), [AccessibilityLayer examples](https://github.com/recharts/recharts/blob/main/storybook/stories/Examples/ComposedChart/AccessibilityLayer.stories.tsx) | Keyboard navigation and responsive plot surfaces. Native buttons, grid and SVG already meet this extension's needs. |
+| [visx](https://github.com/airbnb/visx) · [gallery](https://airbnb.io/visx/gallery) | [HeatmapRect](https://github.com/airbnb/visx/blob/master/packages/visx-heatmap/src/heatmaps/HeatmapRect.tsx), [Group](https://github.com/airbnb/visx/blob/master/packages/visx-group/src/Group.tsx), [Brush](https://github.com/airbnb/visx/blob/master/packages/visx-brush/src/Brush.tsx) | Keep SVG geometry separate from selection and exact denominators. |
+
+Sources were reviewed as design references. No third-party code or assets from these repositories are bundled. Repository-level licenses are MIT for Bklit, Evil Charts, Nivo, shadcn/ui, Recharts and visx, and Apache-2.0 for Tremor and ECharts. Any future reuse would require checking the exact files, package licenses and required notices. Native controls and SVG avoid a React, canvas stack or CDN requirement.
+
+Brush selection, treemaps, bump charts and advertiser-week matrices are deferred because the current research questions do not require them. True survival curves, profitability trends, ranking races, funnels and decorative sparklines are outside the available sample data.
+
+
+### Verification methodology, evidence boundaries and benchmarks
+
+#### Baseline and boundaries
+
+The full v2.7.1 audit used the unmodified extension at main commit `271103654ae8475c24563ca03325e708b979b219`. Its extension tree matched the v2.7.1 release tag. The audit represented all 68 inventoried surface groups in both themes with 355 PNGs. Of those, 321 used synthetic inputs and 12 were headed desktop captures. These categories describe different aspects of a capture and can overlap. Coverage means a group was represented. Individual permutations, native confirmations, account states and live Meta compatibility were outside that total. The audit delivered a surface matrix and an offline gallery with a recorded baseline identity. It did not change production files.
+
+Use fresh persistent Chromium profiles with the actual unpacked extension. Serve repository fixture markup for Meta and storefront pages, intercept external requests, and isolate Graph, update and media dependencies. Exercise production host scripts and their real injected iframe or shadow DOM. Use a headed browser for native Chrome menus and folder-picker evidence. The audit dismissed the native chooser without writing. Authenticated hosted markup, regional and account differences, live tag delivery and real ad operations are outside fixture evidence. Keep credentials, tokens and browser profiles outside artifacts.
+
+#### Captures and comparison
+
+1. Inventory source entry points, dependency, theme, fixture, actions, key states and expected gaps. Cover research, popup platform and tracking states, settings, Ads Manager, Ad Library, dialogs, loading, partial and error states. Source-defined scope distinguishes native carousel placement review, offscreen stitching and gated mutating features. There is no standalone interactive stitcher or Copy as WebP control in the audited surface.
+2. Match the baseline and candidate on the same dataset, sample limit, time, filters, theme and viewport. The full audit used a fixed December 7, 2026 UTC reference, synthetic 100/1,000-ad complete sessions, an earlier comparable 100-ad sample, a 36-ad partial and 50-ad interrupted sample. Include all five formats, seven ages, long content, explicit/unknown statuses, unresolved advertisers and missing fields. Browser fixture inputs can include a playable local video.
+3. Capture desktop at 1280, 1440 and 1920 CSS px. Capture actual popup content at 380 and 440 CSS px. Use viewport, full document, and numbered internal scroll states where necessary. Full-document capture does not surface hidden table, dialog, iframe or popup content. Use 2× for browser surfaces and record the native desktop scale. Wait for local fonts, assets and real UI readiness.
+4. Verify PNG decoding and dimensions, inspect contact sheets and original-width operations, exercise focus and key actions, and check the gallery offline with relative PNG links. List attempts and gaps, including unavailable native permutations. Keep development files, profiles and unrelated assets out of the review ZIP. Limit follow-up captures to changed surfaces.
+
+#### Automated verification
+
+Run `npm run check`, `npm test`, `npm run test:brand` and `npm run test:browser` from the repo root. The Chromium runner in `tools/browser-test.mjs` uses Puppeteer, temporary profiles and mocked services. The v2.8 release passed 32 Chromium checks. Use `tools/analytics-test.mjs` for deterministic analytics and `tools/analytics-browser-test.mjs` for real report, collection and migration fixtures. Playwright review harnesses add explicit screenshot evidence and targeted reconciliation. The optional cloud harness and original screenshots are artifacts, not runtime or repository dependencies.
+
+For charts, compare counts and percentages to expected records for empty, single and 100/500/1,000-ad samples, as applicable. Cover the exact hovered or focused period and dates, positive and zero calendar cells, matching versus unavailable, minimum-age thresholds, and launched versus observed scopes. Confirm mixed status and preexisting filters survive exact Gallery selection. For destinations, verify URL safety and normalization, grouped and missing sets, counts on the rank boundary, no rank consumed by missing URLs, exact group-to-Gallery IDs, sort modes, pagination, CSV guard and clipboard payload. Include both themes and responsive widths. A matching screenshot alone does not demonstrate calculation correctness.
+
+#### Benchmark and upgrade methods
+
+For popup startup, use the actual toolbar action against identical local fixtures and record identity visibility and first evidence. Measure a cold open in each fresh profile separately from warm opens. Report readiness ends once real chart or report content and local fonts are ready. Measure filter and search through the following paint. Keep dataset size and candidate order paired, use alternating order where possible, report sample counts and median, and call out concurrency and shared Cloud variation. Separate Rendering from collection and persistence. The recorded results in [Session history](SESSION_HISTORY.md) refer to these bounded fixtures and do not predict live Meta latency.
+
+The production ZIP contains only the committed runtime extension tree. Compare every decompressed path and byte to the tagged tree, check root manifest version and identity, and compare the downloaded asset to the published SHA-256. With the previous stable extension, verify the actual public release lookup, updater acceptance, and version gating. Disposable same-folder profile tests cover settings, presets and locally saved research. The folder-picker target for installer regression is an origin-private directory or a controlled fixture. Native desktop file-picker interaction and live Meta writes are outside this verification.
+
+
+---
 
 ## 1. Current product state
 
