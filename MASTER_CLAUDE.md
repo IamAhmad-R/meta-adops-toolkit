@@ -4,10 +4,11 @@
 - **Repository** `IamAhmad-R/meta-adops-toolkit`
 - **Local Windows checkout** `D:\opencode\meta-ads-ops-toolkit`
 - **Current source version** `v2.8.0`. The Ads Library content build marker is `2.8.0`.
-- **Latest published version** [`v2.7.1`](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.7.1), released 2026-12-07
-- **Tagged release commit** `31339aca7d1ec22dee1417f4e3a205d3cedd8b44`
-- **Published ZIP SHA-256** `1075aea20697d5e32093acaf3032ff783f18d18716f0b1434a4419527487022a`
-- **Publication candidate** v2.8.0, approved for direct integration into main. See [v2.8.0 release notes](docs/release-v2.8.0.md).
+- **Latest published version and tag** [v2.8.0](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.8.0), published 2026-12-07 at 20:18:13 UTC (December 8 at 01:18:13 PKT).
+- **Tagged release commit** `f2ba932c5b3ac493a406566a4db230c8eb21eb33`.
+- **Production assets** [ZIP](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.8.0/meta-adops-toolkit-2.8.0.zip) · [SHA-256 sidecar](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.8.0/meta-adops-toolkit-2.8.0.zip.sha256).
+- **Published ZIP SHA-256** `d7b5730a7f3a0935cae1bccf606ec853ac4dcf048035e6f51f7b2b9d52b47630`.
+- **Public verification** The 367,861-byte ZIP matches the approved candidate and all 107 tagged runtime files. The published v2.7.1 extension offered v2.8.0 using direct GitHub requests from Chromium. The installer verified every file in a controlled folder, and a same-folder upgrade in the original disposable profile retained theme, downloader and sync preferences, the saved column preset and IndexedDB research. The native desktop picker and live Meta interactions remain outside this check. See [release notes](docs/release-v2.8.0.md) and [public verification](docs/verification.md#v280-publication-verification).
 - **Visual system** v2.8 uses the approved obsidian, lime and pastel system. V5.4 names the historical v2.7.0 iteration. See [DESIGN.md](DESIGN.md).
 - **Last updated** 2026-12-07
 

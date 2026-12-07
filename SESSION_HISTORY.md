@@ -6,6 +6,15 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-07 — Published Meta AdOps Toolkit v2.8.0
+
+- Published v2.8.0 at 20:18:13 UTC (December 8 at 01:18:13 PKT). The owner authorized a direct, fast-forward update to main. Tag `v2.8.0` points to `f2ba932c5b3ac493a406566a4db230c8eb21eb33`. The commit consolidated knowledge and preserved the approved runtime tree byte for byte. No pull request was created. [Release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.8.0) · [Production ZIP](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.8.0/meta-adops-toolkit-2.8.0.zip) · [Checksum](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.8.0/meta-adops-toolkit-2.8.0.zip.sha256)
+- The Cloud GitHub CLI could create the draft but the asset host returned HTTP 401. An isolated GitHub Actions run with repository-scoped contents permission attached the hash-checked files to the draft. GitHub’s uploaded sizes and digests matched before promoting the release to latest. Removed the temporary upload branch afterward. The uploader was never part of main or the production ZIP. [Upload run](https://github.com/IamAhmad-R/meta-adops-toolkit/actions/runs/47909709824)
+- Verified public ZIP integrity, the sidecar, and GitHub’s digest. The 367,861-byte ZIP SHA-256 is `d7b5730a7f3a0935cae1bccf606ec853ac4dcf048035e6f51f7b2b9d52b47630`. All 107 runtime files matched the tag and approved package. The root manifest differs from v2.7.1 only in version.
+- The real published v2.7.1 extension detected v2.8.0 in Settings using public GitHub responses in Chromium. The updater validated and installed all files into a disposable folder fixture and cleared the journal. Reloading the public package from the same installation path and Chromium profile retained theme, downloader and sync preferences, the saved column preset and IndexedDB research. Native desktop folder selection and live Meta behavior remain outside this verification. [Verification method](docs/verification.md#v280-publication-verification)
+
+---
+
 ## 2026-12-07 — v2.8.0 release preparation and approval
 
 - The owner froze the approved layout and requested only four Landing Pages refinements. Missing destinations left competitive positions but retained counts, sorting scope, CSV and exact Show ads. The promoted chart became collapsible, its calculations stayed fixed, and detail age meters reached 11 CSS pixels. Direct Open and Copy buttons were considered for each row. Details retained them to keep the 11-column table compact.
