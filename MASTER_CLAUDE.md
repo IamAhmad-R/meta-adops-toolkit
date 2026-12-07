@@ -7,8 +7,8 @@
 - **Latest published version** [`v2.7.1`](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.7.1), released 2026-12-07
 - **Tagged release commit** `31339aca7d1ec22dee1417f4e3a205d3cedd8b44`
 - **Published ZIP SHA-256** `1075aea20697d5e32093acaf3032ff783f18d18716f0b1434a4419527487022a`
-- **Prepared release** v2.8.0, awaiting publication approval. The public release is v2.7.1. See [v2.8.0 release notes](docs/release-v2.8.0.md).
-- **Visual system** V5.4 is the internal design iteration for v2.7.0. See [DESIGN.md](DESIGN.md) and [release notes](docs/release-v2.7.0.md).
+- **Publication candidate** v2.8.0, approved for direct integration into main. See [v2.8.0 release notes](docs/release-v2.8.0.md).
+- **Visual system** v2.8 uses the approved obsidian, lime and pastel system. V5.4 names the historical v2.7.0 iteration. See [DESIGN.md](DESIGN.md).
 - **Last updated** 2026-12-07
 
 This file records the current architecture, permanent rules, permissions and release
@@ -17,16 +17,27 @@ summaries or debugging logs here.
 
 ---
 
-## v2.8.0 report behavior
+## Approved design and research contracts
 
-- Collection progress remains a session total divided by the requested scan limit. The overview's activity, verified advertiser and longevity metrics use matching records and disclose unresolved Page IDs.
-- Overview launch activity uses four consecutive five-day UTC buckets ending with the newest valid matching launch. Trends uses ten daily and ten Monday-aligned weekly periods, with explicit zero-count periods. All series disclose their windows, matching counts and exclusions.
-- Format drill-down opens Creative Gallery and preserves the current report population, including undated ads where allowed by the filters. Age selection narrows to the intersection of the current age range and clicked band. Top Ads requires a valid reported launch date. See [DESIGN.md](DESIGN.md) for stable format colors.
-- Trends consolidates launch periods into a native keyboard-accessible timeline with total bars, format stacks and a zero-based linear area. It adds a format × launch-age matrix, comparative cohorts and a 30/90/180-day launch calendar. Exact Gallery selections intersect with the existing filter population.
-- Overview preserves its ring and duration palette and adds cumulative minimum-age thresholds. Compatible saved samples show scope and overlapping known status changes. The Budget Calculator draws separate configured daily and lifetime shares above the existing campaign breakdown. See [CHART-ANALYTICS.md](docs/CHART-ANALYTICS.md) for formulas and [CHART-RESEARCH.md](docs/CHART-RESEARCH.md) for references.
+### Visual system
 
-- Trends reuses the Overview longevity widget and adapts calendar card width to its 30-, 90- and 180-day windows. Five mint steps encode heatmap intensity. Budget summaries retain the approved daily and lifetime format.
-- Landing Page Intelligence groups normalized URLs, exact hostnames or conservative inferred types. Summary counts use the shared filter population. Local destination filters narrow ranking groups, Missing destination stays unranked, and exact Gallery selection remains page-local. See [Landing Page Intelligence](docs/LANDING-PAGE-INTELLIGENCE.md).
+- The owner approved compact, Purse-inspired craftsmanship using warm-neutral light surfaces, graphite dark surfaces, restrained depth, and locally bundled variable Plus Jakarta Sans WOFF2. Electric lime identifies primary actions and current focus. Lavender, butter yellow and mint support categorical and analytical roles. Use the semantic tokens in `extension/ui/design-system.css` and their equivalents in isolated shadow roots. The stored appearance choice is shared across extension surfaces. The vendored host toolbar follows the browser color scheme.
+- Design around a task, data hierarchy and clear next action. Use compact navigation, readable operational tables, one clear primary action and status text alongside color. Retain aligned popup Open buttons and green detection evidence. Keep image aspect ratios in Creative Gallery. Place lower-priority controls in real disclosures. Avoid decorative gradients, fake data, generic KPI-card grids, oversized padding, and attention drawn to unimportant numbers. The reference image set the direction for palette and hierarchy. Its illustrative values and survival labels were never product requirements. The old lavender/orange scheme, decorative Creative Watchlist and unsupported winning-ad metrics were rejected. See [Design system](DESIGN.md).
+
+### Chart intelligence
+
+- Use the existing Manifest V3 modules and native HTML, CSS and SVG. `reports.js` owns pure filters and aggregations. `analytics.js` owns the session, cached matching population and exact selection. `analytics-views.js` composes the reports and reuses the age panel. `analytics-charts.js` supplies segmented controls, accessible marks, shared readouts, roving keyboard navigation and native chart geometry. Shared CSS supplies theme-safe series and duration tokens. The references informed specific primitives rather than supplying runtime code. Bklit informs centered rings, immediate readouts and cells. Evil Charts informs format stacks and linear area. Tremor informs bars and proportional strips. Nivo and ECharts inform real-date grids, zero vs unavailable, and shared scales. shadcn/ui informs centralized color labels, Recharts informs keyboard and responsive behavior, and Visx informs explicit SVG mark geometry. This keeps the existing build-free deployment, avoids framework and CDN dependencies, and preserves native focus. See [Chart research and source links](docs/CHART-RESEARCH.md).
+- Session collection coverage is unique collected IDs divided by the requested scan limit. Meta’s reported result estimate is separate. Report cards and charts use the matching observations unless labeled session-wide. Only `active === true` counts as reported active. Verified advertiser metrics group explicit Page IDs and disclose unresolved rows. Overview ranks three verified groups relative to the leading verified count. Trends shows up to eight and scales to all matching ads. The format donut divides each of five exclusive counts by the matching total. Image is butter yellow, Video lavender, Carousel mint, Mixed soft blue, and Other or unknown gray. These mappings survive sort, filter and theme changes.
+- Age is today’s UTC day minus the valid non-future reported launch day. The inclusive bands are 0–6, 7–13, 14–20, 21–29, 30–59, 60–89 and 90+. The cumulative thresholds are ≥7, ≥14, ≥21, ≥30, ≥60 and ≥90. Both divide by all matching ads, including the unavailable-age population. Thresholds overlap. The format-age matrix divides percentage cells by dated ads within that format. Counts use a common maximum and shares use a fixed 0–100% scale. The comparative format bars divide by their own dated 0–6 or 7+ cohort. Keep missing dates explicit in each view.
+- Launch periods are complete UTC intervals anchored to the latest valid matching launch. Overview uses four five-day buckets. Trends uses ten daily or ten Monday-aligned weekly buckets. Preserve zeros, out-of-window counts and the separation of launch date from observation date. Total marks use lavender, format stacks use the categorical palette, and area mode connects exact totals linearly to a zero baseline. The calendar uses actual UTC dates, Monday alignment, 30/90/180 days and a common scale for each selected window. A neutral cell means zero, a dot means a positive count and a dashed outline means outside the window. Compatible saved samples compare exact ID sets and known status changes using the current filters and clock.
+- A chart selection intersects exact Library IDs with existing report filters. Gallery shows and focuses the selection context. **Clear associated ads** clears the local IDs and keeps ordinary filters. Report or session navigation can clear the selection, and reopening the report never restores transient IDs or chart modes. Ordinary filters remain in the URL. Age-band selections instead intersect age bounds and open dated Top Ads. Preserve the reported status explicitly when changing views so Top Ads defaults cannot silently narrow the result.
+- Prefer chart forms that answer a supported question. Omit fake survival, spend or conversion views, decorative sparklines, smoothed count curves and unsupported performance scores. Treemaps, bump charts, brush selection, the advertiser-week matrix and the optional Overview status strip were deferred for lack of a clear need or longitudinal evidence. Budgets are configured amounts, with separate daily and lifetime denominators and lavender ABO/mint CBO. See [Chart formulas and drill-down contracts](docs/CHART-ANALYTICS.md).
+
+### Landing Page Intelligence
+
+- `normalize.js` accepts valid HTTP(S) links up to 4,096 characters and rejects embedded credentials. It strips recognized tracking and credential query keys while preserving meaningful parameters, case-sensitive paths and fragments. `destinations.js` groups normalized full URL, exact parsed hostname or conservative case-sensitive URL-pattern type. Subdomains stay separate. Homepage-only captures and unavailable destinations are disclosed. A type is an inference from a route and carries no evidence of a visit, page content, traffic or conversion.
+- `landing-pages.js` renders metadata first and paginates 20 or 50 ranked groups. A hostname can reveal captured URLs in batches of 12. Shared filters define the summary and denominator. Destination-local filters narrow chart, table and CSV without rebasing the summary. Rank or sort by supported counts, name and dates. Share and associated count sort equivalently because the denominator is fixed. Missing destination is a separate unranked group and remains filterable, exportable and selectable.
+- The collapsible five-destination chart measures frequency in the matching collection. Details preserves the full normalized URL and only opens it on explicit action with `noopener noreferrer`. Copy and Open stay in Details to keep the ranking table compact. The age breakdown reuses seven UTC bands, with its own reported-active selector and an unavailable-date count. **Show ads** passes exact observation IDs to the shared Gallery path. CSV uses the shared formula-cell guard and exports all locally filtered groups independent of paging. See [Landing Page Intelligence](docs/LANDING-PAGE-INTELLIGENCE.md).
 
 ## 1. Current product state
 
@@ -302,6 +313,12 @@ Website fixtures cover the six launchers, advertiser discovery, Google Ads class
 
 The blocker replay reads public homepage captures under `analysis/google-ads-verification/` using the names in `tools/pixel-storefront-replay.mjs`. The separate test profiles load the official unpacked uBO Lite under `analysis/pixel-release-verification/ubol`. The replay prevents storefront scripts and public subresources from running. Test reports must distinguish captured public evidence from synthetic loader and queue behavior.
 
+### Visual audits and performance evidence
+
+Use an exact installed baseline and candidate with matched inputs. The full surface audit used persistent Playwright Chromium to load the unpacked production extension. Capture both themes at 1280/1440/1920 CSS px and the real popup document at 380/440 CSS px. Native toolbar, Chrome menus and file chooser require headed Chromium. Wait for bundled fonts and UI readiness, capture a viewport and the document where useful, and capture internal scrollers separately. Verify PNG decoding, real interaction states, dimensions and a working relative-link offline gallery. Log coverage by surface group and explicitly list gaps. See [Verification and audit method](docs/verification.md).
+
+Reconcile report populations, exact counts, denominator scopes, native focus and destination IDs against fixed UTC fixture datasets. Measure startup from a native toolbar action, and report readiness from navigation to real content and font readiness. Measure filter/search through the next paint. Alternate matched profiles, record cold and warm samples separately, and report medians and variability. Fixtures and shared-cloud timing support bounded comparisons. Use live read-only evidence before claiming hosted Meta behavior. Preserve startup optimizations that overlap the authorized tag request with loading its presenter and defer the extended country list until use.
+
 #### Deep Research verification
 
 | Evidence | Distinct IDs saved | Time to last ID | Final completion | Source-tab CPU |
@@ -322,12 +339,13 @@ The earlier `ALL` exports shared 789 IDs and used different document heights and
 
 Use `npm run test:browser -- --screenshots --compare-idle` to regenerate the research screenshots and compare synthetic idle resource use against the v1.8.2 base.
 
-Automated tests must not mutate live Meta ads, follow live Graph tokens, or create
-real files. Deep Research live checks use the existing authorized Chrome profile on public Ads Library searches. Account utility checks must follow the safeguards in [account utilities](docs/account-utilities.md).
+Automated fixtures must isolate Meta calls and file operations. Use disposable profiles, mock Graph writes and use temporary or origin-private folders for updater tests. Deep Research live checks use the existing authorized Chrome profile on public Ads Library searches. Account utility checks must follow the safeguards in [account utilities](docs/account-utilities.md).
 
 ---
 
 ## 5. Release process
+
+Approved and tested changes may be integrated directly into `main` after explicit publication authorization. A separate branch is useful for experiments and optional for release preparation. A pull request is optional. Fetch and compare the actual remote main before publication. Preserve unrelated commits, stop on unexpected conflicts, and use only non-forced updates.
 
 For a new release:
 
@@ -352,10 +370,13 @@ For a new release:
    gh release create vX.Y.Z --verify-tag --title "Meta AdOps Toolkit vX.Y.Z" --notes-file <notes> --latest <zip> <checksum>
    ```
 
-8. Download both assets, verify the public checksum and exact tagged tree, install the extracted package in Chromium, and validate the real release with the previous Toolkit updater. Record the release commit, links and checksum in a docs-only follow-up. Keep the tagged production tree intact.
+8. Download both assets, verify the public checksum and exact tagged tree, install the extracted package in Chromium, and validate the real release with the previous Toolkit updater. Verify same-folder settings, presets and IndexedDB research survival in a disposable profile. Record the release commit, links and checksum in a docs-only follow-up. Keep the tagged production tree intact.
 
-The updater requires a release ZIP asset. A release without the asset is not
-installable from Settings.
+Every stable release requires an immutable version tag, the runtime-only production ZIP, a SHA-256 sidecar and release notes. Stage assets before marking a release latest. The updater needs the ZIP, the exact version-bound name and GitHub’s digest. If a supported older updater has an unresolved verification issue, document it before declaring release verification complete.
+
+### Rollback
+
+Preserve published tags and assets and never rewrite `main`. Prefer a Git revert that keeps unrelated commits. If a rollback needs the previous stable implementation, restore the intended files under a higher release version so the version-gated updater can offer it. Check manifest identity, current settings and IndexedDB schema compatibility, presets, backups, and update recovery before tagging or publishing the rollback. Repeat byte, checksum and updater verification. Treat a failed or uncertain Meta write as an independent operational incident and preserve its safeguards during rollback.
 
 ---
 

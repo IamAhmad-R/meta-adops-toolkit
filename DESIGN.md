@@ -4,7 +4,7 @@
 
 ## v2.8.0
 
-This release keeps the local variable Plus Jakarta Sans WOFF2 (weights 200–800), product marks, tool layouts and compact controls. The source package is prepared as v2.8.0.
+This release keeps the local variable Plus Jakarta Sans WOFF2 (weights 200–800), product marks, tool layouts and compact controls. The guidance in this section applies to the current v2.8 visual system.
 
 | Role | Light | Dark |
 | --- | --- | --- |
@@ -23,11 +23,15 @@ This release keeps the local variable Plus Jakarta Sans WOFF2 (weights 200–800
 
 The light canvas uses faint warm-neutral and lavender ambient gradients. The dark canvas uses a neutral charcoal gradient. White or charcoal surfaces carry routine operational content. Colored summary cards identify session collection, matching reported-active ads, and verified advertisers among matching records. The selected navigation uses a visible accent and retains its text and selected state. Controls keep residual borders and visible keyboard focus. Dark theme preserves text contrast on the shared lime actions with the same dark foreground as light theme.
 
-Format colors are invariant across themes and sorting. Image is butter yellow **#F4E18D**, Video is lavender **#DCD5EF**, Carousel is mint **#B7DCD0**, Mixed is soft blue **#BDDBF2**, and Other or unknown is neutral gray **#B6B6AF**. Donut arcs, legends, Trends format stacks, badges and the selected media filter share this mapping. Accessible names and accompanying text carry category and value. Launch bars use a single lavender series with a darker light-theme value for contrast. Longevity uses its own single series and advertiser rank bars are neutral. Green detection and completion, amber warnings and red errors retain their delivery and operational meanings.
+Format colors are invariant across themes and sorting. Image is butter yellow **#F4E18D**, Video is lavender **#DCD5EF**, Carousel is mint **#B7DCD0**, Mixed is soft blue **#BDDBF2**, and Other or unknown is neutral gray **#B6B6AF**. Donut arcs, legends, Trends format stacks, badges and the selected media filter share this mapping. Accessible names and accompanying text carry category and value. Launch bars use a single lavender series with a darker light-theme value for contrast. Longevity assigns fixed colors to age bands, and advertiser rank bars use one restrained mint series. Green detection and completion, amber warnings and red errors retain their delivery and operational meanings.
 
 The popup and injected sidebar reuse shared tokens. The Column Preset toolbar/Reporting Desk and the vendored download controls use equivalent tokens in their isolated shadow roots. The vendored host control still follows the browser color scheme. Gallery media and operational thumbnails preserve the image aspect ratio with containment. Top Ads remains a dense table with separately scrollable results.
 
 The shared stylesheet retains 8 px controls, 18 px panels and dialogs, tabs with trailing labels, and the existing responsive breakpoints. Overview summary cards are distinct only where the metric scope warrants it. Screenshot evidence is fixture-based.
+
+### Approved design decisions
+
+Use the Purse-inspired care for alignment, hierarchy, contrast and surface finish. The reference image guided composition and palette. Its example winning-ad KPIs and survival labels were rejected because the available records do not measure effectiveness or uninterrupted delivery. Keep the collection ring and meaningful existing components. Avoid decorative watchlists, stock-image visual filler, glowing gradients and repeated generic cards. Favor one main action, concise labels, restrained category accents and useful disclosure. Keep the popup compact and use selected underlines, keyboard focus and icon/text pairs to distinguish states. The purple/orange and older Harbor palettes below describe historical builds.
 
 ### Final visual polish
 
@@ -45,13 +49,13 @@ The shared stylesheet retains 8 px controls, 18 px panels and dialogs, tabs with
 - Heatmaps use five mint steps from neutral zero to the highest intensity. Light uses **#F0F0EB**, **#DCEEE5**, **#B7DCD0**, **#83BEA6**, and **#367A61**. Dark uses **#30312E**, **#29473D**, **#38604F**, **#5A9A80**, and **#85C8AD**, with dark text on the two brightest steps. Marks preserve exact counts and shares. Solid neutral dates indicate zero, a dot indicates positive counts, and dashed positions fall outside the calendar window. Dashes identify percentages without a dated denominator.
 - Trends places the launch timeline across the report, then pairs longevity and format mix. Its 30-day calendar shares a row with advertiser activity, the 90-day window receives more room, and the 180-day calendar uses the full row. Verified advertiser bars are 11 CSS pixels high and scale to all matching ads. Comparative format segments gain visible percentage labels as room allows.
 - Landing Page Intelligence uses four small coverage tiles in graphite, lavender, lime and butter yellow. The ranking table uses compact text, wrapped hostnames, and truncated paths with access to the full normalized URL. Destination details use the same age colors as Overview and Trends, with media available through Creative Gallery.
-- The reports use native HTML, CSS and SVG with no chart animation. Tables and calendars can scroll inside their cards when constrained. The published manifest and font stay in place.
+- The reports use native HTML, CSS and SVG with no chart animation. Tables and calendars can scroll inside their cards when constrained. The local font and existing layout architecture stay in place.
 
 ## Historical iterations
 
 Harbor is the design system for the Toolkit's compact media-buying workspace. Pearl or deep slate surfaces distinguish the current tool, its source context, and its results. Teal carries primary actions, selected navigation, and the launch chart.
 
-## Palette and typography
+### Historical Harbor palette and typography
 
 `extension/ui/design-system.css` defines semantic tokens. Page layouts consume them directly or through contextual aliases.
 
@@ -72,7 +76,7 @@ Harbor is the design system for the Toolkit's compact media-buying workspace. Pe
 
 Use the OS UI font stack, tabular numerals for budgets, and monospace for identifiers and code. Body copy is normally 14 px. Controls use an 8 px radius, panels use 14 px, and modal dialogs use 18 px. The shared tokens cover spacing, focus, layering, surface gradients, and semantic status fills.
 
-## Components and behavior
+### Historical Harbor components and behavior
 
 - The popup and embedded sidebar share their segmented navigation. Ads Manager gives preview and export a full-width entry, groups carousel review and duplication together, and keeps the unavailable enhancement action visible. Find Brand Ads puts site identity first and groups platform evidence, tracking, and discovery below it. Ad Library keeps its research launcher and download controls in separate tabs.
 - The research dashboard uses a report rail, compact filter bar, and aligned metrics. Launch activity and Trends use vertical bars derived from reported launch dates in the current sample. Each bar exposes its exact date and count to assistive technology. Top Ads retains the ranking table and responsive rows.

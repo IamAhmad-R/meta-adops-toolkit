@@ -6,45 +6,43 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
-## 2026-12-07 — v2.8.0 release preparation
+## 2026-12-07 — v2.8.0 release preparation and approval
 
-- Verified that v2.7.1 is the latest GitHub release and v2.8.0 is available. Staged the production ZIP, checksum, and release notes in an isolated local branch for approval.
-- Kept missing destinations outside competitive ranking positions while preserving the group in filters, CSV and exact Gallery selection. Made the promoted chart collapsible and enlarged the destination longevity meters. Open and Copy stay in Details.
-
----
+- The owner froze the approved layout and requested only four Landing Pages refinements. Missing destinations left competitive positions but retained counts, sorting scope, CSV and exact Show ads. The promoted chart became collapsible, its calculations stayed fixed, and detail age meters reached 11 CSS pixels. Direct Open and Copy buttons were considered for each row. Details retained them to keep the 11-column table compact.
+- Verified that v2.7.1 was the latest public release and v2.8.0 was unused. Bumped manifest, npm and lockfile versions, and advanced the Ads Library content build marker for the already-approved downloader styles. Staged a root-manifest ZIP with 107 files from candidate `22db958667b07c116289ea9f59f8ed951d4d2369`, checksum `d7b5730a7f3a0935cae1bccf606ec853ac4dcf048035e6f51f7b2b9d52b47630`. The old and candidate manifests differ only in version.
+- Static, unit, brand, tracking and all 32 Chromium checks passed. The extracted production ZIP passed focused chart and destination checks. The published v2.7.1 updater accepted the exact candidate via a mocked GitHub response, wrote and verified the 107 files in a disposable folder and cleared the pending journal. Six light/dark comparison pairs show only the changed Landing Pages states.
+- The owner then approved direct publication to main and asked to preserve the design, engineering, verification and rollback decisions in the repository before publication.
 
 ## 2026-12-07 — Chart Intelligence final layout and Landing Page Intelligence
 
-- Refined the approved chart layout, stepped mint scales, calendar widths, advertiser bars and comparative format labels. Overview and Trends now share the age bands and cumulative thresholds.
-- Replaced repeated Landing Pages ad tables with paginated destination groups, conservative URL-pattern types, exact Gallery drill-down, a coverage summary, and formula-safe group CSV. The existing URL normalizer, collector and permissions stay in place.
-- Verified both themes, three desktop widths, isolated research fixtures and exact chart selection. Prepared a focused offline comparison package for approval.
+- The owner accepted the chart types and data contracts, then requested better density and contrast. The continuous gray-leaning expression became a stepped mint scale with separate zero, positive and outside treatments. The Calendar gained adaptive widths for 30, 90 and 180 days, and advertiser meters gained readable depth. Format bars show percent labels when space permits. Trends reuses Overview's seven bands and six thresholds, dropping its separate broad groups.
+- The previous Landing Pages layout rendered repeated per-URL ad tables and paginated observations. The new rank list paginates destination groups and reserves media for Gallery. It retains meaningful URL query values, path case and fragments, separates exact hostnames and offers conservative route-type labels. Availability tiles replaced an inferred-type distribution because route coverage varies. Details retain full URL, age/status controls, and formula-safe CSV and exact Gallery actions remain available.
+- A Chromium assertion still expected an inline destination URL and a rendered thumbnail. Updated it to open Details, verify the safe link and select Show ads, preserving the actual operational assertion under the new flow. Gallery explicitly focuses the selection summary on arrival. Changing sessions clears exact IDs.
+- Verified both themes at 1280/1440/1920 CSS px, five heatmap levels with legend contrast of at least 4.60:1, and exact counts for 100, 500 and 1,000 ads. Those fixtures produced 47, 191 and 351 distinct destination URLs across seven hosts. In five-run fixture medians at 1,000 ads, Landing Pages readiness moved 254.1 → 202.6 ms and Trends 232.8 → 215.6 ms. Shared-cloud contention makes the numbers indicative. The focused offline gallery includes 80 PNGs and 32 comparison pairs. The approved Budget Calculator stayed byte-identical.
 
----
+## 2026-12-07 — Chart Intelligence preview
 
-## 2026-12-07 — Proposed V2.8 chart intelligence
+- The owner approved the final v2.8 design polish and requested native analytical depth without another redesign. Inventoried the existing charts and reviewed executable examples and licensing from Bklit UI, Evil Charts, Tremor, Nivo, ECharts, shadcn/ui, Recharts and Visx. Adopted focused patterns and retained native HTML/CSS/SVG. No dependency or production permission was added.
+- Kept the compact Overview ring and domain-correct metrics. Consolidated Trends daily/weekly charts into a total, stacked or linear area timeline. Added cumulative age thresholds, format × age, comparative format cohorts and UTC calendar. The matched research populations and date exclusions remain visible. Chart marks carry exact associated Library IDs. Ordinary URL filters stay persistent, while chart modes and IDs stay in memory. Saved comparisons gained sample scope and overlapping status-change disclosure. The Budget Calculator separated daily and lifetime shares.
+- The budget fixture caught a renderer error when lifetime amounts had crossed the runtime message boundary as decimal strings but the percentage calculation expected BigInt. Converted the serialized values explicitly in the UI and verified the fixture amounts in both themes. The calculation engine stayed intact.
+- Matched 1,000-ad medians for Trends moved 258.9 → 279.5 ms and the reported-active filter 45.0 → 46.5 ms. Cold Overview was slower in the concurrent run and the difference reversed in the quieter repeat, so the evidence did not support a broad startup regression or improvement claim. The full Chromium suite and focused exact-ID, missing, zero and filter assertions passed. The offline review included 86 PNGs and 38 comparison cases. Deferred the brush, advertiser-week matrix and optional Overview status strip. Ruled out unsupported survival curves and performance scores.
 
-- Built on the approved final-polish preview. Added the Trends timeline, format-by-age matrix, age cohort comparison and UTC launch calendar. Added Overview thresholds, compatible sample summaries and separate daily and lifetime configured budget shares.
-- Documented denominators, unavailable records, exact drill-downs, UTC boundaries, visual references and the fixed palettes. Kept the native Manifest V3 architecture and the public 2.7.1 version.
-- Prepared focused before-and-after fixture captures, browser and data reconciliations, and a local review package for approval.
+## 2026-12-07 — V2.8 final visual polish
 
----
+- Used the approved preview as the comparison baseline. Increased ring weight with exact, invariant arc lengths, and used hover/focus to emphasize the current segment. Improved advertiser readability with mint bars. Standardized the seven duration colors, popup selection underline and secondary-control borders. Replaced uneven thumbnail/text layout with contained gallery media and a stable action footer. Reduced Top Ads filter height, keeping sorting, date, age and search controls. Relabeled configured budget periods and shared the ABO lavender/CBO mint semantics.
+- Delivered 38 paired capture cases. In the quiet six-profile fixture repeat, cold popup identity took 205.8 → 184.9 ms and warm identity 178.4 → 182.1 ms. Cold Overview took 203.5 → 188.6 ms and warm Overview 172.7 → 169.1 ms. The changed layout was accepted as the foundation for Chart Intelligence. Version and production permissions stayed at v2.7.1 during preview work.
 
-## 2026-12-07 — V2.8 final visual polish and release preparation
+## 2026-12-07 — V2.8 UI/UX and analytics preview
 
-- Used the approved V2.8 preview as the visual comparison baseline. Polished Creative Formats, age and advertiser bars, Trends ordering, popup tab selection, Top Ads filters, Gallery cards and configured budget summaries.
-- Preserved the collection and report populations, duration boundaries, status scopes, safeguards, local data and extension identity. Manifest and package remain v2.7.1.
-- Prepared an isolated unpacked preview, focused paired gallery, regression and analytical verification, and draft release notes. Hosted Meta workflows were exercised through fixtures.
+- The owner requested the visual identity from the supplied reference, while retaining the toolkit's work surfaces and approved protections. Adopted warm white, graphite, lime and pastel with locally bundled Plus Jakarta Sans. Rejected the reference’s illustrative winning-ad and survival claims and removed the decorative Creative Watchlist. Kept the collection ring, operational tables, clear actions, brand Open buttons and green detection treatment. Tracking navigation brings the existing evidence disclosure into view.
+- Corrected audit findings at their source. Matching cards separated from session-wide coverage and Meta’s reported estimate. Stable format colors replaced order-dependent hues. The decorative orange final period became a single semantic series. Creative format drill-down moved from implicitly active/dated Top Ads to Gallery, preserving exact eligible observations. Date periods became consecutive with explicit zeros and exclusions. Name-only advertiser observations stayed outside verified rankings.
+- Preserved popup storage and existing tracker optimizations, Settings switches, Column Preset synchronization and Graph safeguards. Styled the shadow-root reporting and Creative Downloads surfaces without changing their contracts. The preview review matched 272 comparisons across the 68 audited groups and was verified with an offline gallery. No authenticated Meta checks were claimed during this cloud work.
 
----
+## 2026-12-07 — Full v2.7.1 visual audit
 
-## 2026-12-07 — Proposed v2.8 UI/UX and analytics preview
-
-- Used the audited v2.7.1 main commit `271103654ae8475c24563ca03325e708b979b219` and the full screenshot inventory as the baseline. Implemented the preview in an isolated worktree with the same version and extension identity.
-- Refined surfaces using warm-white, graphite, lime and pastel tokens, including shadow-root equivalents for reporting and Creative Downloads. The popup retains its platform and tag UX, with Tracking navigation bringing the evidence disclosure into view.
-- Added fixed format colors and Gallery drill-down that retains the chart population. Split session totals from matching metrics, surfaced unresolved advertisers and reported-launch exclusions, and filled every calendar period in the documented Trends windows. Preserved dated ranking behavior and verified-label distinctions.
-- Fixture-only verification and matched startup timings are included in the preview review package. Publication and live Meta verification are outside this preview.
-
----
+- The requested baseline was actual GitHub main `271103654ae8475c24563ca03325e708b979b219`, with extension contents matching the published v2.7.1 tag. Inventoried source, set up persistent Playwright Chromium with no production edits and used isolated repository fixtures for Meta and update operations. Native toolbar and menus required headed capture. The inventory contains 355 PNGs and represents all 68 source-defined surface groups in both themes, with open gaps explicitly recorded.
+- Found that active and advertiser cards could disagree with nearby filtered charts because their scopes differed. The final launch bucket was always orange by CSS rather than reporting a data event. Format hues could change when sorting counts. A format drill-down could lose otherwise matching ads to the dated and reported-active Top Ads defaults. Confirmed the separate verified Page-ID and name-only paths and the seven inclusive age bands. Identified the need for separate internal scroll captures even when a document screenshot is marked full-page.
+- Documented fixture, coverage and operating-system limitations. The visible native folder picker was dismissed. Mutating flows used mock responses. The offline audit packaged original PNGs and inventories and verified links, dimensions and checksums. Large archive delivery was addressed with an authenticated Cloud download and a workspace-file fallback. Public GitHub release assets are distinct from preview review archives.
 
 ## 2026-12-07 — Published Settings corrections in v2.7.1
 

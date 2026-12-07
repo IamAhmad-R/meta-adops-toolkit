@@ -87,6 +87,10 @@ An example manually prepared file for a keyword search:
 
 Use unique Library IDs and Page IDs as JSON strings. Only the Library ID is required for browse or keyword analysis. Advertiser analysis also requires the matching Page ID on each row. API-shaped fields include `id`, `page_id`, `page_name`, `ad_creative_bodies`, `ad_creative_link_titles`, `ad_creative_link_descriptions`, delivery dates and publisher platforms. Manually supplied `copies`, `headlines` and `descriptions` preserve explicit text variants. Optional `assets` accepts ordered objects with `type` (Image or Video), a Meta CDN `url`, and a Meta CDN `poster` for videos. Additional fields include `end` and `active` as a JSON boolean or null. Missing fields stay unknown. The importer ignores repeated IDs within the same file after the first usable row. If you have multiple variants for a single ad, supply them together in that row. Imported files may be up to 20 MiB.
 
+## Chart and destination contracts
+
+Use the [chart analytics guide](CHART-ANALYTICS.md) for session versus matching scope, date denominators, exact Gallery drill-downs and compatible-sample comparison. [Landing Page Intelligence](LANDING-PAGE-INTELLIGENCE.md) covers normalized URL and hostname grouping, route inference, competitive ranking and export. The synthetic regression and full screenshot audit method is recorded in [verification](verification.md).
+
 ## Interpreting reports
 
 - Choose 100, 500 or 1,000 unique ads. A file can report a much larger total. The dashboard displays the saved sample and the optional Meta-reported count separately. The source label describes the selected search, and the supplied file is the observation.

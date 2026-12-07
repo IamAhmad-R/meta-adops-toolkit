@@ -4,7 +4,7 @@ Landing Pages analyzes the currently matching saved Ad Library observations. Ses
 
 ## Destination identity and classification
 
-The report reuses the existing destination validator and normalizer. It accepts HTTP and HTTPS, rejects malformed or overlong URLs and embedded credentials, and removes the existing tracking and sensitive query keys. It keeps meaningful query keys and values, fragments, URL path case, and the resulting normalized URL. The normalized value can differ from the original capture. Hostname groups use the parsed hostname without dropping subdomains or merging different domains.
+The report reuses the existing destination validator and normalizer. It accepts HTTP and HTTPS, rejects malformed or overlong URLs and embedded credentials, and removes query keys matching `utm_*`, `fbclid`, `gclid`, `msclkid`, `access_token`, `authorization`, `api_key` and `client_secret` case-insensitively. It keeps meaningful query keys and values, fragments, URL path case, and the resulting normalized URL. The normalized value can differ from the original capture. Hostname groups use the parsed hostname without dropping subdomains or merging different domains.
 
 | Type | URL evidence |
 | --- | --- |
@@ -32,6 +32,10 @@ These types are inferred from URL patterns. The extension does not visit or insp
 - **Show ads** opens Creative Gallery with the exact group’s saved Library IDs and preserves shared filters. Gallery supplies the thumbnail, advertiser, headline, full copy, format, status, age, Library ID, preview and original-ad actions. The selected group is shown on arrival, with **Clear associated ads** available. A session change, reload, or regular report navigation clears the temporary selection.
 
 Open and copy actions use the full normalized URL. The external action opens only on click with `noopener noreferrer`. There are no new browser permissions. The ranking table and summary render metadata only. Media is deferred until the user opens Gallery.
+
+## Regression cases
+
+Exercise known tracking-parameter coalescing, different meaningful queries, path case, variants and fragments, embedded-credential rejection, subdomain and homepage distinction, unknown type and missing destination only. Verify both sort and rank continuity across pages and all grouping modes. Compare missing counts before and after excluding them from positions. Verify detail status scope, URL opening and clipboard payload, the CSV guard, exact Library IDs, and clearing selection after a session change. At narrow widths keep Open and Copy in Details so the ranking can retain its count and action columns. See [verification fixtures](verification.md).
 
 ## Implementation
 

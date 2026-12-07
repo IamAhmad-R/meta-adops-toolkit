@@ -1,6 +1,6 @@
 # Changelog
 
-## v2.8.0 — Prepared
+## v2.8.0
 
 - Updated the workspace palette and clarified collected, matching, verified and unavailable research counts.
 - Added the interactive UTC timeline, shared longevity controls, format-age heatmap, comparative format mix, launch calendar and clearer saved-sample comparison.
