@@ -19,6 +19,7 @@ const report = $('report');
 const params = new URLSearchParams(location.search);
 const nav = [...$('navigation').querySelectorAll('a')];
 const titles = Object.fromEntries(nav.map((link) => [new URL(link.href).searchParams.get('view'), link.textContent]));
+titles.overview = 'Research overview';
 titles.import = 'Analyze Ads';
 titles.manager = 'Ads Manager tools'; // Preserve existing dashboard bookmarks.
 const nonReport = new Set(['saved', 'settings', 'manager', 'import']);
@@ -55,8 +56,6 @@ function populateAgeWindows(counts) {
       (count === undefined ? '' : ` · ${number(count)} ${count === 1 ? 'ad' : 'ads'}`)];
   }), ['unknown', 'Unknown launch date'], ['custom', 'Custom range']]);
 }
-populateAgeWindows();
-
 function paintAge(range, counts) {
   const { minimum, maximum } = range;
   const unknown = control('unknownLaunch').value === '1';
@@ -143,7 +142,8 @@ function setUrl() {
     if (state.filter[field.name]) params.set(field.name, state.filter[field.name]);
     else params.delete(field.name);
   }
-  history.replaceState(null, '', '?' + params);
+  const query = '?' + params;
+  if (location.search !== query) history.replaceState(null, '', query);
   const home = new URLSearchParams(params);
   home.set('view', 'overview');
   $('researchHome').href = '?' + home;
@@ -152,8 +152,8 @@ function setUrl() {
     const url = new URLSearchParams(params);
     url.set('view', view);
     link.href = '?' + url;
-    link.toggleAttribute('aria-current', view === state.view);
     if (view === state.view) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
   }
 }
 
@@ -280,6 +280,7 @@ function drill(rows, label) {
 }
 
 function setFilter(key, value, view) {
+  if (state.view === 'overview' && view === 'top-ads' && !state.filter.active) state.filter.active = 'any';
   state.filter[key] = value;
   renderFilterChoices();
   changeView(view);
@@ -311,6 +312,10 @@ function sampleContent(session, count, active) {
   if (metadata) details.append(el('p', metadata));
   if (session.reason) details.append(el('p', session.reason));
   if (lastCollectionDiagnostic?.session === session.id) details.append(diagnosticDownload(lastCollectionDiagnostic));
+  if (state.view === 'overview') {
+    details.querySelector('summary').after(el('p', 'Collection coverage is relative to the requested scan limit.'), coverage);
+    return [context, details];
+  }
   return [context, coverage, details];
 }
 
@@ -722,8 +727,19 @@ function importView() {
           if (final) {
             const renderStarted = profile ? performance.now() : 0;
             preview.replaceChildren(...sampleContent(session, rows.length, rows.filter(({ ad }) => ad.active === true).length));
-            if (rows.length) preview.append(reportView('overview', rows, session, state,
-              { drill: () => notice('Open the saved report to explore associated ads.'), setFilter: () => notice('Open the saved report to filter creatives.') }));
+            if (rows.length) {
+              const now = Date.now();
+              const openSaved = () => notice('Open the saved report to explore or filter the collected ads.');
+              preview.append(reportView('overview', rows, session, state, {
+                now, entries: rows.map((row) => ({ row, age: adAge(row.ad.start, now) })),
+                totals: { active: rows.filter(({ ad }) => ad.active === true).length, advertisers: session.advertiserIds.length },
+                drill: openSaved, navigate: openSaved, setFilter: openSaved, filterAge: openSaved,
+                notice,
+                preview: (ad) => showCreativePreview($('creativePreview'), ad),
+                exportRanking: (matches) => saveFile(`meta-adops-top-ads-${session.id}.csv`,
+                  researchCsv({ session, rows: matches }), 'text/csv;charset=utf-8'),
+              }));
+            }
             if (profile) profile.analyticsMs += performance.now() - renderStarted;
           }
           if (final || elapsedMs - storagePublication >= 350) {
@@ -800,14 +816,15 @@ function reportRows(data, now = Date.now()) {
     const local = filterBaseRows(data.rows, filters, now)
       .filter(({ ad }) => !state.drill || state.drill.ids.has(ad.id));
     baseCache = { rows: data.rows, key, drill: state.drill, candidates: local.map((row) => ({ row, age: adAge(row.ad.start, now) })),
-      active: data.rows.reduce((count, { ad }) => count + Number(ad.active === true), 0) };
+      active: data.rows.reduce((count, { ad }) => count + Number(ad.active === true), 0),
+      advertisers: new Set(data.rows.flatMap(({ ad }) => ad.pageId ? [ad.pageId] : [])).size };
   }
   const range = readAgeRange({ minAge, maxAge });
   const entries = baseCache.candidates.filter(({ age }) => unknownLaunch === '1' ? !topAds() && age === null : matchesAge(age, range, topAds()));
   const counts = topAds() ? (baseCache.counts ??= minimumAgeCounts(baseCache.candidates)) : null;
   const windows = baseCache.windows ??= ageWindowCounts(baseCache.candidates);
   const undated = topAds() ? (baseCache.undated ??= baseCache.candidates.reduce((sum, { age }) => sum + Number(age === null), 0)) : 0;
-  return { entries, range, counts, windows, undated, active: baseCache.active };
+  return { entries, range, counts, windows, undated, active: baseCache.active, advertisers: baseCache.advertisers };
 }
 
 function render() {
@@ -846,7 +863,8 @@ function render() {
     return;
   }
   const data = state.data;
-  const { entries, range, counts, windows, undated, active } = reportRows(data);
+  const now = Date.now();
+  const { entries, range, counts, windows, undated, active, advertisers: advertiserCount } = reportRows(data, now);
   const filtered = entries.map(({ row }) => row);
   if (windows !== lastWindowCounts) {
     populateAgeWindows(windows);
@@ -860,7 +878,18 @@ function render() {
   sample.querySelector('details').open = detailsOpen;
   if (state.drill) $('sample').append(el('p', `Associated ads: ${state.drill.label}`));
   report.replaceChildren(reportView(state.view, filtered, data.session, state, {
-    render, notice, drill, setFilter, comparison: comparePanel, entries, undated,
+    render, notice, drill, setFilter, comparison: comparePanel, entries, undated, now, navigate: changeView,
+    totals: { active, advertisers: advertiserCount },
+    filterAge: (min, max) => {
+      const next = { ...state.filter, active: displayedStatus(), minAge: String(min) };
+      delete next.unknownLaunch;
+      if (max === null) delete next.maxAge;
+      else next.maxAge = String(max);
+      state.ageDraft = null;
+      state.filter = next;
+      renderFilterChoices();
+      changeView('top-ads');
+    },
     preview: (ad) => showCreativePreview($('creativePreview'), ad),
     exportRanking: (rows) => saveFile(`meta-adops-top-ads-${data.session.id}.csv`, researchCsv({ session: data.session, rows }),
       'text/csv;charset=utf-8'),

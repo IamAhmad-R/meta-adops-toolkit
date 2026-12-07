@@ -1,24 +1,23 @@
-/* Hallmark v2 | redesign: polish | scope: app | palette: graphite and teal */
-/* Mirror the app palette inside the isolated Ads Manager shadow root. */
+/* Harbor workspace. */
 :host {
   color-scheme: light;
   --surface: #fff;
-  --raised: #edf1f3;
-  --ink: #18232c;
-  --muted: #4d606f;
-  --line: #d8e0e5;
-  --field: #71838f;
-  --accent: #086d64;
-  --accent-hover: #085951;
+  --raised: #f7f3fa;
+  --ink: #1c1924;
+  --muted: #6c6675;
+  --line: #e7e0ec;
+  --field: #8b8193;
+  --accent: #6d3eb0;
+  --accent-hover: #57308b;
   --accent-ink: #fff;
   --overlay-shadow: #111b2629;
   --toolbar-font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   font: 13px/1.4 var(--toolbar-font);
   color: var(--ink);
 }
-:host([data-theme=dark]) { color-scheme: dark; --surface: #181e21; --raised: #222a2f; --ink: #edf2f4; --muted: #a5b5be; --line: #343f45; --field: #70828d; --accent: #64d8c2; --accent-hover: #86e5d3; --accent-ink: #102522; --overlay-shadow: #0005; }
+:host([data-theme=dark]) { color-scheme: dark; --surface: #232227; --raised: #2b292f; --ink: #f5f3f7; --muted: #b7b1be; --line: #403a47; --field: #928899; --accent: #d0a9ff; --accent-hover: #e1c7ff; --accent-ink: #23162d; --overlay-shadow: #0005; }
 @media (prefers-color-scheme: dark) {
-  :host(:not([data-theme=light])) { color-scheme: dark; --surface: #181e21; --raised: #222a2f; --ink: #edf2f4; --muted: #a5b5be; --line: #343f45; --field: #70828d; --accent: #64d8c2; --accent-hover: #86e5d3; --accent-ink: #102522; --overlay-shadow: #0005; }
+  :host(:not([data-theme=light])) { color-scheme: dark; --surface: #232227; --raised: #2b292f; --ink: #f5f3f7; --muted: #b7b1be; --line: #403a47; --field: #928899; --accent: #d0a9ff; --accent-hover: #e1c7ff; --accent-ink: #23162d; --overlay-shadow: #0005; }
 }
 button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -119,3 +118,29 @@ h2 { margin: 5px 8px 3px; color: var(--muted); font-size: 12px; }
 .desk-preset-name { align-self: stretch; flex: 1; padding: 4px 0; border: 0; background: transparent; font-weight: 620; text-align: left; }
 .desk-preset-name:hover { color: var(--accent); }
 .desk-preset-name small { font-weight: 400; }
+
+/* The in-page toolbar is isolated from both Meta and extension page styles. */
+:host { --selected: color-mix(in srgb, var(--accent) 15%, var(--surface)); }
+.trigger { border-radius: 8px; min-height: 30px; }
+.menu, .notice { border-radius: 14px; }
+.current { background: var(--selected); color: var(--ink); font-weight: 600; }
+.capture-quick { border-radius: 9px; background: var(--selected); }
+.preset { align-items: center; border-radius: 8px; }
+.preset[aria-current=true] { background: var(--selected); }
+.preset .count { padding: 2px 6px; border-radius: 12px; background: var(--raised); }
+.desk-launch { border-radius: 13px; }
+.reporting-desk { border-radius: 16px; }
+.desk-head { background: var(--selected); min-height: 45px; }
+.desk-nav {
+  margin: 7px 10px 0;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+}
+.desk-tab { border: 1px solid transparent; border-radius: 7px; padding: 6px 7px; }
+.desk-tab[aria-pressed=true] { background: var(--surface); border-color: var(--line); }
+.desk-main { padding-block-start: 10px; }
+.desk-group { border-radius: 10px; }
+.desk-group h2 { background: var(--selected); color: var(--accent); }
+.desk-row:hover, .desk-selection li:hover { background: var(--raised); }

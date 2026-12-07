@@ -4,10 +4,10 @@
     all: initial;
     color-scheme: light dark;
     --download-surface: #ffffff;
-    --download-hover: #e1f3ee;
-    --download-border: #82939f;
-    --download-text: #18232c;
-    --download-accent: #086d64;
+    --download-hover: #f0e7fa;
+    --download-border: #8b8193;
+    --download-text: #1c1924;
+    --download-accent: #6d3eb0;
     --download-success: #14623d;
     --download-warning: #80520b;
     --download-danger: #ab2e32;
@@ -15,11 +15,11 @@
   }
   @media (prefers-color-scheme: dark) {
     :host {
-      --download-surface: #181e21;
-      --download-hover: #1c3936;
-      --download-border: #70828d;
-      --download-text: #edf2f4;
-      --download-accent: #64d8c2;
+      --download-surface: #232227;
+      --download-hover: #382d46;
+      --download-border: #928899;
+      --download-text: #f5f3f7;
+      --download-accent: #d0a9ff;
       --download-success: #83d9a2;
       --download-warning: #f4c370;
       --download-danger: #ff9595;
@@ -33,9 +33,10 @@
     height: 30px;
     padding: 0;
     border: 1px solid var(--download-border);
-    border-radius: 6px;
+    border-radius: 9px;
     background: var(--download-surface);
     color: var(--download-text);
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--download-text) 18%, transparent);
     cursor: pointer;
   }
   button:hover { background: var(--download-hover); }

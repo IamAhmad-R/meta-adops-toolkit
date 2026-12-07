@@ -582,7 +582,7 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
         else if (url.startsWith('chrome-extension://')) request.continue().catch(() => {});
         else request.abort().catch(() => {});
       });
-      await dashboard.waitForFunction(() => document.getElementById('title')?.textContent === 'Overview' &&
+      await dashboard.waitForFunction(() => document.querySelector('#navigation [aria-current=page]')?.textContent === 'Overview' &&
         Boolean(document.querySelector('.metrics')), { timeout: 60000 });
       assert.match(await dashboard.title(), /Meta AdOps Toolkit/);
       assert.equal(await dashboard.$eval('#navigation [aria-current=page]', (node) => node.textContent), 'Overview');
@@ -609,7 +609,9 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       await dashboard.evaluate(() => document.querySelector('#resetAge').click());
       assert.match(await dashboard.$eval('.sample-head', (node) => node.textContent), /Partial collection/);
       assert.match(await dashboard.$eval('.sample-details', (node) => node.textContent), /Source stalled/);
-      assert.match(await dashboard.$eval('#report', (node) => node.textContent), /Carousel1 \(/);
+      const carousel = await dashboard.$$eval('.v54-format-legend button', (rows) =>
+        rows.find((row) => row.querySelector('span')?.textContent === 'Carousel')?.querySelector('b')?.textContent);
+      assert.equal(carousel, '1');
       await dashboard.click('a[href*="view=advertisers"]');
       assert.match(await dashboard.$eval('#report', (node) => node.textContent), /Fixture Wellness/);
       assert.match(await dashboard.$eval('#report', (node) => node.textContent), /Fixture Supplement Shop\s*Name only/);
@@ -813,7 +815,7 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
             return progress && progress.status !== 'collecting';
           }, 'the slow native pagination fixture to finish', 320000);
         } else {
-          await dashboard.waitForFunction(() => document.getElementById('title')?.textContent === 'Overview' &&
+          await dashboard.waitForFunction(() => document.querySelector('#navigation [aria-current=page]')?.textContent === 'Overview' &&
             Boolean(document.querySelector('.sample-head')), { timeout: 55000 });
         }
         const actual = await dashboard.evaluate(async () => {
@@ -1065,7 +1067,7 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       assert.equal(saved.reportedCount, 1080);
       assert.deepEqual(saved.ids, Array.from({ length: 1000 }, (_, i) => String(8000000000 + i)));
 
-      await dashboard.waitForFunction(() => document.getElementById('title')?.textContent === 'Overview');
+      await dashboard.waitForFunction(() => document.querySelector('#navigation [aria-current=page]')?.textContent === 'Overview');
       await source.evaluate(() => {
         const heading = document.createElement('h1');
         heading.textContent = '~880 results';

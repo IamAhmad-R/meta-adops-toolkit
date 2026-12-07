@@ -6,6 +6,7 @@
   <meta name="description" content="Creative operations, account utilities, and Ad Library research.">
   <title>Meta AdOps Toolkit</title>
   <link rel="icon" href="../icons/icon32.png">
+  <link rel="preload" href="fonts/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin>
   <script src="appearance-init.js"></script>
   <link rel="stylesheet" href="design-system.css">
   <link rel="stylesheet" href="popup.css">
@@ -33,14 +34,15 @@
   <div class="workspace-bar" id="workspaceBar" hidden>
     <p id="accountContext" class="workspace-account"></p>
     <nav class="segments" aria-label="Ads Manager tools">
-      <button type="button" id="creativeTab" aria-controls="creativeWorkspace" aria-pressed="true">Creative Tools</button>
-      <button type="button" id="accountTab" aria-controls="accountWorkspace" aria-pressed="false">Account Tools</button>
+      <button type="button" id="creativeTab" aria-controls="creativeWorkspace" aria-pressed="true"><svg class="nav-icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#previews"></use></svg>Creative Tools</button>
+      <button type="button" id="accountTab" aria-controls="accountWorkspace" aria-pressed="false"><svg class="nav-icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#budget"></use></svg>Account Tools</button>
     </nav>
   </div>
 
   <nav id="findBrandNav" class="segments brand-nav" aria-label="Website tools" hidden>
-    <button id="findBrandAds" type="button" aria-pressed="true">Find Brand Ads</button>
-    <button id="brandOtherTools" type="button" aria-pressed="false">Workspaces</button>
+    <button id="findBrandAds" type="button" aria-pressed="true"><svg class="nav-icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#search"></use></svg>Find Brand Ads</button>
+    <button id="brandTrackingTab" type="button" aria-pressed="false" hidden><svg class="nav-icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#budget"></use></svg>Tracking</button>
+    <button id="brandOtherTools" type="button" aria-pressed="false"><svg class="nav-icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#presets"></use></svg>Workspaces</button>
   </nav>
   <main class="content">
     <div id="status" class="status" role="status" hidden></div>
@@ -53,7 +55,7 @@
     <section class="card" id="selectionCard">
       <div class="card-head">
         <div>
-          <div class="card-title" id="selectionTitle" aria-live="polite">No ads selected</div>
+          <h1 class="card-title" id="selectionTitle" aria-live="polite">No ads selected</h1>
           <div class="card-sub" id="selectionSub">Select ads in Ads Manager to begin.</div>
         </div>
         <div class="head-actions">
@@ -80,14 +82,6 @@
     </section>
 
     <section class="actions" id="actions" aria-label="Creative actions">
-      <button type="button" class="action" data-feature="enhancements" aria-describedby="selectionSub" disabled>
-        <svg class="icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#enhancements"></use></svg>
-        <span class="action-copy">
-          <span class="action-title">Turn off creative enhancements</span>
-          <span class="action-sub">Temporarily unavailable while delivery-status and recovery safeguards are added</span>
-        </span>
-        <svg class="icon action-arrow" aria-hidden="true"><use href="../icons/popup-symbols.svg#arrow"></use></svg>
-      </button>
       <button type="button" class="action" data-feature="previews" aria-describedby="selectionSub" disabled>
         <svg class="icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#previews"></use></svg>
         <span class="action-copy">
@@ -109,6 +103,14 @@
         <span class="action-copy">
           <span class="action-title">Duplicate ads into ad sets</span>
           <span class="action-sub">Reuse the source creative when creating paused ads</span>
+        </span>
+        <svg class="icon action-arrow" aria-hidden="true"><use href="../icons/popup-symbols.svg#arrow"></use></svg>
+      </button>
+      <button type="button" class="action" data-feature="enhancements" aria-describedby="selectionSub" disabled>
+        <svg class="icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#enhancements"></use></svg>
+        <span class="action-copy">
+          <span class="action-title">Turn off creative enhancements</span>
+          <span class="action-sub">Temporarily unavailable while delivery-status and recovery safeguards are added</span>
         </span>
         <svg class="icon action-arrow" aria-hidden="true"><use href="../icons/popup-symbols.svg#arrow"></use></svg>
       </button>
@@ -242,13 +244,13 @@
           <div id="brandPossibleRows"></div>
         </section>
         <details id="brandUndetected" class="brand-disclosure brand-undetected" hidden>
-          <summary>Not detected</summary>
+          <summary>Other libraries</summary>
           <div id="brandUndetectedRows"></div>
         </details>
         <div id="brandAllRows"></div>
       </div>
       <details id="trackingDetails" class="brand-disclosure" hidden>
-        <summary>Tracking details <span id="trackingSummary" class="brand-sr-only" role="status"></span><span id="trackingScope" hidden>Limited inspection</span></summary>
+        <summary><svg class="nav-icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#budget"></use></svg>Tracking details <span id="trackingSummary" class="brand-sr-only" role="status"></span><span id="trackingScope" hidden>Limited inspection</span></summary>
         <div class="tracking-content">
           <div id="trackingEvidence"></div>
           <p id="trackingNotice" class="tracking-note" role="status"></p>
@@ -256,19 +258,11 @@
           <button id="trackingRescan" type="button" class="tool-control">Rescan</button>
         </div>
       </details>
-      <details id="brandFilters" class="brand-disclosure"><summary>Meta filters <span id="brandFilterSummary"></span></summary>
-        <div class="brand-fields">
-          <label>Country <select id="country"></select></label>
-          <label>Ad start dates <select id="dates"><option value="all">All available</option><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="180">Last 180 days</option><option value="custom">Custom range</option></select></label>
-          <div id="custom-dates" class="brand-fields" hidden>
-            <label>From <input id="from" type="date"></label><label>To <input id="to" type="date"></label>
-          </div>
-        </div>
-      </details>
     </section>
+    <p class="brand-evidence-note">Tag detection does not confirm advertiser identity.</p>
     <section class="brand-deep" aria-label="Advertiser discovery">
       <div class="brand-section-title">
-        <h2>Advertiser discovery</h2>
+        <h2><svg class="nav-icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#search"></use></svg>Advertiser discovery</h2>
         <button id="discover" class="tool-control" type="button">Deep Discovery</button>
         <a href="options.html#brand-mappings" target="_blank" rel="noopener">Saved mappings</a>
       </div>
@@ -279,6 +273,15 @@
       <p id="progress" role="status" hidden></p>
       <div id="results"></div>
     </section>
+      <details id="brandFilters" class="brand-disclosure"><summary><svg class="nav-icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#settings"></use></svg>Meta filters <span id="brandFilterSummary"></span></summary>
+        <div class="brand-fields">
+          <label>Country <select id="country"><option value="ALL">All countries</option></select></label>
+          <label>Ad start dates <select id="dates"><option value="all">All available</option><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="180">Last 180 days</option><option value="custom">Custom range</option></select></label>
+          <div id="custom-dates" class="brand-fields" hidden>
+            <label>From <input id="from" type="date"></label><label>To <input id="to" type="date"></label>
+          </div>
+        </div>
+      </details>
   </template>
   <script type="module" src="popup-entry.js"></script>
 </body>

@@ -7,49 +7,49 @@
   <meta name="referrer" content="no-referrer">
   <title>Ad Library Intelligence | Meta AdOps Toolkit</title>
   <link rel="icon" href="../icons/icon32.png" type="image/png">
+  <link rel="preload" href="fonts/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin>
   <script src="appearance-init.js"></script>
   <link rel="stylesheet" href="design-system.css">
   <link rel="stylesheet" href="analytics.css">
 </head>
 <body>
   <div class="workspace">
-    <header class="shell-header">
+    <aside class="rail">
       <a id="researchHome" class="brand" href="?view=overview">
         <img src="../icons/icon32.png" width="28" height="28" alt="">
         <strong>Meta AdOps Toolkit</strong>
       </a>
-      <span class="workspace-label">Ad Library Intelligence</span>
-      <label class="theme">Appearance
-        <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
-      </label>
-    </header>
-    <aside class="rail">
       <nav id="navigation" aria-label="Research reports">
         <div class="nav-group" role="group" aria-labelledby="research-nav">
           <span id="research-nav">Research</span>
-          <a href="?view=overview">Overview</a>
-          <a href="?view=gallery">Creative gallery</a>
-          <a href="?view=top-ads">Top Ads</a>
-          <a href="?view=advertisers">Advertisers</a>
-          <a href="?view=trends">Trends</a>
+          <a href="?view=overview"><svg class="nav-icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#library"></use></svg><span>Overview</span></a>
+          <a href="?view=gallery"><svg class="nav-icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#previews"></use></svg><span>Creative gallery</span></a>
+          <a href="?view=top-ads"><svg class="nav-icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#budget"></use></svg><span>Top Ads</span></a>
+          <a href="?view=advertisers"><svg class="nav-icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#search"></use></svg><span>Advertisers</span></a>
+          <a href="?view=trends"><svg class="nav-icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#budget"></use></svg><span>Trends</span></a>
         </div>
         <div class="nav-group" role="group" aria-labelledby="creative-nav">
           <span id="creative-nav">Creative signals</span>
-          <a href="?view=copies">Ad copies</a>
-          <a href="?view=headlines">Headlines</a>
-          <a href="?view=landing">Landing pages</a>
+          <a href="?view=copies"><svg class="nav-icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#copy"></use></svg><span>Ad copies</span></a>
+          <a href="?view=headlines"><svg class="nav-icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#edit"></use></svg><span>Headlines</span></a>
+          <a href="?view=landing"><svg class="nav-icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#arrow"></use></svg><span>Landing pages</span></a>
         </div>
         <div class="nav-group" role="group" aria-labelledby="workspace-nav">
           <span id="workspace-nav">Workspace</span>
-          <a href="?view=saved">Saved research</a>
-          <a href="?view=settings">Research settings</a>
+          <a href="?view=saved"><svg class="nav-icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#presets"></use></svg><span>Saved research</span></a>
+          <a href="?view=settings"><svg class="nav-icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#settings"></use></svg><span>Research settings</span></a>
         </div>
       </nav>
     </aside>
     <main class="main" id="mainContent">
       <header class="top">
-        <div><h1 id="title">Overview</h1><p id="reportContext" class="context" hidden></p></div>
-        <a id="newResearch" class="primary" href="?view=import">New research</a>
+        <div><span class="workspace-label">Ad Library Intelligence</span><h1 id="title">Overview</h1><p id="reportContext" class="context" hidden></p></div>
+        <div class="top-controls">
+      <label class="theme">Appearance
+        <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+      </label>
+        <a id="newResearch" class="primary" href="?view=import"><svg class="nav-icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#search"></use></svg>New research</a>
+        </div>
       </header>
       <p id="notice" class="notice" role="status" hidden></p>
       <section id="sample" class="sample" aria-label="Research sample" hidden></section>

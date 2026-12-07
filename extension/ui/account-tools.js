@@ -146,6 +146,7 @@ function budgetUI(tabs) {
   });
   const refresh = action('Refresh calculation', calculate, { class: 'account-primary' });
   const sourcePanel = section('Source account', toolbar(label('Ads Manager tab', account), refresh, refreshTabs));
+  sourcePanel.classList.add('budget-source');
   scope.append(sourcePanel, results);
   account.onchange = () => { summary = null; drawEmpty(); status(); };
 

@@ -22,7 +22,7 @@ Runs in your browser. Ads Manager tools use your existing Meta session. Research
 | **Duplicate ads into ad sets** | Creates new ads in one or more target ad sets using the **same creative ID**, so the post and its social proof are reused. Only conversion tracking specs are carried over. Search, filter and group ad sets by campaign. |
 | **Ads Library brand → brand ads** | In Meta Ads Library search results, clicking a brand name — or opening it in a new tab via middle-click, Ctrl/Cmd-click, or right-click — goes to that brand’s Ads Library instead of its Facebook Page, without switching away from the results. Opens the advertiser by Page ID when it can be verified. If the identity is ambiguous, it searches Ad Library for the clicked advertiser’s full name. Toggle in Settings. |
 | **Ads Library media downloads** | Adds a compact Download control to every image, video and carousel card in Meta Ads Library. Saves original/displayed images, HD/SD videos and stitched WebP carousels under `Downloads/AdLibrary/ad-&lt;LibraryID&gt;/`. Quality and carousel output are configured in Settings. |
-| **Ad Library Intelligence** | Analyze 100, 500 or 1,000 unique ads per saved sample. Explore creatives, advertiser activity, ad copy, headlines, landing pages and launch trends. |
+| **Ad Library Intelligence** | Analyze 100, 500 or 1,000 unique ads per saved sample. Review collection coverage, creative formats, reported launches, ad longevity and advertiser rankings. Use chart controls to open filtered results or browse the dedicated Creative Gallery. |
 | **Find Brand Ads** | From a brand website, open Meta (Facebook and Instagram), TikTok, LinkedIn, Google, Snapchat or X. Confirmed tags appear first, with Copy ID beside the identifier and one badge count per platform. Tracking Details includes recognized Shopify configuration for Meta, TikTok, Snapchat and Google, including Merchant Center destinations. Run bounded Meta discovery and save confirmed Page mappings locally. See [Find Brand Ads](docs/find-brand-ads.md). |
 | **Column Preset Manager** | Capture reporting columns into a draft, keep saved views at the top of the dropdown, discover metrics for the open account, and preview what can be transferred before applying. |
 | **Active Budget Calculator** | Review configured campaign and ad set budgets by day, lifetime, and budget type, then export the breakdown. |
@@ -68,9 +68,11 @@ Graph requests — there is no login.
 3. Keep the source search open. The extension scrolls the results to let Meta load more cards until it reaches your limit or the page stops returning new ads. The overview shows the collected sample separately from Meta's reported total.
 4. Use **Saved Research** to revisit, rename, export, or delete a session.
 
+The overview shows collected ads against the requested limit. Creative format counts and percentages describe the matching sample, including unknown formats. Longevity is elapsed time since the reported launch date. Advertiser, format and duration controls open filtered rankings. The dedicated **Creative Gallery** remains available from research navigation.
+
 Open **Top Ads** to rank reported-active creatives by elapsed days since their Meta-reported launch. Use the quick minimums for evergreen research or an inclusive age window for recent launches. The table shows full available destination URLs, preview and copy actions, and 25, 50, or 100 ads per page. **Export matching CSV** includes the full filtered ranking.
 
-[Top Ads screenshot](docs/screenshots/top-ads-light.png) · [Research filters and exports](docs/analytics.md) · [Changelog](CHANGELOG.md)
+[Top Ads screenshot](docs/screenshots/top-ads-light.png) · [Research filters and exports](docs/analytics.md) · [v2.7.0 release notes](docs/release-v2.7.0.md) · [Changelog](CHANGELOG.md)
 
 ## Ads Manager account utilities
 

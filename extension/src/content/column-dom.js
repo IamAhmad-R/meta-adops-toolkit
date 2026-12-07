@@ -52,13 +52,14 @@ export function accountLabel(accountId) {
   return names.size === 1 ? [...names][0].slice(0, 240) : '';
 }
 
-export function untilDom(read, guard, ms, root = document.body) {
+export function untilDom(read, guard, ms, root = document.body, scrollPane = null) {
   return new Promise((resolve, reject) => {
     const observer = new MutationObserver(check);
     const timeout = setTimeout(() => check(true), ms);
     function finish(callback, value) {
       clearTimeout(timeout);
       observer.disconnect();
+      scrollPane?.removeEventListener('scroll', check);
       callback(value);
     }
     function check(expired = false) {
@@ -69,6 +70,7 @@ export function untilDom(read, guard, ms, root = document.body) {
       } catch (error) { finish(reject, error); }
     }
     observer.observe(root, { attributes: true, childList: true, characterData: true, subtree: true });
+    scrollPane?.addEventListener('scroll', check);
     check();
   });
 }
@@ -173,6 +175,7 @@ async function readVirtualSelection(dialog, selected, guard) {
   if (!pane || pane === dialog || count > 1000) return null;
   const originalScroll = pane.scrollTop;
   const entries = new Map();
+  let busyBudget = 3200;
   const geometry = () => {
     const current = selectedList(dialog);
     if (current?.list !== list || current.count !== count || list.closest('[aria-busy="true"]')) return [];
@@ -186,7 +189,22 @@ async function readVirtualSelection(dialog, selected, guard) {
       const before = signature();
       const original = pane.scrollTop;
       pane.scrollTop = step ? original + Math.max(1, Math.floor(pane.clientHeight * 0.75)) : 0;
-      if (pane.scrollTop !== original) await untilDom(() => signature() !== before, guard, 180, dialog);
+      if (pane.scrollTop !== original) {
+        const renderedNextWindow = () => {
+          const current = signature();
+          return current && current !== before;
+        };
+        const changed = await untilDom(renderedNextWindow, guard, 360, dialog);
+        if (!changed && list.closest('[aria-busy="true"]')) {
+          if (!busyBudget) return null;
+          const start = performance.now();
+          // An acknowledged native render can finish after the ordinary viewport probe.
+          // Wait for its DOM to settle, sharing one bounded wait across the whole capture.
+          const settled = await untilDom(() => !list.closest('[aria-busy="true"]') && signature(), guard, busyBudget, dialog);
+          busyBudget = Math.max(0, busyBudget - (performance.now() - start));
+          if (!settled) return null;
+        }
+      }
       const batch = geometry();
       if (!batch.length || batch.some(({ label: name, position }) => !name || !Number.isInteger(position) || position < 1 || position > count) ||
           new Set(batch.map(({ position }) => position)).size !== batch.length) return null;
@@ -312,9 +330,23 @@ export async function discoverMetrics(context, guard) {
         const target = step === 0 ? 0 : pane.scrollTop + Math.max(1, Math.floor(pane.clientHeight * 0.8));
         const before = step === 0 ? originalSignature : signature();
         const previous = pane.scrollTop;
-        pane.scrollTop = target;
-        if (pane.scrollTop === previous && step > 0) break;
-        if (pane.scrollTop !== previous) await untilDom(() => signature() !== before, guard, 120, dialog);
+        let scrolled = false;
+        const onScroll = () => { scrolled = true; };
+        pane.addEventListener('scroll', onScroll, { once: true });
+        try {
+          pane.scrollTop = target;
+          if (pane.scrollTop === previous && step > 0) break;
+          if (pane.scrollTop !== previous) {
+            // A programmatic scroll changes scrollTop synchronously. The native
+            // listener that renders the picker runs later and can be throttled.
+            if (!await untilDom(() => scrolled, guard, 1250, dialog, pane)) return;
+            if (pane.closest('[aria-busy="true"]')) {
+              if (!await untilDom(() => !pane.closest('[aria-busy="true"]'), guard, 1250, dialog)) return;
+            } else await untilDom(() => signature() !== before, guard, 120, dialog);
+          }
+        } finally {
+          pane.removeEventListener('scroll', onScroll);
+        }
         collect();
       }
     } finally {

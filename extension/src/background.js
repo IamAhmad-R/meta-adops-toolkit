@@ -109,7 +109,7 @@ chrome.runtime.onStartup.addListener(setupBrandMenu);
 // extension update. Reload those tabs once per build so the current selectors
 // run; the build marker lives in session storage to avoid reloading on every
 // service-worker wake.
-const ADS_LIBRARY_BUILD = '2.4.0';
+const ADS_LIBRARY_BUILD = '2.7.0';
 
 async function ensureAdsLibraryTabsFresh() {
   try {

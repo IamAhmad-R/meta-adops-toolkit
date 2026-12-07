@@ -2,7 +2,7 @@
 
 **Creative Operations, Account Utilities & Ad Intelligence**
 
-The application is a compact operations workspace for media buyers. Its signature is a modular switchboard: a small graphite mark, a clear domain switcher, and tools organized in rows. Workspaces use the same controls at larger scale, with accounts, filters, and evidence above the data they affect.
+Harbor is the design system for the Toolkit's compact media-buying workspace. Pearl or deep slate surfaces distinguish the current tool, its source context, and its results. Teal carries primary actions, selected navigation, and the launch chart.
 
 ## Palette and typography
 
@@ -10,25 +10,26 @@ The application is a compact operations workspace for media buyers. Its signatur
 
 | Role | Light | Dark |
 | --- | --- | --- |
-| Page | #f5f7f8 | #101416 |
-| Surface | #ffffff | #181e21 |
-| Secondary surface | #edf1f3 | #222a2f |
-| Primary text | #18232c | #edf2f4 |
-| Secondary text | #4d606f | #a5b5be |
-| Divider | #d8e0e5 | #343f45 |
-| Interactive border | #71838f | #70828d |
-| Accent | #086d64 | #64d8c2 |
-| Accent fill | #e1f3ee | #1c3936 |
+| Page | #f3f6fa | #0e1925 |
+| Surface | #ffffff | #162535 |
+| Secondary surface | #eaf0f6 | #203347 |
+| Primary text | #14233b | #edf5fc |
+| Secondary text | #506074 | #aec0d1 |
+| Divider | #d4dee9 | #344a60 |
+| Interactive border | #788998 | #72899e |
+| Accent | #006762 | #77e2d1 |
+| Accent fill | #d8f2ee | #183b43 |
 | Success | #14623d | #83d9a2 |
 | Warning | #80520b | #f4c370 |
 | Error | #ab2e32 | #ff9595 |
 
-Use the OS UI font stack, tabular numerals for budgets, and monospace for identifiers and code. Body copy is normally 14 px. Settings and table controls use 13–14 px and 34–40 px control heights. Increase the work surface through purposeful alignment and compact spacing. Treat 6 px as the default control radius.
+Use the OS UI font stack, tabular numerals for budgets, and monospace for identifiers and code. Body copy is normally 14 px. Controls use an 8 px radius, panels use 14 px, and modal dialogs use 18 px. The shared tokens cover spacing, focus, layering, surface gradients, and semantic status fills.
 
 ## Components and behavior
 
-- The popup and embedded sidebar share a screen. Ads Manager keeps **Creative Tools** and **Account Tools** available in the header area. Action rows show what they do and why they may be unavailable. Ad Library uses its own research and download actions.
-- Full pages use a brand header, section navigation, concise status messages, and layouts that keep the current toolbar close to the table or gallery. At narrow widths navigation wraps and data tables scroll in their own region.
+- The popup and embedded sidebar share their segmented navigation. Ads Manager gives preview and export a full-width entry, groups carousel review and duplication together, and keeps the unavailable enhancement action visible. Find Brand Ads puts site identity first and groups platform evidence, tracking, and discovery below it. Ad Library keeps its research launcher and download controls in separate tabs.
+- The research dashboard uses a report rail, compact filter bar, and aligned metrics. Launch activity and Trends use vertical bars derived from reported launch dates in the current sample. Each bar exposes its exact date and count to assistive technology. Top Ads retains the ranking table and responsive rows.
+- Settings uses a section rail with trailing switches. The Column Preset Manager groups account selection and discovery separately from the library table, filters, and preset actions. The Budget Calculator places its source account alongside the summary and campaign breakdown on desktop. Narrow pages keep controls above the records they affect.
 - Use a filled accent for the current primary action and bordered controls for secondary actions. Keep readable disabled labels. Give keyboard focus a visible outline. Explain destructive or mutating actions before confirmation.
 - Progress comes from real operation stages. Animated ellipses are CSS-only and become static with reduced motion. Keep the current result visible when feasible during refresh.
 - Preserve text explanations with warnings and failures. Research lifespan and repeated appearances are observations from a collected sample. Each report should make its coverage visible.
@@ -37,11 +38,13 @@ Use the OS UI font stack, tabular numerals for budgets, and monospace for identi
 
 ## Branding
 
-The original mark comprises three rectangular modules within a graphite enclosure. `extension/icons/product-mark.svg` is the vector source. Run `npm run icons` to generate the 16, 32, 48 and 128 px assets. Use locally packaged line symbols and native fonts.
+The product mark comprises three rectangular modules within a graphite enclosure. `extension/icons/product-mark.svg` is the vector source. Run `npm run icons` to generate the 16, 32, 48 and 128 px assets. Use locally packaged line symbols and native fonts.
 
 Meta AdOps Toolkit is an independent productivity extension for Meta advertising workflows. It is not affiliated with, endorsed by, or sponsored by Meta Platforms, Inc.
 
 Design references include the [Hallmark redesign workflow](https://github.com/Nutlope/hallmark), [Astryx semantic theming](https://github.com/meta/astryx/wiki/Theming-Infrastructure), and the [Astryx accessibility checklist](https://github.com/meta/astryx/wiki/Accessibility-Checklist). This extension uses its own palette, components, and framework-free implementation.
+
+Harbor draws on layered surfaces and segmented controls from [HeroUI](https://github.com/heroui-inc/heroui), compact charts and data grids from [ReUI](https://github.com/keenthemes/reui), navigation hierarchy from [Untitled UI](https://github.com/untitleduico/react), and composition from [Taste Skill](https://github.com/Leonxlnx/taste-skill). The existing framework-free implementation supplies every component.
 
 The v2.4 polish used [Unslop by Damir Sokolovsky](https://github.com/heydamir/unslop) (CC BY 4.0) to review spacing, color, icons, copy, type, layout, details, visuals, and motion in that order. Navigation and report layouts retain their existing structure. The launch actions align in a fixed column, detection states include text and a symbol, and actionable borders use `--field`. Platform marks identify external destinations and are separate from the Toolkit's product mark. All assets are local.
 
@@ -80,3 +83,11 @@ In 12 matched measured Chromium popup opens per build, median time to visible id
 This refinement uses [Unslop by Damir Sokolovsky](https://github.com/heydamir/unslop), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its installed instructions and references are development-only. The review commands are `npm run test:browser -- --unslop-before`, `--unslop-preview` and `--unslop-benchmark`. The baseline is the verified, unpacked v2.6.0 GitHub ZIP under `analysis/pixel-release-verification/github-download-v2.6.0/unpacked`.
 
 The release keeps this layout and uses the same detected row for Google Ads, regardless of how many conversion IDs are found. Tracking details lists those IDs and distinguishes Google Analytics, Tag Manager and generic Google tags. Use `npm run test:browser -- --unslop-final` for the final render at 380 and 440 px in both themes.
+
+## V5.4 design system, shipped as v2.7.0
+
+The shared typography is locally bundled Plus Jakarta Sans. Warm-white and charcoal canvases, soft violet and peach analytical surfaces, orange primary research actions, semantic green tracking, and tablet-to-desktop layout styling are in `extension/ui/design-system.css` and the relevant workspace stylesheets. The popup and in-page sidebar reuse the same primitives.
+
+Coverage is relative to the requested scan limit. Collection statuses, date windows, format and advertiser drill-down, and the operational table use production research records. The overview includes seven longevity ranges and the count of missing launch dates. The proposed decorative Creative Watchlist was dropped from the overview. Creative Gallery remains a dedicated research report.
+
+The dashboard and popup preload the locally bundled Plus Jakarta Sans WOFF2. It retains the complete variable font, tabular numerals, character coverage and OFL license. The compact popup includes aligned Open actions, detected IDs, Copy ID, tracking details and Deep Discovery. [Release notes](docs/release-v2.7.0.md)

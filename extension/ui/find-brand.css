@@ -1,5 +1,4 @@
-/* Hallmark v2 | redesign: targeted | scope: app | palette: graphite and teal */
-/* Keep launch controls aligned while giving observed pixel IDs the usable width. */
+/* Harbor website identity, platform rows and evidence. */
 :root {
   --pixel-check-fill: #187245;
   --pixel-check-text: #fff;
@@ -137,3 +136,84 @@ body.brand-popup .content { gap: var(--space-2); padding: var(--space-1) var(--s
 .brand-ad-head img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
 #results details { font-size: var(--label-size); margin-block-start: var(--space-1); }
 #results details summary { padding-block: var(--space-1); }
+
+.brand-nav { margin: 8px 12px 0; }
+body.brand-popup .content { gap: 8px; padding-block-start: 8px; }
+.brand-card {
+  background: var(--surface-tint);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  padding: 8px 10px;
+}
+.brand-card .brand-title h1 { font-size: 17px; font-weight: 700; letter-spacing: -.022em; }
+.brand-avatar { background: var(--surface); color: var(--accent); }
+.brand-signals { margin-block-start: 2px; }
+.brand-signals:not(:has(#signals:not([hidden]))):has(#identityStatus:empty) { display: none; }
+.brand-libraries { border: 0; background: transparent; }
+.brand-libraries .brand-section-title { padding: 2px 1px 4px; }
+.brand-section-title h2 { font-weight: 690; }
+.brand-group-title, .brand-group-feedback:has(:not([hidden])) { padding-inline: 3px; }
+.brand-row {
+  grid-template-columns: 28px minmax(0, 1fr) 56px 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-block: 3px;
+}
+.brand-open { color: var(--accent); }
+.brand-overflow { inline-size: 24px; }
+.brand-overflow-menu { border-radius: var(--radius-panel); box-shadow: var(--shadow-float); }
+.brand-disclosure, .brand-deep {
+  margin-block-start: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding-inline: 9px;
+}
+.brand-disclosure summary { font-weight: 650; }
+.brand-disclosure summary .nav-icon { vertical-align: text-bottom; margin-inline-end: 4px; color: var(--accent); }
+.brand-undetected > div { margin-inline: -10px; }
+.brand-deep { padding-block: 6px; }
+.brand-deep h2 { display: flex; align-items: center; gap: 5px; }
+.brand-deep h2 .nav-icon { color: var(--accent); }
+.tracking-content { border-block-start: 1px solid var(--border); padding-block-start: 6px; }
+#trackingEvidence { padding-inline: 1px; }
+
+/* V5.4 website popup. */
+body.brand-popup .topbar { border: 0; background: transparent; min-block-size: 42px; }
+body.brand-popup .brand-nav { order: 2; margin: 0 12px 5px; grid-template-columns: repeat(3,minmax(0,1fr)); background: var(--surface); box-shadow: var(--shadow-panel); border-radius: 12px; }
+body.brand-popup .brand-nav:has(#brandTrackingTab[hidden]) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+body.brand-popup .brand-nav button { border: 0; border-radius: 8px; font-size: 11px; min-block-size: 29px; padding-inline: 3px; }
+body.brand-popup .brand-nav button[aria-pressed=true] { background: var(--accent-soft); box-shadow: inset 0 -2px var(--chart-violet); }
+body.brand-popup .footer { order: 3; min-block-size: 0; padding-block: 2px; border: 0; background: transparent; }
+.brand-card { border: 0; background: var(--surface); box-shadow: var(--shadow-panel); border-radius: 13px; }
+.brand-card .brand-title h1 { font-size: 15px; font-weight: 600; }
+.brand-avatar { border: 0; background: var(--accent-soft); }
+.brand-libraries { background: var(--surface); padding: 6px 8px 5px; border-radius: 15px; box-shadow: var(--shadow-panel); }
+.brand-section-title h2 { font-weight: 600; }
+.brand-row { border: 0; border-radius: 0; border-block-end: 1px solid var(--border); background: transparent; margin: 0;
+  grid-template-columns: 27px minmax(0,1fr) 48px 21px; padding-inline: 3px; gap: 5px; }
+.brand-mark { inline-size: 26px; block-size: 26px; }
+.brand-open { background: var(--accent-soft); color: var(--accent); border: 0; min-block-size: 26px; font-size: 11px; border-radius: 8px; }
+.brand-overflow { inline-size: 21px; }
+.brand-row-pixel-id { gap: 4px; }
+.brand-row-pixel-id code { white-space: normal; overflow-wrap: anywhere; overflow: visible; font-size: 10px; }
+.brand-copy-id { display: inline-flex; align-items: center; gap: 2px; color: var(--accent); width: auto; min-width: 0; padding: 1px; white-space: nowrap; font-size: 10px; }
+.brand-copy-id .icon { width: 12px; height: 12px; }
+.brand-disclosure, .brand-deep { border: 0; }
+.brand-deep { background: var(--feature-tint); padding: 7px 8px; margin-block: 0; }
+.brand-deep #discover { border: 0; background: var(--surface); color: var(--accent); box-shadow: var(--shadow-control); }
+.brand-evidence-note { color: var(--muted); font-size: 10px; padding-inline: 3px; }
+
+.brand-undetected, .brand-undetected > div { padding-inline: 0; margin-inline: 0; }
+.brand-undetected > summary { padding-inline: 3px; }
+body.brand-popup .topbar { min-block-size: 39px; padding-block: 5px; }
+body.brand-popup .content { gap: 6px; padding-block: 5px 7px; }
+body.brand-popup :is(.brand-card,.brand-libraries) { flex-shrink: 0; }
+body.brand-popup .brand-card { padding-block: 6px; }
+body.brand-popup .brand-nav button[aria-pressed=true] { color: var(--accent); }
+.brand-row { min-block-size: 43px; padding-block: 2px; }
+.brand-row-pixel-id { min-block-size: 20px; }
+.brand-copy-id { block-size: 20px; }
+#trackingDetails { margin-block-start: 2px; }
+#trackingDetails > summary, .brand-undetected > summary { min-block-size: 24px; padding-block: 3px; }

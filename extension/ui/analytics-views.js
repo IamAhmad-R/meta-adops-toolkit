@@ -2,12 +2,14 @@ import '../src/lib/adsLibrary.js';
 import { LIBRARY_URL } from '../src/core/context.js';
 import { copyText } from '../src/lib/csv.js';
 import { destination } from '../src/analytics/normalize.js';
-import { adAge, adGroups, advertisers, overview, sortLongevity, trends } from '../src/analytics/reports.js';
+import { AGE_WINDOWS, adAge, adGroups, advertisers, countBy, overview, sortLongevity, trends } from '../src/analytics/reports.js';
 import { element as el, icon } from './research-panel.js';
 
 const unknown = 'Unknown';
 const fmt = (value) => Number(value).toLocaleString();
-const percent = (count, total) => total ? new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 }).format(count / total) : '0%';
+let percentFormat;
+const percent = (count, total) => total ?
+  (percentFormat ??= new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 })).format(count / total) : '0%';
 const muted = (text) => el('p', text, { class: 'muted' });
 const empty = (text) => el('p', text, { class: 'empty' });
 const external = (label, url) => el('a', label, { href: url, target: '_blank', rel: 'noopener noreferrer' });
@@ -52,6 +54,33 @@ function chart(title, buckets, total, drill, caption) {
     list.append(row);
   }
   panel.append(list);
+  return panel;
+}
+
+function launchChart(title, buckets) {
+  const panel = section(title, muted('Most recent reported launch dates in this sample'));
+  if (!buckets.length) {
+    panel.append(empty('No matching ads with a launch date.'));
+    return panel;
+  }
+  const peak = Math.max(...buckets.map(([, count]) => count));
+  const step = Math.max(1, Math.ceil(peak / 4));
+  const maximum = step * 4;
+  const plot = el('div', null, { class: 'launch-chart' });
+  const ticks = el('div', null, { class: 'launch-scale', 'aria-hidden': 'true' });
+  for (let tick = maximum; tick >= 0; tick -= step) ticks.append(el('span', fmt(tick)));
+  const bars = el('ol', null, { class: 'launch-bars', 'aria-label': title });
+  const dates = el('div', null, { class: 'launch-dates', 'aria-hidden': 'true' });
+  for (const [date, count] of buckets.toReversed()) {
+    const point = el('li', null, { title: `${date}: ${fmt(count)} ads` });
+    const bar = el('span', null, { class: 'launch-bar', 'aria-hidden': 'true' });
+    bar.style.setProperty('--bar-height', `${count / maximum * 100}%`);
+    point.append(bar, el('span', `${date}: ${fmt(count)} ads`, { class: 'sr-only' }));
+    bars.append(point);
+    dates.append(el('time', date.slice(5).replace('-', '/'), { datetime: date }));
+  }
+  plot.append(ticks, bars, dates);
+  panel.append(plot);
   return panel;
 }
 
@@ -283,35 +312,177 @@ function groupOverview(title, rows, field, drill) {
   ]), rows.length, (label) => drill(adGroups(rows, field).find((group) => group.label === label).rows, label));
 }
 
-function overviewView(rows, callbacks) {
-  const stats = overview(rows);
-  const summary = el('dl', null, { class: 'metrics' });
-  const labels = [['Matching ads', stats.count], ['Reported active', stats.active], ['Verified advertisers', stats.advertisers],
-    ['Active, launched 90+ days ago', stats.long], ['Launched in last 7 days', stats.recent], ['Unique ad copies', stats.copies],
-    ['Unique headlines', stats.headlines], ['Unique landing pages', stats.destinations]];
-  for (const [label, value] of labels) {
-    const metric = el('div', null, { class: 'metric' });
-    metric.append(el('dt', label), el('dd', fmt(value)));
-    summary.append(metric);
+const formatColors = ['var(--chart-violet)', 'var(--chart-orange)', 'var(--chart-lavender)', 'var(--chart-neutral)'];
+
+function coveragePanel(session, totals) {
+  const limit = Number(session.limit);
+  const share = limit > 0 ? session.count / limit : null;
+  const panel = el('section', null, { class: 'surface metrics v54-summary', 'aria-label': 'Collection coverage' });
+  const coverage = el('div', null, { class: 'v54-coverage' });
+  const dial = el('div', share === null ? '—' : percent(session.count, limit), { class: 'v54-dial' });
+  dial.style.setProperty('--coverage', (Math.min(1, Math.max(0, share ?? 0)) * 100) + '%');
+  const label = el('div', null, { class: 'v54-metric' });
+  label.append(el('h2', 'Collection coverage'), el('strong', fmt(session.count)),
+    muted(limit > 0 ? `Collected of ${fmt(limit)} requested` : 'Requested scan limit unavailable'));
+  coverage.append(dial, label);
+  panel.append(coverage);
+  for (const [name, value, glyph] of [['Reported active ads', totals.active, 'budget'], ['Unique advertisers', totals.advertisers, 'search']]) {
+    const item = el('div', null, { class: 'v54-summary-metric' });
+    const copy = el('div', null, { class: 'v54-metric' });
+    copy.append(el('strong', fmt(value)), muted(name));
+    item.append(icon(glyph), copy);
+    panel.append(item);
   }
-  const age = trends(rows);
+  return panel;
+}
+
+function recentLaunchPanel(rows, now) {
+  const validDates = countBy(rows.filter(({ ad }) => adAge(ad.start, now) !== null), ({ start }) => [start]);
+  const panel = section('Reported launch activity');
+  if (!validDates.length) {
+    panel.append(empty('No matching ads with a reported launch date.'));
+    return panel;
+  }
+  const day = 86400000;
+  const latest = Math.max(...validDates.map(([date]) => Date.parse(date)));
+  const first = latest - 19 * day;
+  const counts = [0, 0, 0, 0];
+  for (const [date, count] of validDates) {
+    const index = Math.floor((Date.parse(date) - first) / (5 * day));
+    if (index >= 0 && index < counts.length) counts[index] += count;
+  }
+  const peak = Math.max(...counts);
+  const quantum = peak <= 10 ? 2 : 10 ** Math.floor(Math.log10(peak));
+  const maximum = Math.ceil(peak / quantum) * quantum;
+  const dateLabel = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  panel.append(muted(`${fmt(counts.reduce((sum, count) => sum + count, 0))} launches · Five-day totals`));
+  const plot = el('div', null, { class: 'launch-chart v54-launch' });
+  const ticks = el('div', null, { class: 'launch-scale', 'aria-hidden': 'true' });
+  for (const n of [maximum, maximum / 2, 0]) ticks.append(el('span', fmt(n)));
+  const bars = el('ol', null, { class: 'launch-bars', 'aria-label': 'Reported launches in the final 20 days of dated results' });
+  const dates = el('div', null, { class: 'launch-dates', 'aria-hidden': 'true' });
+  counts.forEach((count, index) => {
+    const start = first + index * 5 * day;
+    const end = start + 4 * day;
+    const label = dateLabel.formatRange(new Date(start), new Date(end));
+    const description = `${label}: ${fmt(count)} launches`;
+    const point = el('li', null, { tabindex: '0', 'aria-label': description });
+    const bar = el('span', null, { class: 'launch-bar', 'aria-hidden': 'true' });
+    bar.style.setProperty('--bar-height', `${count / maximum * 100}%`);
+    bar.append(el('b', fmt(count)));
+    point.append(bar, el('span', description, { class: 'v54-tooltip', 'aria-hidden': 'true' }));
+    bars.append(point);
+    dates.append(el('span', label));
+  });
+  plot.append(ticks, bars, dates);
+  panel.append(plot);
+  return panel;
+}
+
+function formatPanel(rows, filter) {
+  const panel = section('Creative formats', muted('Distribution across matching collected ads'));
+  const counts = countBy(rows, (ad) => [ad.mediaType || unknown]);
+  if (!counts.length) {
+    panel.append(empty('No matching ads to summarize.'));
+    return panel;
+  }
+  const layout = el('div', null, { class: 'v54-format-layout' });
+  const ring = el('div', null, { class: 'v54-format-ring' });
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 128 128');
+  svg.setAttribute('aria-label', 'Creative formats chart');
+  const center = el('strong', fmt(rows.length));
+  center.append(el('small', 'ads'));
+  const legend = el('div', null, { class: 'v54-format-legend' });
+  let offset = 0;
+  counts.forEach(([name, count], index) => {
+    const color = /unknown/i.test(name) ? formatColors[3] : formatColors[index % 3];
+    const share = count / rows.length * 1000;
+    const control = button(null, () => filter('media', name, 'top-ads'), { class: 'v54-format-row' });
+    const swatch = el('i');
+    swatch.style.backgroundColor = color;
+    control.append(swatch, el('span', name), el('b', fmt(count)), el('span', percent(count, rows.length)));
+    legend.append(control);
+    const arc = document.createElementNS(ns, 'circle');
+    const gap = counts.length === 1 ? 0 : Math.min(29, share / 2);
+    for (const [key, value] of Object.entries({ cx: 64, cy: 64, r: 50, pathLength: 1000,
+      stroke: color, 'stroke-dasharray': `${share - gap} ${1000 - share + gap}`,
+      'stroke-dashoffset': -offset - gap / 2, tabindex: 0, role: 'button',
+      'aria-label': `Filter ${name}: ${fmt(count)} (${percent(count, rows.length)})` })) arc.setAttribute(key, value);
+    const activate = () => filter('media', name, 'top-ads');
+    arc.addEventListener('click', activate);
+    arc.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); activate(); }
+    });
+    svg.append(arc);
+    offset += share;
+  });
+  ring.append(svg, center);
+  layout.append(ring, legend);
+  panel.append(layout);
+  return panel;
+}
+
+function agePanel(entries, apply) {
+  const labels = ['Fresh', 'Emerging', 'Early', 'Sustained', 'Established', 'Long-term', 'Evergreen'];
+  const panel = section('Ad longevity', muted('Days since reported launch'));
+  const list = el('div', null, { class: 'v54-age-list' });
+  for (const [index, [, , min, max]] of AGE_WINDOWS.entries()) {
+    const count = entries.reduce((total, { age }) => total + Number(age !== null && age >= min && (max === null || age <= max)), 0);
+    const line = button(null, () => apply(min, max), { class: 'v54-age-row', disabled: '' });
+    line.disabled = count === 0;
+    line.append(el('span', labels[index]), el('span', max === null ? min + '+ d' : min + '–' + max + ' d'),
+      el('meter', null, { min: 0, max: Math.max(1, entries.length), value: count, 'aria-label': labels[index] + ' ads' }),
+      el('b', fmt(count)), el('span', percent(count, entries.length)));
+    list.append(line);
+  }
+  const missing = entries.reduce((total, { age }) => total + Number(age === null), 0);
+  panel.append(list, el('p', `Missing launch date · ${fmt(missing)} (${percent(missing, entries.length)})`, { class: 'v54-missing muted' }));
+  return panel;
+}
+
+function overviewView(rows, session, state, callbacks) {
   const { drill, setFilter } = callbacks;
-  const candidates = rows.filter(({ ad }) => ad.active === true)
-    .map((row) => ({ row, age: adAge(row.ad.start) })).filter(({ age }) => age >= 7);
-  const longest = sortLongevity(candidates).slice(0, 5).map(({ row }) => row);
-  const launches = age.daily.slice(0, 8);
-  const longestPanel = section('Longest since launch', ...(longest.length ? [galleryTable(longest)] : [muted('No matching active ads with launch dates.')]));
-  const media = [...stats.media];
-  if (!media.some(([type]) => type === 'Carousel')) media.push(['Carousel', 0]);
-  const composition = grid(chart('Media mix', media, rows.length, (value) => setFilter('media', value, 'gallery')),
-    chart('Ad age', age.age, rows.length));
-  const panels = grid(chart('Launch activity', launches, rows.length, null, 'Most recent reported launch dates'),
-    chart('Platforms', stats.platforms, rows.length, null, 'An ad can appear on several platforms.'),
-    chart('Calls to action', stats.ctas, rows.length), groupOverview('Repeated ad copies', rows, 'copies', drill),
-    groupOverview('Repeated headlines', rows, 'headlines', drill),
-    groupOverview('Promoted landing pages', rows, 'destination', drill));
-  const root = el('div', null, { class: 'stack' });
-  root.append(summary, composition, longestPanel, panels);
+  const ranked = advertisers(rows).slice(0, 3);
+  const leaders = chart('Advertiser rankings', ranked.map(({ label, count }) => [label, count]),
+    ranked[0]?.count || 0, null, 'Collected ads · Relative to top verified advertiser');
+  leaders.classList.add('v54-leaders');
+  const rankingLines = leaders.querySelectorAll('.bar-row');
+  ranked.forEach((group, index) => {
+    const old = rankingLines[index];
+    const row = button(null, () => setFilter('advertiser', group.id, 'top-ads'), { class: old.className });
+    row.append(el('span', group.label), old.querySelector('meter'), el('strong', fmt(group.count)));
+    old.replaceWith(row);
+  });
+  const discovery = el('details', null, { class: 'v54-discover' });
+  const advertiserReport = el('a', 'Open saved advertiser report', { href: '?view=advertisers' });
+  advertiserReport.onclick = (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    callbacks.navigate('advertisers');
+  };
+  discovery.append(el('summary', 'Deep Discovery'),
+    muted('On the advertiser’s website, open Find Brand Ads and select Deep Discovery.'), advertiserReport);
+  leaders.append(discovery);
+  const composition = grid(recentLaunchPanel(rows, callbacks.now), formatPanel(rows, setFilter),
+    agePanel(callbacks.entries, callbacks.filterAge), leaders);
+  composition.classList.add('overview-composition', 'v54-analytics');
+  const supplementary = el('details', null, { class: 'surface v54-more' });
+  supplementary.append(el('summary', 'Additional research signals'));
+  supplementary.addEventListener('toggle', () => {
+    if (!supplementary.open || supplementary.children.length > 1) return;
+    const stats = overview(rows, callbacks.now);
+    supplementary.append(muted(`${fmt(stats.long)} reported active, launched 90+ days ago · ${fmt(stats.recent)} launched in the last seven days · ${fmt(stats.copies)} unique ad copies · ${fmt(stats.headlines)} unique headlines · ${fmt(stats.destinations)} unique landing pages`),
+      grid(chart('Platforms', stats.platforms, rows.length, null, 'An ad can appear on several platforms.'),
+        chart('Calls to action', stats.ctas, rows.length), groupOverview('Repeated ad copies', rows, 'copies', drill),
+        groupOverview('Repeated headlines', rows, 'headlines', drill), groupOverview('Promoted landing pages', rows, 'destination', drill)));
+  });
+  const previewState = { ...state, page: 1, rankSize: 5 };
+  const ranking = rankView(previewState, { ...callbacks, heading: 'Top Ads',
+    entries: callbacks.entries.filter(({ age }) => age !== null) });
+  const root = el('div', null, { class: 'stack v54-overview' });
+  root.append(coveragePanel(session, callbacks.totals), composition, ranking, supplementary);
   return root;
 }
 
@@ -424,12 +595,12 @@ function rankView(state, callbacks) {
   const sort = options(el('select', null, { 'aria-label': 'Sort ads' }), [['longest', 'Longest since launch'],
     ['recent', 'Recently launched'], ['advertiser', 'Advertiser name'], ['media', 'Media type']]);
   const pageSize = options(el('select', null, { 'aria-label': 'Ads per page' }),
-    [25, 50, 100].map((size) => [String(size), String(size)]));
+    (callbacks.heading ? [5, 25, 50, 100] : [25, 50, 100]).map((size) => [String(size), String(size)]));
   sort.value = state.rankSort;
   pageSize.value = String(state.rankSize);
   const heading = el('div', null, { class: 'longevity-heading' });
   const intro = el('div');
-  intro.append(el('h2', 'Ad Longevity Ranking'),
+  intro.append(el('h2', callbacks.heading || 'Ad Longevity Ranking'),
     muted('Days since Meta’s reported launch. Continuous delivery and commercial performance are unverified.'));
   if (callbacks.undated) intro.append(muted(`${fmt(callbacks.undated)} ${callbacks.undated === 1 ? 'ad has' : 'ads have'} no valid launch date and cannot be ranked.`));
   const controls = el('div', null, { class: 'toolbar longevity-controls' });
@@ -488,8 +659,8 @@ export function reportView(view, rows, session, state, callbacks) {
     case 'landing': return textGroups(view, rows, state, callbacks);
     case 'trends': {
       const data = trends(rows);
-      const blocks = grid(chart('Daily launches', data.daily.slice(0, 10), rows.length),
-        chart('Weekly launches', data.weekly.slice(0, 10), rows.length), chart('Age distribution', data.age, rows.length),
+      const blocks = grid(launchChart('Daily launches', data.daily.slice(0, 10)),
+        launchChart('Weekly launches', data.weekly.slice(0, 10)), chart('Age distribution', data.age, rows.length),
         chart('Media mix, launched in last 7 days', data.recentMedia, data.recentMedia.reduce((sum, [, n]) => sum + n, 0)),
         chart('Media mix, launched earlier', data.olderMedia, data.olderMedia.reduce((sum, [, n]) => sum + n, 0)),
         chart('Advertiser activity', advertisers(rows).slice(0, 8).map((group) => [`${group.label} (${group.id})`, group.count]), rows.length));
@@ -498,6 +669,6 @@ export function reportView(view, rows, session, state, callbacks) {
         blocks, callbacks.comparison());
       return root;
     }
-    default: return overviewView(rows, callbacks);
+    default: return overviewView(rows, session, state, callbacks);
   }
 }

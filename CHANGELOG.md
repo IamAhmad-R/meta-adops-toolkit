@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.7.0
+
+- Redesigned the popup, research dashboard and settings with a Purse-inspired light and dark system and locally bundled Plus Jakarta Sans WOFF2.
+- Added interactive research overview charts for collection coverage, creative formats, reported launches, ad longevity and advertiser rankings. The dedicated Creative Gallery, Top Ads and saved research remain available.
+- Fixed native picker synchronization for account metric discovery and virtualized column capture.
+- Started the authorized tracking request while its display module loads and deferred the full country menu until it is opened. Cold readiness improved in controlled tests, with a remaining warm first-paint cost.
+- Kept the same Chrome extension identity, permissions and stored data. See [v2.7.0 release notes](docs/release-v2.7.0.md) for performance and upgrade details.
+
 ## v2.6.3
 
 - Retry interrupted GitHub downloads automatically and show progress from received bytes and completed writes.

@@ -522,13 +522,23 @@ launcher.onchange = async () => {
 };
 const launcherSetting = el('label', null, { class: 'cp-launcher-setting' });
 launcherSetting.append(launcher, 'Show floating Reporting Desk button');
-root.append(el('h2', 'Column Preset Manager'), el('p', 'Create, organize and manage the reporting views available directly inside Meta Ads Manager.', { class: 'sub' }),
-  controls(button('Create Preset', () => openBuilder(), 'primary'), button('Discover Account Metrics', discover), button('Import', () => file.click()),
+const header = el('header', null, { class: 'cp-header' });
+const title = el('div');
+title.append(el('h2', 'Column Preset Manager'),
+  el('p', 'Create, organize and manage the reporting views available directly inside Meta Ads Manager.', { class: 'sub' }));
+header.append(title, button('Create Preset', () => openBuilder(), 'primary'));
+const source = controls(field('Ads Manager tab', account), button('Refresh tabs', refreshTabs),
+  button('Discover Account Metrics', discover), update, launcherSetting);
+source.classList.add('cp-source');
+const filters = controls(search, category, button('Manage categories', openCategories));
+filters.classList.add('cp-filters');
+const libraryActions = controls(button('Import', () => file.click()),
     button('Export', () => output(selectedIds.size ? selectedIds : undefined)), button('Restore Default Presets', async () => {
       await change(restoreDefaults); announce('Missing default presets restored.');
-    })),
-  controls(field('Ads Manager tab', account), button('Refresh tabs', refreshTabs), update, launcherSetting), state, tally, migration,
-  controls(search, category, button('Manage categories', openCategories)), list, file, builder, importDialog, categoriesDialog);
+    }));
+const tableToolbar = el('div', null, { class: 'cp-table-toolbar' });
+tableToolbar.append(filters, libraryActions);
+root.append(header, source, state, tally, tableToolbar, list, migration, file, builder, importDialog, categoriesDialog);
 
 try {
   const [store, cache] = await Promise.all([readLibrary({ persist: true }), chrome.storage.local.get([DISCOVERY_KEY, DESK_PREFS])]);

@@ -55,3 +55,30 @@
 .cp-levels label { margin-right: 10px; }
 .cp-levels small { display: block; }
 @media (max-width: 780px) { .cp-builder-grid { grid-template-columns: 1fr; } .cp-summary { grid-template-columns: repeat(2, 1fr); } }
+
+#column-settings h2 { font-size: 1.35rem; letter-spacing: -.025em; }
+.cp-header { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 8px; }
+.cp-header .sub { margin-block-start: 3px; }
+.cp-source {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--raised);
+}
+.cp-source .cp-launcher-setting { margin-inline-start: auto; }
+.cp-filters input { flex: 1 1 10rem; }
+.cp-table-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.cp-summary { border-radius: var(--radius-panel); }
+.cp-summary div:first-child { background: var(--surface-tint); }
+.cp-summary dd { font-size: 1.45rem; }
+.cp-table-wrap { border-radius: var(--radius-panel); }
+.cp-table-wrap th { background: var(--raised); }
+.cp-table-wrap th, .cp-table-wrap td { padding-inline: 9px; }
+.cp-table-wrap tbody tr:not(.cp-group):hover { background: var(--bg); }
+.cp-table-wrap .cp-group { background: var(--accent-soft); color: var(--accent); }
+.cp-dialog { border-radius: var(--radius-dialog); box-shadow: var(--shadow-float); }
+.cp-builder-pane { border-radius: var(--radius-panel); background: var(--bg); }
+.cp-builder-pane :is(h3, h4) { color: var(--accent); }
+.cp-builder-grid { gap: 12px; }
+.cp-levels { border-radius: var(--radius); }
+.cp-status[data-error=true] { background: var(--danger-soft); padding: 5px 8px; border-radius: var(--radius); }

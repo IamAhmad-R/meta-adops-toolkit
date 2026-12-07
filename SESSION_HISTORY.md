@@ -6,6 +6,14 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-07 — V5.4 design and v2.7.0 release preparation
+
+- Integrated the approved Purse-inspired research dashboard, popup and shared workspace styling in production. The system uses local Plus Jakarta Sans variable WOFF2, warm-white and charcoal surfaces, lavender and peach gradients, and purple and orange accents. The popup retains compact platforms, detection, Copy ID, and Deep Discovery. [Design system](DESIGN.md)
+- Rebuilt the overview around coverage, format distribution, launch activity, seven longevity bands and advertiser rankings. Charts use collected records, retain unknown formats and missing launch dates, and drill into filtered rankings. The decorative Creative Watchlist was omitted. Creative Gallery and all other dedicated research reports remain available. [Release notes](docs/release-v2.7.0.md)
+- Reproduced both column-picker races in the pre-V5.4 build. Discovery now waits for native scroll acknowledgement and populated catalog data. Virtual capture keeps a temporarily empty marked-busy viewport pending within a shared bounded budget. Both fixes passed delayed-render fixtures.
+- Preloaded WOFF2, overlapped independent popup startup requests, deferred the 251-option country menu, started the authorized scan while its display module loads, and removed redundant dashboard initialization work. The matched test used 20 cold and 32 warm observations per build and surface. Median cold readiness was 360 → 262 ms desktop and 388 → 256 ms popup. Warm readiness was 182 → 186 ms and 191 → 204 ms. The owner accepted the 56–60 ms warm shell paint delay.
+- The approved preview passed three consecutive 32-check Chromium runs, with static, unit, brand, tracking and visual checks. Playwright covered widths 380 and 440 for the popup and 1280, 1440 and 1920 for the desktop in both themes. Eight of ten viewport images matched the prior candidate pixel for pixel. The other differences were within fixture thumbnail bounds. Release preparation changes only the production version and Ads Library content refresh marker. Native desktop updater picking and live tracker delivery remain outside controlled verification.
+
 ## 2026-12-05 — Published Meta AdOps Toolkit v2.6.3
 
 - Fast-forwarded main and published `v2.6.3` at `a48677b027cbb89455c2a977a07e16590465534a`. The release includes bounded updater retries, byte-verified incremental installations and recovery, and Shopify Snapchat and Merchant Center configuration detection. Chrome permissions remain unchanged. [GitHub release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.6.3)

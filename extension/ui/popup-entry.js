@@ -4,9 +4,11 @@ import { connectSegments, showNavigation, owningTab } from './research-panel.js'
 import { addAccountActions } from './account-launcher.js';
 
 const params = new URLSearchParams(location.search);
-const tab = params.has('navigation') ? null : await owningTab();
+const [tab, settings] = await Promise.all([
+  params.has('navigation') ? null : owningTab(),
+  featureSettings(),
+]);
 const context = siteContext(tab?.url);
-const settings = await featureSettings();
 const $ = (id) => document.getElementById(id);
 const isSidebar = params.get('mode') === 'sidebar';
 $('workspaceContext').textContent = { manager: 'Ads Manager', library: 'Ad Library', other: 'Workspace' }[context];

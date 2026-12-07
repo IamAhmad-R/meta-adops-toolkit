@@ -35,9 +35,15 @@ export function attachFindBrand(tab, pixelsEnabled = true) {
   const nav = $('findBrandNav');
   const find = $('findBrandAds');
   const other = $('brandOtherTools');
+  const trackingTab = $('brandTrackingTab');
   let generation = 0;
   let mounted;
   let inspected;
+  let trackingModule;
+  const loadTracking = () => {
+    trackingModule ||= import('./tracking-details.js');
+    return trackingModule;
+  };
   const stop = () => {
     generation += 1;
     mounted?.dispose();
@@ -46,6 +52,8 @@ export function attachFindBrand(tab, pixelsEnabled = true) {
   function select(isBrand) {
     find.setAttribute('aria-pressed', String(isBrand));
     other.setAttribute('aria-pressed', String(!isBrand));
+    trackingTab.hidden = !isBrand || !pixelsEnabled;
+    trackingTab.setAttribute('aria-pressed', 'false');
     document.body.classList.toggle('brand-popup', isBrand);
   }
   const show = async () => {
@@ -54,20 +62,40 @@ export function attachFindBrand(tab, pixelsEnabled = true) {
     select(true);
     panel().append(element('p', 'Reading website identity…', { role: 'status' }));
     try {
+      if (pixelsEnabled) void loadTracking().catch(() => {});
       inspected ||= readFindBrand(tab).catch(() => ({ identity: websiteIdentity({}, tab.url), restricted: true }));
       const [{ identity, documentId, restricted }, mappings] = await Promise.all([inspected, allMappings()]);
       if (!identity.website) throw new Error('Find Brand Ads needs a website with a public domain.');
       const mapping = mappings[identity.website] || cleanMapping(null);
       if (version !== generation) return;
       panel().append($('findBrandTemplate').content.cloneNode(true));
-      mounted = initialize(identity, tab, mapping, { documentId, restricted });
+      mounted = initialize(identity, tab, mapping, { documentId, restricted }, loadTracking);
       mounted.tracking(pixelsEnabled);
+      const details = $('trackingDetails');
+      details.addEventListener('toggle', () => {
+        trackingTab.setAttribute('aria-pressed', String(details.open));
+        find.setAttribute('aria-pressed', String(!details.open));
+      });
     } catch (error) {
       if (version === generation) panel().append(element('p', error.message || 'Could not inspect this website.', { role: 'status' }));
     }
   };
   nav.hidden = false;
-  find.onclick = show;
+  find.onclick = () => {
+    const details = $('trackingDetails');
+    if (details && document.body.classList.contains('brand-popup')) {
+      details.open = false;
+      $('platforms').scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    return show();
+  };
+  trackingTab.onclick = () => {
+    const details = $('trackingDetails');
+    if (!details || details.hidden) return;
+    details.open = true;
+    details.querySelector('summary').focus();
+  };
   other.onclick = () => { stop(); select(false); showNavigation(); };
   const onSetting = (changes, area) => {
     if (area !== 'sync') return;
@@ -79,11 +107,12 @@ export function attachFindBrand(tab, pixelsEnabled = true) {
     } else if (changes.findBrandPixels) {
       pixelsEnabled = changes.findBrandPixels.newValue !== false;
       mounted?.tracking(pixelsEnabled);
+      trackingTab.hidden = !pixelsEnabled || !document.body.classList.contains('brand-popup');
     }
   };
   function teardown() {
     stop();
-    find.onclick = other.onclick = null;
+    find.onclick = other.onclick = trackingTab.onclick = null;
     chrome.storage.onChanged?.removeListener(onSetting);
     window.removeEventListener('pagehide', teardown);
   }
@@ -123,7 +152,7 @@ function platformOverflow(row, platform, label, searchTerm, launch) {
   row.append(toggle, menu);
 }
 
-function initialize(identity, tab, savedMapping, { documentId, restricted }) {
+function initialize(identity, tab, savedMapping, { documentId, restricted }, loadTracking) {
   let mapping = savedMapping;
   let rows = [];
   let controller;
@@ -330,14 +359,23 @@ function initialize(identity, tab, savedMapping, { documentId, restricted }) {
       render();
     } catch (error) { report(error.message); }
   };
-  const countryName = new Intl.DisplayNames(['en'], { type: 'region' });
-  const popular = ['PK', 'AE', 'SA', 'US', 'GB', 'CA', 'AU'];
-  $('country').append(element('option', 'All countries', { value: 'ALL' }),
-    ...popular.map((code) => element('option', countryName.of(code), { value: code })));
-  const more = element('optgroup', null, { label: 'More countries' });
-  for (const [code, name] of countries.filter((code) => !popular.includes(code)).map((code) => [code, countryName.of(code)])
-    .sort((a, b) => a[1].localeCompare(b[1]))) more.append(element('option', name, { value: code }));
-  $('country').append(more);
+  const country = $('country');
+  const metaFilters = $('brandFilters');
+  function populateCountries() {
+    const countryName = new Intl.DisplayNames(['en'], { type: 'region' });
+    const popular = ['PK', 'AE', 'SA', 'US', 'GB', 'CA', 'AU'];
+    const more = element('optgroup', null, { label: 'More countries' });
+    for (const [code, name] of countries.filter((code) => !popular.includes(code)).map((code) => [code, countryName.of(code)])
+      .sort((a, b) => a[1].localeCompare(b[1]))) more.append(element('option', name, { value: code }));
+    country.append(...popular.map((code) => element('option', countryName.of(code), { value: code })), more);
+    metaFilters.removeEventListener('toggle', showCountries);
+    country.removeEventListener('focus', populateCountries);
+  }
+  function showCountries() {
+    if (metaFilters.open) populateCountries();
+  }
+  metaFilters.addEventListener('toggle', showCountries);
+  country.addEventListener('focus', populateCountries);
   const updateFilters = () => {
     $('custom-dates').hidden = $('dates').value !== 'custom';
     $('brandFilterSummary').textContent = $('country').selectedOptions[0]?.textContent + ', ' + $('dates').selectedOptions[0]?.textContent;
@@ -359,7 +397,7 @@ function initialize(identity, tab, savedMapping, { documentId, restricted }) {
     copy.className = 'brand-row-copy';
     const heading = node('div', '', copy);
     heading.className = 'brand-row-heading';
-    const label = node('strong', platform === 'meta' ? 'Meta' : details.label, heading);
+    const label = node('strong', platform === 'meta' ? 'Meta' : platform === 'google' ? 'Google Ads' : details.label, heading);
     const pixel = node('span', '', heading);
     pixel.className = 'brand-pixel-state';
     pixel.hidden = true;
@@ -457,9 +495,12 @@ function initialize(identity, tab, savedMapping, { documentId, restricted }) {
       status.hidden = !enabled;
       status.textContent = enabled ? 'Detecting pixels…' : '';
       if (!enabled) return;
-      import('./tracking-details.js').then(({ mountTracking }) => {
+      const request = restricted ? null : { action: 'findBrandPixelScan', tabId: tab.id, documentId,
+        origin: new URL(tab.url).origin };
+      const initialScan = request && chrome.runtime.sendMessage({ ...request, force: false }).catch(() => null);
+      loadTracking().then(({ mountTracking }) => {
         if (version === trackingGeneration && !disposed) {
-          stopTracking = mountTracking({ tab, documentId, restricted, rows: trackingRows, details: trackingDetails });
+          stopTracking = mountTracking({ request, initialScan, restricted, rows: trackingRows, details: trackingDetails });
         }
       }).catch(() => {
         if (version === trackingGeneration && !disposed) {

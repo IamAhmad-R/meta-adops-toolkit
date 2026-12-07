@@ -20,7 +20,8 @@ function createHost() {
       width: min(480px, 100vi);
       height: 100vh;
       color-scheme: light dark;
-      border-inline-start: 1px solid GrayText;
+      border-inline-start: 1px solid color-mix(in srgb, CanvasText 23%, Canvas);
+      box-shadow: -12px 0 32px color-mix(in srgb, CanvasText 15%, transparent);
       background: Canvas;
       overflow: clip;
     }

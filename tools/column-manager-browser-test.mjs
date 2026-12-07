@@ -130,12 +130,26 @@ export async function columnManagerBrowserTests({ run, withBrowser, startExtensi
         const spacer = document.createElement('div');
         spacer.style.height = '260px';
         catalog.append(spacer);
+        let publish;
+        let pending;
         catalog.addEventListener('scroll', () => {
           if (catalog.scrollTop < 170 || catalog.querySelector('[data-metric-id="custom_derived_metrics:88"]')) return;
+          clearTimeout(publish);
           const metric = document.createElement('label');
           metric.setAttribute('data-metric-id', 'custom_derived_metrics:88');
           metric.innerHTML = '<input type="checkbox">Metric rendered after scrolling';
-          catalog.append(metric);
+          pending?.remove();
+          catalog.setAttribute('aria-busy', 'true');
+          pending = document.createElement('label');
+          pending.style.position = 'absolute';
+          pending.dataset.metricId = `fixture_pending_${catalog.scrollTop}`;
+          pending.innerHTML = '<input type="checkbox">Loading another group';
+          catalog.prepend(pending);
+          publish = setTimeout(() => {
+            pending.remove();
+            catalog.append(metric);
+            catalog.removeAttribute('aria-busy');
+          }, 70);
         });
       });
       const settings = await browser.newPage();
@@ -151,13 +165,16 @@ export async function columnManagerBrowserTests({ run, withBrowser, startExtensi
         { polling: 100 });
       if (process.argv.includes('--column-screenshots')) await settings.screenshot({ path: join(root, 'docs/screenshots/column-presets.png'), fullPage: true });
       await manager.bringToFront();
+      await manager.waitForFunction(() => document.visibilityState === 'visible');
       await click(settings, 'Discover Account Metrics', '#column-settings');
       await settings.waitForFunction(() => document.querySelector('#column-settings [role="status"]').textContent.includes('picker entries found'), { polling: 100 });
-      assert.ok(await worker.evaluate(async () => {
+      const discovered = await worker.evaluate(async () => {
         const { adopsColumnCatalogV1 } = await chrome.storage.local.get('adopsColumnCatalogV1');
-        const ids = new Set(adopsColumnCatalogV1?.['300:campaigns']?.metrics.map(({ id }) => id));
-        return ids.has('custom_derived_metrics:88') && ids.has('fixture_expanded');
-      }));
+        return adopsColumnCatalogV1?.['300:campaigns']?.metrics.map(({ id }) => id) || [];
+      });
+      for (const id of ['custom_derived_metrics:88', 'fixture_expanded']) {
+        assert.ok(discovered.includes(id), `Missing picker metric ${id}. Captured: ${discovered.join(', ')}`);
+      }
       assert.equal(await manager.$eval('#dialog', (node) => node.hidden), true);
       assert.equal(await manager.evaluate(() => window.nativeApplies()), 0);
       await settings.bringToFront();
@@ -195,7 +212,7 @@ export async function columnManagerBrowserTests({ run, withBrowser, startExtensi
       await serveFixture(page, fixture, base);
       await page.$eval('[data-selected-columns]', (list) => {
         const pane = document.createElement('div');
-        pane.style.cssText = 'overflow-y:auto;height:220px';
+        pane.style.cssText = 'overflow-y:auto;height:220px;overflow-anchor:none';
         list.before(pane);
         pane.append(list);
         list.style.cssText = 'margin:0;list-style:none';
@@ -215,7 +232,26 @@ export async function columnManagerBrowserTests({ run, withBrowser, startExtensi
             return row;
           }));
         };
-        pane.addEventListener('scroll', render);
+        let delayedWindow = false;
+        let waitingForWindow = false;
+        pane.addEventListener('scroll', () => {
+          if (waitingForWindow) return;
+          if (delayedWindow || pane.scrollTop < 490) render();
+          else {
+            delayedWindow = true;
+            waitingForWindow = true;
+            list.setAttribute('aria-busy', 'true');
+            list.replaceChildren();
+            const height = list.style.height;
+            list.style.height = `${163 * 24 - parseFloat(list.style.paddingTop) - parseFloat(list.style.paddingBottom)}px`;
+            setTimeout(() => {
+              list.style.height = height;
+              render();
+              list.removeAttribute('aria-busy');
+              waitingForWindow = false;
+            }, 650);
+          }
+        });
         render();
       });
       await worker.evaluate(() => chrome.storage.local.set({ adopsColumnLibraryV2: { version: 2, revision: 1, migration: [],
@@ -257,7 +293,11 @@ export async function columnManagerBrowserTests({ run, withBrowser, startExtensi
         element.firstElementChild.textContent, element.querySelector('h2').textContent,
       ]), ['Capture current column view', 'Saved views']);
       await quick.press('Enter');
-      await page.waitForFunction(() => document.querySelector('#adops-column-presets')?.shadowRoot.querySelector('.desk-status').textContent.includes('163 columns captured'));
+      const capture = await page.waitForFunction(() => {
+        const status = document.querySelector('#adops-column-presets')?.shadowRoot.querySelector('.desk-status').textContent;
+        return /163 columns captured|could not be verified/.test(status) && status;
+      });
+      assert.match(await capture.jsonValue(), /163 columns captured/);
       const formula = await page.waitForSelector('#adops-column-presets >>> .metric-formula summary');
       assert.equal(await formula.evaluate((node) => node.title), '3-second video plays / Impressions');
       assert.equal(await formula.evaluate((node) => node.textContent), 'Custom');

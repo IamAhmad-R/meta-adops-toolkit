@@ -3,11 +3,12 @@
 - **Project** Meta AdOps Toolkit
 - **Repository** `IamAhmad-R/meta-adops-toolkit`
 - **Local Windows checkout** `D:\opencode\meta-ads-ops-toolkit`
-- **Current source version** `v2.6.3`. The Ads Library reader build marker remains `2.4.0`.
+- **Current source version** `v2.7.0`. The Ads Library content build marker is `2.7.0`.
 - **Latest published version** [`v2.6.3`](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.6.3), released 2026-12-05
 - **Tagged release commit** `a48677b027cbb89455c2a977a07e16590465534a`
 - **Published ZIP SHA-256** `3f9eb37378ac41f3107f201c7d216fb09180ca7bdc3e8ffecd9cb705307af941`
-- **Last updated** 2026-12-05
+- **Visual system** V5.4 is the internal design iteration for v2.7.0. See [DESIGN.md](DESIGN.md) and [release notes](docs/release-v2.7.0.md).
+- **Last updated** 2026-12-07
 
 This file records the current architecture, permanent rules, permissions and release
 workflow. For dated engineering history use `SESSION_HISTORY.md`. For the UI system use `DESIGN.md`. Do not put session
@@ -147,6 +148,8 @@ Research uses an extension-page dashboard and a scoped isolated content script. 
 
 Research reports share inclusive UTC launch-age boundaries. Top Ads requires a valid non-future reported launch date and defaults to reported active. It ranks the full matching dataset before paginating, and its CSV exports the full sorted selection. Preset counts use candidates before age filtering. The general age filter can show **Unknown launch date**. Read-time CTA normalization also applies to saved sessions. Launch dates, platform names, and creative repetition counts require explicit card evidence, and unavailable labels stay unknown.
 
+The v2.7.0 overview measures collection coverage against the requested limit. Format and longevity panels use the matching collected sample and include unknown formats and missing launch dates. Launch activity groups the most recent dated results into four five-day intervals. Advertiser, format and duration controls open filtered rankings. Creative Gallery remains a dedicated view. The proposed decorative Creative Watchlist was dropped from the overview. [Visual system](DESIGN.md)
+
 Card lookup uses an element-identity rejection cache for each synchronous mutation flush or full reconciliation. It reuses only oversized-text and multiple-distinct-ID rejections. The reader discards the cache before yielding to Meta, so a later scan rechecks reused or replaced containers. Opt-in diagnostics count ancestor text reads and cache hits. Run `node tools/browser-test.mjs --research-boundary-benchmark` for an isolated growing-grid comparison against `f2935d9`.
 
 ### 2.6 Ads Manager account utilities
@@ -210,6 +213,8 @@ The toolbar grants access to the current website document. `launch.js` runs the 
 An `AW-` ID in recognized Google Ads configuration or a recognized conversion resource confirms installation evidence. GA4 `G-`, Tag Manager `GTM-`, generic Google `GT-` and Merchant Center `MC-` IDs are separate details and never count as advertising platforms. A possible loader or Resource Timing observation has its own status. Timing establishes a browser observation, with delivery and server processing unverified.
 
 The popup groups detected platforms first, shows Copy ID beside confirmed IDs, and collapses Not detected and Tracking details by default. The native badge counts each confirmed advertising platform once per tab. It clears on navigation, replacement or disabling inspection, then falls back to the Creative Downloads badge. The authorized follow-up can finish after popup dismissal. Feature Management separately gates Find Brand Ads and its default-on pixel detection. Disabling the parent leaves existing mappings intact and does not turn off Ad Library Intelligence.
+
+The default Meta country is present at startup. The full country list is populated on keyboard focus or disclosure. The initial tracking request uses the authorized website document and can run while its display module loads. Rescans and the settled evidence follow-up retain their existing request scopes.
 
 ---
 
@@ -276,6 +281,8 @@ module graph. The browser suite uses real Chromium with a fresh temporary profil
 and mocked Graph/download/update responses.
 
 The browser suite covers popup races, the embedded sidebar, downloader and updater flows, account utilities, and research. Research fixtures cover automatic pagination, stale loading signals, partial results, cancellation, reply replay, recycled windows, dataset migration, and metadata preservation. The suite and targeted fixture commands are maintained in `tools/browser-test.mjs`.
+
+Column capture requires all declared positions and consistent row identities. A busy or temporarily empty virtual viewport cannot confirm scroll progress. Account metric discovery waits for native scroll delivery and continues to label catalog results partial.
 
 Website fixtures cover the six launchers, advertiser discovery, Google Ads classification and badge behavior. Use `--brand-discovery` for focused Chromium checks, `--google-ads-blockers` for public markup replay and a blocked-loader fixture, `--unslop-final` for rendered light/dark captures, and `--google-ads-benchmark` for matched published, preview and candidate popup benchmarks. Use `--shopify-native` for the Shopify popup and navigation regression and `--shopify-blockers` for the public Shopify markup replay and inert Snapchat loader check. Use `--updater` for focused network recovery, folder selection and interrupted-installation checks.
 

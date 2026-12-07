@@ -15,7 +15,7 @@ const states = {
 function copyId(platform, id, row = false) {
   const copy = element('button', row ? null : 'Copy ID', { type: 'button', class: row ? 'icon-btn brand-copy-id' : 'link',
     'aria-label': 'Copy ' + platformLabels[platform] + ' ID ' + id + (row ? ' from launcher' : ''), title: 'Copy ID' });
-  if (row) copy.append(icon('copy'));
+  if (row) copy.append(icon('copy'), element('span', 'Copy ID'));
   copy.onclick = async () => {
     let copied = false;
     try {
@@ -25,7 +25,7 @@ function copyId(platform, id, row = false) {
     const text = copied ? 'Copied' : 'Copy failed';
     copy.title = text;
     if (row) {
-      copy.replaceChildren(icon(copied ? 'check' : 'warning'));
+      copy.replaceChildren(icon(copied ? 'check' : 'warning'), element('span', text));
       copy.dataset.copyState = copied ? 'done' : 'failed';
       const status = document.getElementById('brandCopyStatus');
       if (status && copy.isConnected) status.textContent = copied ? 'Pixel ID copied' : 'Could not copy pixel ID';
@@ -34,7 +34,7 @@ function copyId(platform, id, row = false) {
   return copy;
 }
 
-export function mountTracking({ tab, documentId, restricted, rows, details }) {
+export function mountTracking({ request, initialScan, restricted, rows, details }) {
   const $ = (id) => document.getElementById(id);
   const summary = details.querySelector('#trackingSummary');
   const scope = details.querySelector('#trackingScope');
@@ -102,7 +102,7 @@ export function mountTracking({ tab, documentId, restricted, rows, details }) {
     undetected.hidden = !counts.absent;
     $('brandDetectedLabel').textContent = `Detected (${counts.detected})`;
     $('brandPossibleLabel').textContent = `Possible (${counts.possible})`;
-    undetected.querySelector('summary').textContent = `Not detected (${counts.absent})`;
+    undetected.querySelector('summary').textContent = `Other libraries (${counts.absent} not detected)`;
     status.textContent = !result ? 'Detecting pixels' : result.unavailable ? 'Unable to inspect pixels on this page' :
       counts.detected ? '' : 'No confirmed pixels in the inspected content';
     status.classList.toggle('adops-dots', !result);
@@ -159,8 +159,7 @@ export function mountTracking({ tab, documentId, restricted, rows, details }) {
     if (refreshing) summary.textContent = 'Detecting…';
     else render(null);
     try {
-      const request = { action: 'findBrandPixelScan', tabId: tab.id, documentId, origin: new URL(tab.url).origin };
-      const initial = await chrome.runtime.sendMessage({ ...request, force });
+      const initial = await (force ? chrome.runtime.sendMessage({ ...request, force }) : initialScan);
       if (run !== generation) return;
       latest = initial?.platforms ? initial : { unavailable: true };
       render(latest);
