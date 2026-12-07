@@ -32,8 +32,9 @@ h3 { font-size: 14px; margin-top: 8px; }
 .switch-row small { display: block; color: var(--muted); font-size: 12.5px; }
 #featureSwitches .switch-row { align-items: center; cursor: pointer; }
 #featureSwitches .switch-row:hover { background: var(--raised); }
-#featureSwitches .switch-row input { margin-block: 0; }
-.subfeature-row { padding-inline-start: 28px; }
+#featureSwitches .switch-row small { font-size: 12px; font-weight: 400; }
+.ads-manager-card { align-self: start; align-content: start; }
+:is(#ads-manager, .ads-manager-card) .switch-row code { overflow-wrap: anywhere; }
 details summary { color: var(--accent); }
 .keys { columns: 2; margin-bottom: 0; padding-inline-start: 20px; color: var(--muted); font: 12px/1.6 var(--font-mono); overflow-wrap: anywhere; }
 .row, .update-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

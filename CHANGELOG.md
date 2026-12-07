@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.7.1
+
+- Aligned all six Feature Management switches and added short descriptions, including for pixel detection.
+- Kept Speed and refresh at its natural height when the Creative enhancements key list opens. Long destination identifiers now wrap on narrow screens.
+- Read Personalised destinations defaults from shared configuration and reflect preference changes made from another Settings tab. Pixel detection and all three destination opt-outs remain enabled when no preference is set. Explicit choices are preserved.
+
 ## v2.7.0
 
 - Redesigned the popup, research dashboard and settings with a Purse-inspired light and dark system and locally bundled Plus Jakarta Sans WOFF2.

@@ -94,11 +94,12 @@
 
     <section class="panel" data-section="feature-management">
       <h2 id="feature-management">Feature Management</h2>
-      <div id="featureSwitches"></div>
-      <label id="findBrandPixelSetting" class="switch-row subfeature-row">
-        <input id="findBrandPixels" type="checkbox" disabled />
-        <span><strong>Enable pixel detection</strong><small>Find Brand Ads checks the website when the popup opens.</small></span>
-      </label>
+      <div id="featureSwitches">
+        <label id="findBrandPixelSetting" class="switch-row">
+          <input id="findBrandPixels" type="checkbox" disabled />
+          <span><strong>Enable pixel detection</strong><small>Automatically detect supported advertising pixels and tracking tags when the popup opens.</small></span>
+        </label>
+      </div>
     </section>
 
     <section class="panel" id="adlibrary-downloads" data-section="adlibrary-downloads">
@@ -159,7 +160,7 @@
       </div>
     </section>
 
-    <section class="panel" data-section="ads-manager">
+    <section class="panel ads-manager-card" data-section="ads-manager">
       <h2>Speed and refresh</h2>
       <p class="sub">
         Each ad costs 3 Graph calls (read creative, create creative, update ad), plus one
@@ -205,11 +206,12 @@
       </label>
     </section>
 
-    <section class="panel" data-section="ads-manager">
+    <section class="panel ads-manager-card" data-section="ads-manager">
       <h2>Creative enhancements</h2>
       <p class="sub">
         <span id="enhancementCount">0</span> enhancement keys are managed on each processed ad.
-        Product browsing follows its switch below; catalog-only keys are sent only for catalog creatives.
+        Product browsing in native commerce follows its switch under Personalised destinations.
+        Catalog-only keys apply to catalog creatives.
       </p>
       <details>
         <summary>Show the key list</summary>

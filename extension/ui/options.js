@@ -1,21 +1,32 @@
 import { FEATURES, featureSettings } from '../src/core/features.js';
+import { getSyncSettings, SYNC_DEFAULTS } from '../src/config.js';
 import { ENHANCEMENTS, ENHANCEMENT_COUNT } from '../src/enhancements.js';
 import { shortPostId } from '../src/lib/adIds.js';
 import { initUpdatePanel } from './update.js';
 
 const LOG_KEY = 'enhancementLog';
 
-const KEYS = [
-  'sidebarMode',
+const DESTINATION_KEYS = [
   'pdOptimizeWebsiteDestination',
   'pdProductBrowsing',
   'pdBrowserAddons',
+];
+const KEYS = [
+  'sidebarMode',
+  ...DESTINATION_KEYS,
   'preserveSocialProof',
   'verifyCreatives',
   'autoRefresh',
   'adsLibraryBrandTab',
   'adLibraryDownloader',
 ];
+const FEATURE_DESCRIPTIONS = {
+  creativeOperations: 'Manage supported ad creative operations and enhancement settings.',
+  activeBudgetCalculator: 'Calculate the total budget of active ABO and CBO campaigns.',
+  columnPresetManager: 'Save, manage and apply reporting column presets across ad accounts.',
+  adLibraryIntelligence: 'Collect and analyze competitor ads, launch activity and ad longevity.',
+  findBrandAds: "Discover a website's advertisers across supported advertising libraries.",
+};
 
 const status = document.getElementById('status');
 const navLinks = [...document.querySelectorAll('.settings-nav a')];
@@ -47,18 +58,7 @@ function setStatus(text) {
 }
 
 async function restore() {
-  const stored = await chrome.storage.sync.get({
-    sidebarMode: true,
-    pdOptimizeWebsiteDestination: true,
-    pdProductBrowsing: true,
-    pdBrowserAddons: true,
-    preserveSocialProof: true,
-    verifyCreatives: true,
-    autoRefresh: true,
-    adsLibraryBrandTab: true,
-    adLibraryDownloader: true,
-    concurrency: 2,
-  });
+  const stored = await getSyncSettings();
   for (const key of KEYS) {
     document.getElementById(key).checked = Boolean(stored[key]);
   }
@@ -199,6 +199,7 @@ function restoreFeatures() {
   pixels.checked = initialFeatures.findBrandPixels;
   pixels.disabled = !initialFeatures.findBrandAds;
   bindFeature(pixels);
+  const rows = document.createDocumentFragment();
   for (const { key, label } of FEATURES) {
     if (key === 'adsLibraryBrandTab') continue;
     const row = document.createElement('label');
@@ -207,12 +208,17 @@ function restoreFeatures() {
     input.type = 'checkbox';
     input.id = key;
     input.checked = initialFeatures[key];
+    const copy = document.createElement('span');
     const title = document.createElement('strong');
     title.textContent = label;
-    row.append(input, title);
-    document.getElementById('featureSwitches').append(row);
+    const description = document.createElement('small');
+    description.textContent = FEATURE_DESCRIPTIONS[key];
+    copy.append(title, description);
+    row.append(input, copy);
+    rows.append(row);
     bindFeature(input);
   }
+  document.getElementById('findBrandPixelSetting').before(rows);
 }
 function bindFeature(input) {
   input.addEventListener('change', async () => {
@@ -233,6 +239,12 @@ function bindFeature(input) {
 restoreFeatures();
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'sync') return;
+  for (const key of DESTINATION_KEYS) {
+    if (changes[key]) {
+      const { newValue = SYNC_DEFAULTS[key] } = changes[key];
+      document.getElementById(key).checked = Boolean(newValue);
+    }
+  }
   for (const { key } of FEATURES) {
     if (key !== 'adsLibraryBrandTab' && changes[key]) {
       document.getElementById(key).checked = changes[key].newValue !== false;

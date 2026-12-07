@@ -264,7 +264,7 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       await settings.goto(base + 'options.html#feature-management');
       await settings.waitForSelector('#findBrandAds', { visible: true });
       assert.deepEqual(await settings.$$eval('#featureSwitches strong', (rows) => rows.map((row) => row.textContent)), [
-        'Creative Operations', 'Active Budget Calculator', 'Column Preset Manager', 'Ad Library Intelligence', 'Find Brand Ads',
+        'Creative Operations', 'Active Budget Calculator', 'Column Preset Manager', 'Ad Library Intelligence', 'Find Brand Ads', 'Enable pixel detection',
       ]);
       assert.equal(await settings.$eval('#findBrandAds', (input) => input.checked), true);
       assert.equal(await worker.evaluate(async () => (await chrome.storage.sync.get('findBrandAds')).findBrandAds), undefined);
@@ -276,6 +276,7 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       await settings.reload();
       await settings.waitForSelector('#findBrandAds', { visible: true });
       assert.equal(await settings.$eval('#findBrandAds', (input) => input.checked), false);
+      assert.equal(await settings.$eval('#findBrandPixels', (input) => input.disabled), true);
       assert.equal(await settings.$eval('#adLibraryIntelligence', (input) => input.checked), true);
       trace('checking hidden mappings');
       await settings.goto(base + 'options.html#brand-mappings');

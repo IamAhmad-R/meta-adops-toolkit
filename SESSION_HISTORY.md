@@ -6,6 +6,13 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
+## 2026-12-07 — Local Settings corrections
+
+- Aligned the six Feature Management rows, including the dependent pixel-detection switch, and added compact descriptions. The pixel title previously started 28 px farther right because it was rendered in a separate indented row.
+- Fixed Ads Manager grid stretching locally. At 1440 px, collapsed Creative enhancements went from 478 px to 153 px. Speed and refresh now stays 478 px when the key list opens. All 82 visible keys and the responsive list columns remain available. Long destination identifiers wrap in narrow settings.
+- Verified that pixel detection and all three Personalised destinations opt-outs already default to enabled when preferences are missing. Settings now reads the shared destination fallbacks and reflects changes made in other tabs. Playwright verified persisted false preferences and the Find Brand Ads dependency with isolated profiles.
+- The local 2.7.0 preview passed all 32 Chromium checks, plus static, unit, brand and tracking checks. Playwright verified both themes at 390, 650, 1120 and 1440 px. The published release, version and manifest remain unchanged.
+
 ## 2026-12-07 — Published Meta AdOps Toolkit v2.7.0
 
 - Published the approved v2.7.0 package from commit `c4d1d0c935df336007f8385257f86478cec73919`. The 104-file ZIP is 349,765 bytes. The public download, checksum sidecar, GitHub asset digest, tested ZIP and tagged extension contents matched. The manifest differs from v2.6.3 only in version. [GitHub release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.7.0) · [ZIP](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.7.0/meta-adops-toolkit-2.7.0.zip) · [SHA-256](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.7.0/meta-adops-toolkit-2.7.0.zip.sha256)

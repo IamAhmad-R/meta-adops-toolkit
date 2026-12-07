@@ -3,7 +3,7 @@
 - **Project** Meta AdOps Toolkit
 - **Repository** `IamAhmad-R/meta-adops-toolkit`
 - **Local Windows checkout** `D:\opencode\meta-ads-ops-toolkit`
-- **Current source version** `v2.7.0`. The Ads Library content build marker is `2.7.0`.
+- **Current source version** `v2.7.1`. The Ads Library content build marker is `2.7.0`.
 - **Latest published version** [`v2.7.0`](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.7.0), released 2026-12-07
 - **Tagged release commit** `c4d1d0c935df336007f8385257f86478cec73919`
 - **Published ZIP SHA-256** `918034412bd5c7893011bac55b13134c2e29e04cc1be99436ad14269a4341c20`
@@ -215,6 +215,8 @@ An `AW-` ID in recognized Google Ads configuration or a recognized conversion re
 The popup groups detected platforms first, shows Copy ID beside confirmed IDs, and collapses Not detected and Tracking details by default. The native badge counts each confirmed advertising platform once per tab. It clears on navigation, replacement or disabling inspection, then falls back to the Creative Downloads badge. The authorized follow-up can finish after popup dismissal. Feature Management separately gates Find Brand Ads and its default-on pixel detection. Disabling the parent leaves existing mappings intact and does not turn off Ad Library Intelligence.
 
 The default Meta country is present at startup. The full country list is populated on keyboard focus or disclosure. The initial tracking request uses the authorized website document and can run while its display module loads. Rescans and the settled evidence follow-up retain their existing request scopes.
+
+Feature Management uses the same title, description and switch layout for all rows. Pixel detection inherits the enabled fallback from `FEATURE_DEFAULTS` and requires Find Brand Ads. Personalised destinations read `getSyncSettings()` in Settings and share the enabled fallbacks in `SYNC_DEFAULTS` with the creative settings path. Explicit false preferences survive upgrades. Creative enhancements and Speed and refresh use independent, content-sized cards in Ads Manager Settings.
 
 ---
 
