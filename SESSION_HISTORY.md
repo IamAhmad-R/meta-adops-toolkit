@@ -6,12 +6,13 @@ rules live in `MASTER_CLAUDE.md`.
 
 ---
 
-## 2026-12-07 — Local Settings corrections
+## 2026-12-07 — Published Settings corrections in v2.7.1
 
 - Aligned the six Feature Management rows, including the dependent pixel-detection switch, and added compact descriptions. The pixel title previously started 28 px farther right because it was rendered in a separate indented row.
 - Fixed Ads Manager grid stretching locally. At 1440 px, collapsed Creative enhancements went from 478 px to 153 px. Speed and refresh now stays 478 px when the key list opens. All 82 visible keys and the responsive list columns remain available. Long destination identifiers wrap in narrow settings.
 - Verified that pixel detection and all three Personalised destinations opt-outs already default to enabled when preferences are missing. Settings now reads the shared destination fallbacks and reflects changes made in other tabs. Playwright verified persisted false preferences and the Find Brand Ads dependency with isolated profiles.
-- The local 2.7.0 preview passed all 32 Chromium checks, plus static, unit, brand and tracking checks. Playwright verified both themes at 390, 650, 1120 and 1440 px. The published release, version and manifest remain unchanged.
+- The final v2.7.1 package passed all 32 Chromium checks, plus static, unit, brand and tracking checks. Playwright verified both themes at 390, 650, 1120 and 1440 px. The 104-file, 350,133-byte download matched the tested ZIP and tagged commit `31339aca7d1ec22dee1417f4e3a205d3cedd8b44`. The manifest differs from v2.7.0 only in version. [Release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.7.1) · [ZIP](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.7.1/meta-adops-toolkit-2.7.1.zip) · [SHA-256](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.7.1/meta-adops-toolkit-2.7.1.zip.sha256)
+- The live v2.7.0 updater identified v2.7.1 and verified all installed files in isolated Chromium. The upgrade preserved extension identity, saved research and ads, presets, brand mappings, and explicit off values for pixel detection and all three destination opt-outs. The native desktop picker remains outside this verification.
 
 ## 2026-12-07 — Published Meta AdOps Toolkit v2.7.0
 
