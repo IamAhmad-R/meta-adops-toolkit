@@ -571,6 +571,8 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       await frame.evaluate(() => {
         const control = [...document.querySelectorAll('button')].find((node) => node.textContent === 'Analyze Ads');
         if (!control || control.disabled) throw new Error('Analyze Ads is unavailable in the research sidebar.');
+        [...document.querySelectorAll('#libraryResearch label')].find((label) =>
+          label.textContent.includes('Record collection diagnostics')).querySelector('input').click();
         control.click();
       });
       const dashboard = await until(async () => {
@@ -600,6 +602,8 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
         document.querySelector('#navigation [aria-current=page]')?.textContent === 'Overview', {}, expectedRun.id);
       assert.match(await dashboard.title(), /Meta AdOps Toolkit/);
       assert.equal(await dashboard.$eval('#navigation [aria-current=page]', (node) => node.textContent), 'Overview');
+      assert.ok(await dashboard.$eval('.sample-details', (details) => [...details.querySelectorAll('button')]
+        .some((button) => button.textContent === 'Export collection diagnostics')));
       const sample = await sampleCounts(dashboard);
       const rendered = await tab.evaluate(() => ({ y: scrollY, height: document.documentElement.scrollHeight,
         viewport: innerHeight, cards: document.querySelectorAll('article').length }));

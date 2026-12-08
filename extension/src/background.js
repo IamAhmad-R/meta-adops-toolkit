@@ -245,10 +245,16 @@ const handlers = {
       url.search = new URLSearchParams({ view: 'overview', session: id, tab: tabId, source: run.source, limit: run.limit });
       const owner = run.owner ? await chrome.tabs.get(run.owner).catch(() => null) : null;
       const dashboard = owner?.url && new URL(owner.url);
-      if (owner?.windowId === tab.windowId && dashboard?.origin === url.origin &&
-          dashboard.pathname === url.pathname && dashboard.searchParams.get('session') === id) {
-        await chrome.tabs.update(owner.id, { url: url.href, active: true });
-      } else await chrome.tabs.create({ url: url.href, windowId: tab.windowId });
+      if (owner?.windowId === tab.windowId && dashboard?.origin === url.origin && dashboard.pathname === url.pathname &&
+          (dashboard.searchParams.get('session') === id ||
+            (dashboard.searchParams.get('view') === 'import' && dashboard.searchParams.get('tab') === String(tabId)))) {
+        const opened = await chrome.runtime.sendMessage({ action: 'showResearchResults', owner: owner.id, id }).catch(() => null);
+        if (opened) {
+          await chrome.tabs.update(owner.id, { active: true });
+          return true;
+        }
+      }
+      await chrome.tabs.create({ url: url.href, windowId: tab.windowId });
       return true;
     }
     return false;
@@ -399,6 +405,7 @@ function authorize(action, sender) {
   if (['columnViewSession', 'openColumnSettings', 'saveColumnDraft', 'saveColumnDiscovery'].includes(action)) {
     return sender.frameId === 0 && Boolean(sender.tab?.id && siteContext(sender.url) === 'manager');
   }
+  if (action === 'researchSourceCommand' && sender.tab?.id && isExtensionPage(sender, 'popup')) return true;
   if (libraryActions.has(action)) return sender.frameId === 0 && Boolean(libraryContext(sender.url));
   if (action === 'sidebarState') return sender.frameId === 0 && Boolean(sender.tab?.id) && siteContext(sender.url) !== 'other';
   if (action === 'uiTab') return Boolean(sender.tab && isExtensionPage(sender, 'popup'));

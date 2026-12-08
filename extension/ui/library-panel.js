@@ -128,6 +128,8 @@ export function showResearchPanel(tab, initial, settings) {
   });
   results.onclick = () => runAction(async () => {
     if (results.hidden) return;
+    const opened = await chrome.runtime.sendMessage({ action: 'researchSourceCommand', command: 'results', id: lastRun.id });
+    if (opened?.result) return;
     const url = new URL(chrome.runtime.getURL('ui/analytics.html'));
     url.search = new URLSearchParams({ view: 'overview', session: lastRun.id, tab: tab.id, source: lastRun.source, limit: lastRun.limit });
     await chrome.tabs.create({ url: url.href, windowId: tab.windowId });

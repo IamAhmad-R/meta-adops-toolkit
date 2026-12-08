@@ -37,6 +37,7 @@ let selection = 0;
 let baseCache;
 let lastWindowCounts;
 let lastCollectionDiagnostic;
+let requestedResult;
 let ranking;
 function diagnosticDownload(diagnostic) {
   return safeButton('Export collection diagnostics', async () => {
@@ -884,6 +885,7 @@ function importView() {
             state.data = { session: result, rows };
             state.filter = {};
             state.ageDraft = null;
+            if (live) { params.set('tab', String(tabId)); params.set('source', context.url); }
             renderFilterChoices();
             setUrl();
             controls.append(button('Open saved report', () => changeView('overview')));
@@ -917,6 +919,8 @@ function importView() {
       dots.hidden = true;
       const renderStarted = profile ? performance.now() : 0;
       if (!state.enabled) render();
+      else if (requestedResult === state.data?.session.id) changeView('overview');
+      requestedResult = undefined;
       if (profile) {
         profile.analyticsMs += performance.now() - renderStarted;
         diagnostic.record({ kind: 'dashboard-performance', ...profile });
@@ -1055,6 +1059,17 @@ function render() {
   else report.replaceChildren(reportView(state.view, filtered, data.session, state, callbacks));
 }
 
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (sender.id !== chrome.runtime.id || sender.tab || message?.action !== 'showResearchResults') return false;
+  chrome.tabs.getCurrent().then((owner) => {
+    if (owner?.id !== message.owner) return; // Other open workspaces must not respond.
+    if (state.importing && state.view === 'import') requestedResult = message.id;
+    else if (state.data?.session.id === message.id) changeView('overview');
+    else { respond(false); return; }
+    respond(true);
+  }).catch(() => {});
+  return true;
+});
 requests.onmessage = () => {
   if (state.view !== 'import') refreshSaved(state.data?.session.id, true).catch(errorNotice);
 };
