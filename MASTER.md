@@ -66,18 +66,18 @@ The following specific implementation rules are incorporated from the existing s
 | Surface | #FFFFFF | #232323 |
 | Raised | #F3F3EE | #2D2D2D |
 | Text | #191919 | #F5F5F3 |
-| Muted text | #5D5E56 | #BDBDB5 |
+| Muted text | #50534A | #D0D0C4 |
 | Field edge | #787A70 | #94948A |
-| Text accent | #404D21 | #DDF58C |
-| Focus | #56642F | #DDF58C |
-| Primary action with #191919 text | #DDF58C | #DDF58C |
+| Text accent | #374816 | #CFEB52 |
+| Focus | #556B18 | #CFEB52 |
+| Primary action with #191919 text | #CFEB52 | #CFEB52 |
 | Confirmed/success | #14623D | #83D9A2 |
 | Warning/partial | #80520B | #F4C370 |
 | Error/destructive | #AB2E32 | #FF9595 |
 
 The light canvas uses faint warm-neutral and lavender ambient gradients. The dark canvas uses a neutral charcoal gradient. White or charcoal surfaces carry routine operational content. Colored summary cards identify session collection, matching reported-active ads, and verified advertisers among matching records. The selected navigation uses a visible accent and retains its text and selected state. Controls keep residual borders and visible keyboard focus. Dark theme preserves text contrast on the shared lime actions with the same dark foreground as light theme.
 
-Format colors are invariant across themes and sorting. Image is butter yellow **#F4E18D**, Video is lavender **#DCD5EF**, Carousel is mint **#B7DCD0**, Mixed is soft blue **#BDDBF2**, and Other or unknown is neutral gray **#B6B6AF**. Donut arcs, legends, Trends format stacks, badges and the selected media filter share this mapping. Accessible names and accompanying text carry category and value. Launch bars use a single lavender series with a darker light-theme value for contrast. Longevity assigns fixed colors to age bands, and advertiser rank bars use one restrained mint series. Green detection and completion, amber warnings and red errors retain their delivery and operational meanings.
+Format colors retain their category across themes and stay fixed within a theme and sort order. Image uses **#B08D30** in light and **#C5A13B** in dark. Video is lavender **#9175C4**, Carousel is mint **#4F9C82**, Mixed is blue **#528CB8**, and Other or unknown is gray **#777B75**. Donut arcs, legends, Trends format stacks, comparative bars, badges and the media filter share this mapping. Accessible names and labels preserve values and categories. Launch bars use lavender **#7754AB** in light and **#B69AE8** in dark. Green detection and completion, amber warnings and red errors retain their feature meanings.
 
 The popup and injected sidebar reuse shared tokens. The Column Preset toolbar/Reporting Desk and the vendored download controls use equivalent tokens in their isolated shadow roots. The vendored host control still follows the browser color scheme. Gallery media and operational thumbnails preserve the image aspect ratio with containment. Top Ads remains a dense table with separately scrollable results.
 
@@ -90,8 +90,8 @@ Use the Purse-inspired care for alignment, hierarchy, contrast and surface finis
 ### Final visual polish
 
 - The Creative Formats donut uses a 13-unit SVG stroke and exact normalized arc lengths. The larger center and aligned legend give the total, count and share a stable reading order. A focused or hovered segment uses a 16-unit stroke without changing arc length.
-- Overview longevity uses these fixed duration colors: Fresh **#B9BCB5**, Emerging **#DDD4F3**, Early **#BDA9E3**, Sustained **#9280BC**, Established **#F4E18D**, Long-term **#B7DCD0**, and Evergreen **#DDF58C**. The hues identify elapsed-day bands. Trends uses the same age bands and cumulative thresholds as Overview.
-- Advertiser rankings use one restrained mint series in both themes, with darker mint on white surfaces and pale mint on dark surfaces. The series keeps the same baseline and scale for every advertiser.
+- Overview and Trends share seven longevity colors. Fresh is gray (**#777E6F** / **#8C9684**), Emerging lavender (**#9E82CE** / **#BB9AF0**), Early violet (**#8767BC** / **#A17BD8**), and Sustained deeper violet (**#6D509A** / **#926EC6**). Established uses the theme’s format gold, Long-term uses format mint, and Evergreen uses **#748722** in light and primary lime in dark. The colors identify elapsed-day bands.
+- Advertiser rankings keep one mint series with **#2D8767** in light and **#60BEA0** in dark. The ranking scale remains unchanged.
 - The selected popup tab uses the shared focus color for its underline, with the existing accent tint. Secondary button outlines can use **#87897D** in light theme and **#818379** in dark theme on scoped controls. Fields and focus indicators keep their stronger tokens.
 - Gallery media uses contained rendering with a shared media frame, a three-line copy excerpt and a consistent action footer. Full copy, launch metadata and destination stay in Creative details. Top Ads keeps the quick age controls and age fields side by side when there is room.
 - Budget summaries identify Daily and Lifetime, with the Combined amount in its own row. Lavender represents ABO and mint represents CBO in both period-specific share bars. Amounts are configured budgets.
@@ -100,7 +100,7 @@ Use the Purse-inspired care for alignment, hierarchy, contrast and surface finis
 
 - Overview keeps the radial sampler and thick format ring. Longevity adds a compact segmented control for overlapping thresholds. Launch bars use the lavender series and expose focus and hover details.
 - The Trends timeline uses an evenly spaced UTC grid, compact daily or weekly and bar or area controls, and one stable readout. Total bars and the zero-based linear area are lavender. The stacked view and age cohort bars use the five fixed creative format colors.
-- Heatmaps use five mint steps from neutral zero to the highest intensity. Light uses **#F0F0EB**, **#DCEEE5**, **#B7DCD0**, **#83BEA6**, and **#367A61**. Dark uses **#30312E**, **#29473D**, **#38604F**, **#5A9A80**, and **#85C8AD**, with dark text on the two brightest steps. Marks preserve exact counts and shares. Solid neutral dates indicate zero, a dot indicates positive counts, and dashed positions fall outside the calendar window. Dashes identify percentages without a dated denominator.
+- Heatmaps use five steps from neutral zero to high mint. Light uses **#F0F0EB**, **#D0E8DC**, **#A2D5C0**, **#71B99A**, and **#286E54**. Dark uses **#30312E**, **#243F34**, **#325A49**, **#58A383**, and **#80CFAD**, with dark text on the two brightest steps. Marks preserve exact counts and shares. Solid neutral dates indicate zero, a dot indicates positive counts, and dashed positions fall outside the calendar window. Dashes identify percentages without a dated denominator.
 - Trends places the launch timeline across the report, then pairs longevity and format mix. Its 30-day calendar shares a row with advertiser activity, the 90-day window receives more room, and the 180-day calendar uses the full row. Verified advertiser bars are 11 CSS pixels high and scale to all matching ads. Comparative format segments gain visible percentage labels as room allows.
 - Landing Page Intelligence uses four small coverage tiles in graphite, lavender, lime and butter yellow. The ranking table uses compact text, wrapped hostnames, and truncated paths with access to the full normalized URL. Destination details use the same age colors as Overview and Trends, with media available through Creative Gallery.
 - The reports use native HTML, CSS and SVG with no chart animation. Tables and calendars can scroll inside their cards when constrained. The local font and existing layout architecture stay in place.
@@ -657,6 +657,14 @@ docs/
 # Chronological development history
 
 Newest first. The following is the complete migrated session record. References in historical prose to former filenames are retained as historical facts, and are superseded by AGENTS.md's current policy. The old file is recoverable in Git at `034016bb31981924fcc252489a7a0b86d7671be1`.
+
+## 2026-12-08 (PKT) — v2.8.3 stable publication
+
+- The owner approved the Nutrifactor hotfix and color refinement for direct release. Fast-forwarded `main` and tagged `867a58a2d27bea391d1d2b53ab728e7618e04733` as `v2.8.3`. [Published v2.8.3](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.8.3) as latest stable at 16:51:20 PKT (11:51:20 UTC). Removed the temporary branch after both draft assets were verified. [Asset upload](https://github.com/IamAhmad-R/meta-adops-toolkit/actions/runs/48053751683)
+- The [public ZIP](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.8.3/meta-adops-toolkit-2.8.3.zip) passed CRC and contains all 107 byte-exact tagged files, with a version-only manifest change. ZIP size is 371,724 bytes. The [SHA-256](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.8.3/meta-adops-toolkit-2.8.3.zip.sha256) and GitHub asset digest agree on `baa5255d303e3d881f7f8cefa78ca0cf71d14f85fc62158af950a09c51078c5c`. The real v2.8.2 Chromium updater found v2.8.3 and verified installation in disposable storage. Same-folder reload retained the extension ID, preferences, column preset and an IndexedDB research fixture.
+- All 38 Chromium regressions passed from the extracted release ZIP. Static, unit, brand, tracking, Chart Intelligence and Landing Pages checks passed. Across both themes at 1280/1440/1920 CSS px, the format marks achieved at least 3.13:1 against cards and in-segment labels at least 4.52:1 against their fill. Heatmap and shared controls passed their matching text contrast checks. Settings and popup were checked in both themes. Layout and chart formulas were unchanged by the color pass.
+- The final package matched all 30 native Nutrifactor launch dates and 30 normalized destinations by ID. Age 7+ matched 29 of 30, versus zero on the published comparison. In a separate public headed run, the source was confirmed hidden and advanced to scroll offset 5,786 while saving 30 ads. The dashboard waited for a visible source and kept all 30 when Meta rendered no further results. The 279-ad report and signed-in continuation remain unverified.
+- The dynamic 1,000-ad day-first fixture kept 1,000 exact IDs in both older builds and the candidate. The older builds saved zero dates. v2.8.3 saved all 1,000 dates in 19.58 s, compared with 18.83 s on v2.8.2 and 18.93 s on historical `f2935d9`. Each moved 297 times and had zero communication timeouts. The shared-cloud fixture is an accuracy and timing comparison. It does not establish signed-in throughput.
 
 ## 2026-12-08 (PKT) — Nutrifactor launch dates and global contrast
 
