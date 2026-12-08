@@ -658,6 +658,13 @@ docs/
 
 Newest first. The following is the complete migrated session record. References in historical prose to former filenames are retained as historical facts, and are superseded by AGENTS.md's current policy. The old file is recoverable in Git at `034016bb31981924fcc252489a7a0b86d7671be1`.
 
+## 2026-12-08 (PKT) — v2.8.1 stable publication
+
+- The owner approved direct publication. Pushed the fast-forward update to `main` and the annotated `v2.8.1` tag together. The tag targets `c5f17e6fa7684cb7645f3b5888027d8d1d2c5879` and contains the exact runtime previously tested at `fcf1375`. Published [v2.8.1](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.8.1) as latest stable at 2026-12-08 11:18:32 PKT (06:18:32 UTC). v2.8.0 remains available.
+- GitHub's direct upload host rejected the Cloud connector credential with HTTP 401. Used the existing scoped upload procedure on a temporary branch with an exact-hash check, then verified both draft assets before publication. Deleted the temporary branch. [Upload run](https://github.com/IamAhmad-R/meta-adops-toolkit/actions/runs/48001099581)
+- Downloaded the [production ZIP](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.8.1/meta-adops-toolkit-2.8.1.zip) and [checksum](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.8.1/meta-adops-toolkit-2.8.1.zip.sha256) as public assets. Confirmed 369,797 bytes, SHA-256 `13cffdda84af7cec307d33a27ee687900c884be504db34cb9065308240a2534d`, matching GitHub digest and 107 byte-identical tag files. The manifest differs from v2.8.0 only in version.
+- Actual GitHub requests from v2.7.1 and v2.8.0 Chromium installs both offered v2.8.1 and accepted the public ZIP. The controlled installer verified all 107 files and cleared its journal in disposable storage. Same-folder reload preserved extension identity, sync settings, theme and downloader preferences, an edited column preset and an IndexedDB research fixture. Native Windows folder selection and authenticated Meta pagination after the first guest batch remain unverified. No live Meta writes.
+
 ## 2026-12-08 (PKT) — Functional parity and Creative Downloader positioning
 
 - The owner reported download buttons appearing over the sticky Meta Ad Library search while scrolling and asked for a parity audit of all changed runtime surfaces. Compared published v2.7.1 (104 runtime files), v2.8.0 (107) and the current candidate. The ZIPs have 20 changed runtime paths between the two published versions. The parity matrix classifies each and documents the related workflow evidence. The two published research readers are byte-identical. Only eight runtime paths differ between the final candidate and v2.8.0.
