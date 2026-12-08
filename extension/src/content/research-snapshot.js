@@ -48,7 +48,18 @@
         rejectedAncestors.add(node);
         break;
       }
-      const ids = new Set([...text.matchAll(markerPattern)].map((match) => match[1]));
+      let ids = new Set([...text.matchAll(markerPattern)].map((match) => match[1]));
+      const flattened = ids.size === 1 && ids.values().next().value;
+      if (flattened && flattened !== id && flattened.startsWith(id)) {
+        // A numeric date in the next element can look like part of the ID
+        // in textContent. Re-read the bounded DOM markers before accepting
+        // this ancestor, so a neighboring ad cannot supply its metadata.
+        ids = new Set();
+        scan(node, (leaf) => {
+          const label = libraryMarker(leaf, leaf.nodeValue || '', node);
+          if (label) for (const match of label.surrounding.matchAll(markerPattern)) ids.add(match[1]);
+        });
+      }
       if (ids.size > 1) {
         rejectedAncestors.add(node);
         break;
@@ -134,24 +145,36 @@
       cta: metadata.every((item) => item.cta?.toLowerCase() === cta?.toLowerCase()) ? cta : null };
   }
 
-  const dateToken = '(?:[A-Za-z]+\\s+\\d{1,2},\\s*\\d{4}|\\d{4}-\\d{2}-\\d{2})';
-  const started = new RegExp('^Started running on\\s+(' + dateToken + ')(?!\\d)', 'im');
+  const months = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+  const monthName = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+  const dayFirst = '\\d{1,2}\\s*' + monthName + '\\s*\\d{4}';
+  const monthFirst = monthName + '\\s*\\d{1,2}(?:\\s*,\\s*|\\s+)\\d{4}';
+  const dateToken = '(?:' + dayFirst + '|' + monthFirst + '|\\d{4}-\\d{2}-\\d{2})';
+  const started = new RegExp('^Started\\s+running\\s+on\\s*(' + dateToken + ')(?!\\d)', 'im');
   const range = new RegExp('^(' + dateToken + ')\\s*[–—-]\\s*(' + dateToken + ')(?!\\d)', 'im');
   const platformLabel = /^(Facebook|Instagram|Messenger|Audience Network|Threads|WhatsApp)$/i;
   const platformList = /(?:^|\n)Platforms(?:[ \t]*:[ \t]*|[ \t]+|\n)([^\n]+)/i;
   function calendar(value) {
     if (!value) return null;
-    const time = Date.parse(value + (value.includes(',') ? ' UTC' : ''));
-    if (!Number.isFinite(time)) return null;
-    const iso = new Date(time).toISOString().slice(0, 10);
-    if (!value.includes(',')) return iso === value ? iso : null;
-    const day = Number(value.match(/\d{1,2}(?=,)/)?.[0]);
-    return day === Number(iso.slice(8, 10)) ? iso : null;
+    let iso = value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      const bits = value.match(/[a-z]+|\d+/gi);
+      if (bits?.length !== 3) return null;
+      const [day, month, year] = /^[a-z]/i.test(bits[0]) ? [bits[1], bits[0], bits[2]] : bits;
+      const number = months.indexOf(month.slice(0, 3).toLowerCase()) + 1;
+      if (!number) return null;
+      iso = year + '-' + String(number).padStart(2, '0') + '-' + day.padStart(2, '0');
+    }
+    const time = Date.parse(iso);
+    return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === iso ? iso : null;
   }
 
   function metadata(node, header, profile) {
-    const dates = header.match(range);
-    const start = calendar(header.match(started)?.[1] || dates?.[1]);
+    // Keep the date search in the visible card header. Meta uses both English
+    // date orders and may split the label and date across nested elements.
+    const dateHeader = header.replace(/[\u200b\u200e\u200f\ufeff]/g, '').replace(/^[^\S\n]+/gm, '');
+    const dates = dateHeader.match(range);
+    const start = calendar(dateHeader.match(started)?.[1] || dates?.[1]);
     const end = calendar(dates?.[2]);
     const platformNames = new Set();
     const addPlatforms = (value) => {

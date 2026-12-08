@@ -1173,6 +1173,74 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       });
     });
   });
+  await run('Research metadata: live-style date orders reach reports and explain a filtered-out undated sample', async () => {
+    await withBrowser(async (browser) => {
+      const { worker, id } = await startExtension(browser);
+      const source = await browser.newPage();
+      const prefix = 7420000000;
+      const headers = [
+        '<div><span>Started running on 24 Nov 2026</span></div>',
+        '<div>Started <span>running</span> on</div><div><b>1</b><span>December</span><i>2026</i></div>',
+        '<div>Started running on <span>Nov 3, 2026</span></div>',
+        '<div>24 Sept 2026 – October 1, 2026</div>',
+        '<div>Started running on 31 Feb 2026</div>',
+        '<div>Started running on 2026-11-01</div>',
+        '<div>Ad details</div>',
+      ];
+      const wanted = 'https://store.example/products/Offer?variant=42#details';
+      const outgoing = 'https://l.facebook.com/l.php?u=' + encodeURIComponent(wanted.replace('#', '&utm_source=fixture#'));
+      const fixture = `<!doctype html><meta charset="utf-8"><title>Native English launch dates</title><main><h1>7 results</h1>
+        ${headers.map((header, index) => `<article><span>Active</span><div>Library ID: ${prefix + index}</div>${header}
+          <a href="/profile.php?id=102621872842707">Fixture Company</a><div>Sponsored</div>
+          <p>Started running on 12 Jan 2026</p><a href="${outgoing}">Shop now</a></article>`).join('')}</main>`;
+      await serveFixture(source, fixture, SOURCE, { navHost: 'https://www.facebook.com/' });
+      const tabId = await worker.evaluate(async url => (await chrome.tabs.query({})).find(t => t.url === url).id, SOURCE);
+      const dashboard = await browser.newPage();
+      const base = `chrome-extension://${id}/ui/analytics.html`;
+      await dashboard.goto(base + '?view=saved');
+      const result = await dashboard.evaluate(async ({ tabId, url }) => {
+        const { connectLibrary } = await import('../src/analytics/live-collection.js');
+        const { libraryContext } = await import('../src/core/context.js');
+        const { collectFile } = await import('../src/analytics/collector.js');
+        const { readSession } = await import('../src/analytics/database.js');
+        const reader = connectLibrary(tabId, url, 100);
+        try {
+          if ((await reader.ready).state !== 'ready') throw new Error('Live reader unavailable');
+          const raw = (await reader.next(3000)).records;
+          const store = records => collectFile({ context: libraryContext(url), limit: 100,
+            input: { records }, getStatus: async () => null, onProgress() {} });
+          const full = await store(raw);
+          const undated = await store(raw.filter(ad => !ad.start));
+          const { rows } = await readSession(full.id);
+          return { full: full.id, undated: undated.id, raw: raw.map(ad => [ad.start, ad.end]),
+            saved: rows.map(({ ad }) => [ad.start, ad.end, ad.destination]) };
+        } finally { reader.close(); }
+      }, { tabId, url: SOURCE });
+      const expected = [['2026-11-24', null], ['2026-12-01', null], ['2026-11-03', null],
+        ['2026-09-24', '2026-10-01'], [null, null], ['2026-11-01', null], [null, null]];
+      assert.deepEqual(result.raw, expected);
+      assert.deepEqual(result.saved, expected.map(dates => [...dates, wanted]));
+      await dashboard.goto(base + '?view=landing&minAge=7&session=' + result.undated);
+      await dashboard.waitForFunction(() => document.querySelector('.destination-table-wrap,.landing-intelligence .empty'));
+      assert.match(await dashboard.$eval('.landing-intelligence .empty', el => el.textContent), /excludes all 2 otherwise matching ads because their launch dates/);
+      assert.equal(new URL(dashboard.url()).searchParams.get('minAge'), '7');
+      await dashboard.click('#resetFilters');
+      await dashboard.waitForSelector('.destination-link');
+      assert.equal(await dashboard.$eval('.destination-link', el => el.href), wanted);
+      assert.equal(await dashboard.$eval('[name=minAge]', el => el.value), '');
+      assert.equal(await dashboard.$eval('[name=maxAge]', el => el.value), '');
+      await dashboard.click('tr[data-destination-group] button:first-child');
+      await dashboard.waitForSelector('.creative');
+      assert.equal((await sampleCounts(dashboard))['Matching ads'], '2');
+      await dashboard.goto(base + '?view=top-ads&session=' + result.full);
+      await dashboard.waitForSelector('.library-number');
+      assert.equal((await dashboard.$$('.library-number')).length, 5);
+      await dashboard.goto(base + '?view=trends&session=' + result.full);
+      await dashboard.waitForSelector('.intel-plot');
+      assert.ok(await dashboard.$('.intel-calendar'));
+    });
+  });
+
   await run('Research background: Landing Pages link exact destinations without linking aggregates', async () => {
     await withBrowser(async (browser) => {
       const { worker, id } = await startExtension(browser);

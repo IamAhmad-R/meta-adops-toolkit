@@ -874,7 +874,10 @@ function reportRows(data, now = Date.now()) {
   const counts = topAds() ? (baseCache.counts ??= minimumAgeCounts(baseCache.candidates)) : null;
   const windows = baseCache.windows ??= ageWindowCounts(baseCache.candidates);
   const undated = topAds() ? (baseCache.undated ??= baseCache.candidates.reduce((sum, { age }) => sum + Number(age === null), 0)) : 0;
-  return { entries, range, counts, windows, undated, active: baseCache.active };
+  const ageExcludedUndated = state.view === 'landing' && !entries.length && unknownLaunch !== '1' &&
+    (range.minimum !== null || range.maximum !== null) && baseCache.candidates.length > 0 &&
+    baseCache.candidates.every(({ age }) => age === null) ? baseCache.candidates.length : 0;
+  return { entries, range, counts, windows, undated, ageExcludedUndated, active: baseCache.active };
 }
 
 function paintFilterStatus(range) {
@@ -938,7 +941,7 @@ function render() {
   }
   const data = state.data;
   const now = Date.now();
-  const { entries, range, counts, windows, undated, active } = reportRows(data, now);
+  const { entries, range, counts, windows, undated, ageExcludedUndated, active } = reportRows(data, now);
   const filtered = entries.map(({ row }) => row);
   if (windows !== lastWindowCounts) {
     populateAgeWindows(windows);
@@ -957,7 +960,7 @@ function render() {
     $('sample').append(selected);
   }
   const callbacks = {
-    render, notice, drill, setFilter, comparison: comparePanel, entries, undated, now, navigate: changeView,
+    render, notice, drill, setFilter, comparison: comparePanel, entries, undated, ageExcludedUndated, now, navigate: changeView,
     filterAge: (min, max) => {
       const minimum = Math.max(min, range.minimum ?? 0);
       const maximum = Math.min(max ?? Infinity, range.maximum ?? Infinity);

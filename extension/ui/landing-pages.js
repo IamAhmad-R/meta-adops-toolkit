@@ -185,7 +185,11 @@ export function landingPages(entries, callbacks) {
     exportButton.disabled = !groups.length && !missing;
     count.textContent = `${number(groups.length)} ranked groups · Page ${number(page)} of ${number(pages)}${missing ? ' · 1 unranked group' : ''}`;
     if (!groups.length && !missing) {
-      results.replaceChildren(el('p', 'No destination groups match these filters.', { class: 'empty' }));
+      const undated = callbacks.ageExcludedUndated;
+      const message = undated ?
+        `The ad age filter excludes all ${number(undated)} otherwise matching ${undated === 1 ? 'ad because its launch date is' : 'ads because their launch dates are'} unavailable or invalid. Clear the age filter to check their destinations.` :
+        'No destination groups match these filters.';
+      results.replaceChildren(el('p', message, { class: 'empty' }));
       return;
     }
     const wrap = el('div', null, { class: 'table-wrap destination-table-wrap', role: 'region', tabindex: 0, 'aria-label': 'Destination group rankings' });

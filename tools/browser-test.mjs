@@ -462,6 +462,7 @@ async function waitForSelection(page, text) {
 }
 
 async function run(name, task) {
+  if (process.argv.includes('--research-metadata') && !name.startsWith('Research metadata:')) return;
   if (process.argv.includes('--research-background') && !name.startsWith('Research background:')) return;
   if (process.argv.includes('--downloader') && !name.startsWith('Ads Library downloader:')) return;
   if (process.argv.includes('--downloader-position') && !name.startsWith('Ads Library downloader: card layering')) return;
