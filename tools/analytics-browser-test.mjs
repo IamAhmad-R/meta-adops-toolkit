@@ -834,10 +834,14 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
             }
             return progress && progress.status !== 'collecting';
           }, 'the slow native pagination fixture to finish', 320000);
-        } else {
-          await until(() => dashboard.evaluate(() => document.querySelector('#navigation [aria-current=page]')?.textContent === 'Overview' &&
-            Boolean(document.querySelector('.sample-head'))), 'native loading fixture finishes with source visible', 55000);
         }
+        await until(() => dashboard.evaluate(() => [...document.querySelectorAll('#report button')]
+          .some((node) => node.textContent === 'Open saved report')), 'native loading fixture finishes with source visible', 55000);
+        assert.equal(await source.evaluate(() => document.hidden), false);
+        assert.equal(new URL(dashboard.url()).searchParams.get('view'), 'import');
+        await dashboard.evaluate(() => [...document.querySelectorAll('#report button')]
+          .find((node) => node.textContent === 'Open saved report').click());
+        await dashboard.waitForFunction(() => document.querySelector('#navigation [aria-current=page]')?.textContent === 'Overview');
         const actual = await dashboard.evaluate(async () => {
           const { listSessions, readSession } = await import('../src/analytics/database.js');
           const [session] = await listSessions();
