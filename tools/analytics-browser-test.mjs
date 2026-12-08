@@ -425,6 +425,7 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
         await dashboard.waitForFunction(() => document.getElementById('sourceTab')?.value);
         await dashboard.click('#collectionDiagnostics');
         await dashboard.click('#report button.primary');
+        await source.bringToFront();
         const progress = await until(async () => {
           const value = await worker.evaluate(async (sourceId) => {
             const key = 'researchProgress:' + sourceId;
@@ -583,8 +584,10 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
         else if (url.startsWith('chrome-extension://')) request.continue().catch(() => {});
         else request.abort().catch(() => {});
       });
-      await dashboard.waitForFunction(() => document.querySelector('#navigation [aria-current=page]')?.textContent === 'Overview' &&
-        Boolean(document.querySelector('.metrics')), { timeout: 60000 });
+      await tab.bringToFront();
+      await until(() => dashboard.evaluate(() => document.querySelector('#navigation [aria-current=page]')?.textContent === 'Overview' &&
+        Boolean(document.querySelector('.metrics'))), 'native scroll fixture finishes with source visible', 60000);
+      await dashboard.bringToFront();
       assert.match(await dashboard.title(), /Meta AdOps Toolkit/);
       assert.equal(await dashboard.$eval('#navigation [aria-current=page]', (node) => node.textContent), 'Overview');
       const sample = await sampleCounts(dashboard);
@@ -822,8 +825,8 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
             return progress && progress.status !== 'collecting';
           }, 'the slow native pagination fixture to finish', 320000);
         } else {
-          await dashboard.waitForFunction(() => document.querySelector('#navigation [aria-current=page]')?.textContent === 'Overview' &&
-            Boolean(document.querySelector('.sample-head')), { timeout: 55000 });
+          await until(() => dashboard.evaluate(() => document.querySelector('#navigation [aria-current=page]')?.textContent === 'Overview' &&
+            Boolean(document.querySelector('.sample-head'))), 'native loading fixture finishes with source visible', 55000);
         }
         const actual = await dashboard.evaluate(async () => {
           const { listSessions, readSession } = await import('../src/analytics/database.js');
