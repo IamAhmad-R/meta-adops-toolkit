@@ -2,7 +2,7 @@
 
 **Creative Operations, Account Utilities & Ad Intelligence**
 
-## v2.8.0
+## Current v2.8 visual system
 
 This release keeps the local variable Plus Jakarta Sans WOFF2 (weights 200–800), product marks, tool layouts and compact controls. The guidance in this section applies to the current v2.8 visual system.
 
@@ -12,18 +12,28 @@ This release keeps the local variable Plus Jakarta Sans WOFF2 (weights 200–800
 | Surface | #FFFFFF | #232323 |
 | Raised | #F3F3EE | #2D2D2D |
 | Text | #191919 | #F5F5F3 |
-| Muted text | #5D5E56 | #BDBDB5 |
+| Muted text | #50534A | #D0D0C4 |
 | Field edge | #787A70 | #94948A |
-| Text accent | #404D21 | #DDF58C |
-| Focus | #56642F | #DDF58C |
-| Primary action with #191919 text | #DDF58C | #DDF58C |
+| Text accent | #374816 | #CFEB52 |
+| Focus | #556B18 | #CFEB52 |
+| Primary action with #191919 text | #CFEB52 | #CFEB52 |
 | Confirmed/success | #14623D | #83D9A2 |
 | Warning/partial | #80520B | #F4C370 |
 | Error/destructive | #AB2E32 | #FF9595 |
 
 The light canvas uses faint warm-neutral and lavender ambient gradients. The dark canvas uses a neutral charcoal gradient. White or charcoal surfaces carry routine operational content. Colored summary cards identify session collection, matching reported-active ads, and verified advertisers among matching records. The selected navigation uses a visible accent and retains its text and selected state. Controls keep residual borders and visible keyboard focus. Dark theme preserves text contrast on the shared lime actions with the same dark foreground as light theme.
 
-Format colors are invariant across themes and sorting. Image is butter yellow **#F4E18D**, Video is lavender **#DCD5EF**, Carousel is mint **#B7DCD0**, Mixed is soft blue **#BDDBF2**, and Other or unknown is neutral gray **#B6B6AF**. Donut arcs, legends, Trends format stacks, badges and the selected media filter share this mapping. Accessible names and accompanying text carry category and value. Launch bars use a single lavender series with a darker light-theme value for contrast. Longevity assigns fixed colors to age bands, and advertiser rank bars use one restrained mint series. Green detection and completion, amber warnings and red errors retain their delivery and operational meanings.
+Semantic format colors stay stable within a theme and across all reports. The same swatches drive donut arcs, legends, Trends stacks, comparative bars, badges and the selected media filter.
+
+| Category | Light | Dark |
+| --- | --- | --- |
+| Image | #B08D30 | #C5A13B |
+| Video | #9175C4 | #9175C4 |
+| Carousel | #4F9C82 | #4F9C82 |
+| Mixed | #528CB8 | #528CB8 |
+| Other or unknown | #777B75 | #777B75 |
+
+Light-theme gold is deeper so the arc remains distinct against white. Percentage labels on the colored stacks use #0C0D0B. The seven longevity roles stay gray, lavender, violet, deeper violet, gold, mint and lime. Advertiser bars use #2D8767 in light and #60BEA0 in dark. Launch bars use #7754AB and #B69AE8 respectively. Green detection and completion, amber warnings and red errors retain their existing meanings.
 
 The popup and injected sidebar reuse shared tokens. The Column Preset toolbar/Reporting Desk and the vendored download controls use equivalent tokens in their isolated shadow roots. The vendored host control still follows the browser color scheme. Gallery media and operational thumbnails preserve the image aspect ratio with containment. Top Ads remains a dense table with separately scrollable results.
 

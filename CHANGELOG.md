@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.8.3
+
+- Restore day-first Meta launch dates and preserve visible date ranges across nested card markup.
+- Explain when an age filter excludes every otherwise matching Landing Pages record because launch dates are unavailable.
+- Strengthen format, age-band, advertiser, navigation and control colors while keeping chart and report behavior. See the [release notes](docs/release-v2.8.3.md).
+
 ## v2.8.2
 
 - Continue Ad Library collection when a background tab still renders ads. If rendering stalls while the source is hidden, retain saved ads and resume when the user returns before the safety deadline.
