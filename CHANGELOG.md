@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.8.1
+
+- Keep eligible ads from the active Meta search while preserving each ad’s captured advertiser identity. Recognize Library ID labels split across page elements.
+- Keep Creative Downloader buttons on their own cards and behind native sticky controls, including when Meta reuses a card.
+- Preserve Top Ads scroll on ordinary updates. Start minimum and maximum age blank, with independent bounds and working quick presets.
+- See the [release notes](docs/release-v2.8.1.md) for verification and compatibility details.
+
 ## v2.8.0
 
 - Updated the workspace palette and clarified collected, matching, verified and unavailable research counts.
