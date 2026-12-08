@@ -334,6 +334,7 @@ Deliberate patches:
 5. Partial-success state is an amber **Partial** warning, not the red error state.
    Red means no file was verified saved.
 6. The updater ZIP reader normalizes `Compress-Archive` backslashes to `/`.
+7. The inline control is positioned against its rendered, per-card box, with a local stacking context below native sticky search, filters and navigation. The settings launcher remains a separate fixed control. Reject wrapper boxes that cannot anchor an overlay. A mutation/interval pass reconciles removed hosts and changed Library IDs, and click-time ID validation closes the interval where Meta has already repurposed the card. Unmount restores the inline properties the control owns.
 
 The downloader keeps its own local-storage keys:
 
@@ -569,6 +570,8 @@ Preserve published tags and assets and never rewrite `main`. Prefer a Git revert
 
 Project-specific operating instructions, permanent engineering rules and rolling current state live in [AGENTS.md](AGENTS.md). Preserve those rules and the detailed contracts in this master.
 
+Visual redesigns must preserve verified behavioral contracts. Screenshot comparisons alone are insufficient. Check hit testing at native sticky and content-layer intersections, ownership after remount/recycling, keyboard and pointer actions, viewport and internal scroll, data scope and persistence. Compare immutable published runtime ZIPs with the actual candidate, and distinguish signed-in production, signed-out public, fixture and source-only evidence.
+
 ---
 
 ## 7. Known limits and follow-ups
@@ -654,6 +657,16 @@ docs/
 # Chronological development history
 
 Newest first. The following is the complete migrated session record. References in historical prose to former filenames are retained as historical facts, and are superseded by AGENTS.md's current policy. The old file is recoverable in Git at `034016bb31981924fcc252489a7a0b86d7671be1`.
+
+## 2026-12-08 (PKT) — Functional parity and Creative Downloader positioning
+
+- The owner reported download buttons appearing over the sticky Meta Ad Library search while scrolling and asked for a parity audit of all changed runtime surfaces. Compared published v2.7.1 (104 runtime files), v2.8.0 (107) and the current candidate. The ZIPs have 20 changed runtime paths between the two published versions. The parity matrix classifies each and documents the related workflow evidence. The two published research readers are byte-identical. Only eight runtime paths differ between the final candidate and v2.8.0.
+- Reproduced the overlay on the exact public advertiser URL in v2.7.1 and v2.8.0 at vertical scroll 435 CSS px. All 29 buttons had the correct offset parent. Three first-row controls still received pointer hits over native search at y=65–95 because the absolute host used `z-index:2147483000` and the card had no isolating stacking context. The original published downloader in v1.8.1 reproduces the same current-markup overlap. Its introduction commit already uses that same z-index. No earlier working downloader baseline on this markup could be established. The v2.8.0 palette change left the positioning code as it was.
+- The localized vendor content-script fix contains the overlay layer in a rendered card. It reconciles an absent host or changed Library ID, ignores non-box wrappers, and checks ownership at click time before building a payload. The existing style and job flow remain, including the floating launcher, download settings, partial success and safe navigation. Moving controls to a global fixed layer or adding scroll-time pixel offsets would keep the original stacking/ownership problem and was unnecessary. Regression cases cover native sticky priority in both themes, card recycling before the observer runs, a removed host, layout-less wrappers, cleanup and image/video/carousel jobs. Run `npm run test:browser -- --downloader`.
+- The candidate kept all 29 control roots local and had zero native-input overlaps at nine matched vertical positions, including the previously failing scroll, in both browser color-scheme settings. The public guest surface itself stayed light. Chromium downloaded a verified PNG, MP4 and five PNG carousel files in individual mode. Only screenshot and file-type/hash evidence is in the review ZIP. The source profile was disposable and public. The supplied brief referred to an owner screenshot that was not available in the attachment, so the public reproduction supplied the before/after evidence.
+- Re-ran research with final extracted runtime `fcf13751a21d49b2c6b4109a61155740dcd93c16`. At limit 100 the advertiser run reconciled 29 rendered/discovered/normalized/eligible/saved/displayed (16 Image, 11 Video, 2 Carousel). The keyword run reconciled all 29 (17 Image, 12 Video). The site estimated about 1,800 and 2,100 respectively and stalled after one rendered batch in roughly 18.5–18.8 seconds. Both sessions stayed partial. No authenticated profile was available, so live continuation and the 500/1,000 live targets are unverified. Those dataset sizes were covered by automated fixtures. The collector diagnostic fingerprint covers its own research build and stays the same after the separate downloader fix.
+- The final extracted package passed 35 Chromium checks, including the existing 34 and the new downloader regression. Static, unit, brand/tracking, chart and Landing Pages verification also passed. Matched tests against all three builds verified sorted Ad Copy/Headline counts and exact Gallery IDs, advertiser grouping and Gallery navigation, saved CSV/open, and saved-sample reconciliation. Chart and Landing Pages checks covered both themes at 1280/1440/1920, and table/research fixture checks used 100/500/1,000 records.
+- The candidate is packaged separately from the evidence archive. Its 107 files match `fcf1375` byte-for-byte. The 369,797-byte ZIP SHA-256 is `13cffdda84af7cec307d33a27ee687900c884be504db34cb9065308240a2534d`. The controlled v2.8.0 updater installed and verified all 107 with test release metadata. No existing profile was changed, no live Meta writes were made and v2.8.0 is still the latest public release. Keep candidate publication approval pending.
 
 ## 2026-12-08 (PKT) — v2.8.1 research and Top Ads hotfix candidate
 
