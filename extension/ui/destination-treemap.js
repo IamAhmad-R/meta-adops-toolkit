@@ -225,7 +225,7 @@ export function destinationVisualization({ total, unavailable, searchLabel, dril
     displayed = visible;
     focusIndex = 0;
     tiles = visible.map((group, index) => {
-      const count = `${number.format(group.entries.length)} ads`;
+      const count = `${number.format(group.entries.length)} ${group.entries.length === 1 ? "ad" : "ads"}`;
       const share = chartPercent(group.entries.length, total);
       const tile = el('div', null, { class: 'destination-tile', 'data-tile': index, 'data-page-type': typeFor(group) });
       const control = el('button', null, { type: 'button', class: 'destination-tile-action', tabindex: index ? -1 : 0,

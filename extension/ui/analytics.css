@@ -941,6 +941,7 @@ meter[data-duration]::-webkit-meter-optimum-value {
 .destination-tile:not([data-size="large"]) :is(.destination-tile-type, .destination-tile-link) { display: none; }
 .destination-tile[data-size="large"] .destination-tile-action { padding-right: 28px; }
 .destination-tile[data-size="large"] strong { font-size: 14px; }
+.workspace .destination-tile[data-size="medium"] .destination-tile-action { gap: 1px; padding-block: 2px; }
 .destination-tile[data-size="medium"] .destination-tile-action b { font-size: 11px; }
 .destination-tile[data-size="small"] .destination-tile-action { padding: 0 3px; }
 .destination-tile[data-size="small"] :is(strong, b), .destination-tile[data-size="tiny"] .destination-tile-action > * { display: none; }
