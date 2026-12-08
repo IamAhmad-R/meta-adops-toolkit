@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.8.2
+
+- Continue Ad Library collection when a background tab still renders ads. If rendering stalls while the source is hidden, retain saved ads and resume when the user returns before the safety deadline.
+- Probe a quiet reader before reconnecting and preserve the request and exact ads across recovery.
+- Open full normalized destinations directly from the Landing Pages ranking. See the [release notes](docs/release-v2.8.2.md).
+
 ## v2.8.1
 
 - Keep eligible ads from the active Meta search while preserving each ad’s captured advertiser identity. Recognize Library ID labels split across page elements.
