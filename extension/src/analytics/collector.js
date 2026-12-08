@@ -5,13 +5,17 @@ import { normalizeAd, validLimit } from './normalize.js';
 const BATCH = 50;
 const yieldToUI = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-export async function collectFile({ input, context, limit, getStatus, onProgress }) {
+export async function collectFile({ input, context, limit, getStatus, onProgress, onBatch }) {
   if (!validLimit(limit) || !libraryContext(context?.url)) throw new Error('Select a valid Ad Library search and collection limit.');
   if (input.context && !sameSearch(context, libraryContext(input.context))) {
     throw new Error('The source search in this file differs from the selected search.');
   }
   const id = crypto.randomUUID();
   const provenance = input.provenance;
+  // The dashboard supplies the bound source URL only for a live reader. Meta
+  // may include partnership ads or an alternate Page identity in that search.
+  // Keep the card's own Page ID and use the verified search for membership.
+  const renderedSearch = provenance === 'rendered-card' && Boolean(input.context);
   const source = provenance === 'rendered-card' ? 'loaded cards' :
     provenance === 'pasted-text' ? 'pasted selection' : 'supplied file';
   return navigator.locks.request(runLock(id), async () => {
@@ -37,16 +41,21 @@ export async function collectFile({ input, context, limit, getStatus, onProgress
           if (interrupted) return await stop(interrupted.status, interrupted.reason);
           if (offset === 0 && session.count + batch.length < limit) input.prepareNext?.();
           const normStarted = performance.now();
-          const records = batch.slice(offset, offset + BATCH)
+          const sourceRows = batch.slice(offset, offset + BATCH);
+          const normalized = sourceRows
             .map((raw) => normalizeAd(raw, provenance ||
-              (raw?.page_id || raw?.ad_creative_bodies ? 'api-shaped-file' : 'user-file')))
-            .filter((ad) => ad && (context.type !== 'advertiser' || ad.pageId === context.pageId));
+              (raw?.page_id || raw?.ad_creative_bodies ? 'api-shaped-file' : 'user-file'))).filter(Boolean);
+          const records = context.type === 'advertiser' && !renderedSearch ?
+            normalized.filter((ad) => ad.pageId === context.pageId) : normalized;
           timings.normalizeMs += performance.now() - normStarted;
           const writing = performance.now();
           const progress = await appendBatch(id, records);
           timings.writeMs += performance.now() - writing;
           if (!progress) throw new Error('The research session is no longer accepting records.');
           session = progress.session;
+          if (onBatch) onBatch({
+            received: sourceRows.length, normalized: normalized.length, eligible: records.length, saved: progress.added.length,
+          });
           await onProgress(session, progress.added, timings);
           if (session.count === limit) {
             const interrupted = await getStatus();

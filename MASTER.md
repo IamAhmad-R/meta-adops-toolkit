@@ -3,7 +3,7 @@
 - **Project** Meta AdOps Toolkit
 - **Repository** `IamAhmad-R/meta-adops-toolkit`
 - **Local Windows checkout** `D:\opencode\meta-ads-ops-toolkit`
-- **Current source version** `v2.8.0`. The Ads Library content build marker is `2.8.0`.
+- **Current source version** `v2.8.1` local hotfix candidate. The Ads Library content build marker is `2.8.1`.
 - **Latest published version and tag** [v2.8.0](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.8.0), published 2026-12-07 at 20:18:13 UTC (December 8 at 01:18:13 PKT).
 - **Tagged release commit** `f2ba932c5b3ac493a406566a4db230c8eb21eb33`.
 - **Production assets** [ZIP](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.8.0/meta-adops-toolkit-2.8.0.zip) · [SHA-256 sidecar](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/download/v2.8.0/meta-adops-toolkit-2.8.0.zip.sha256).
@@ -356,6 +356,10 @@ The v2.7.0 overview measures collection coverage against the requested limit. Fo
 
 Card lookup uses an element-identity rejection cache for each synchronous mutation flush or full reconciliation. It reuses only oversized-text and multiple-distinct-ID rejections. The reader discards the cache before yielding to Meta, so a later scan rechecks reused or replaced containers. Opt-in diagnostics count ancestor text reads and cache hits. Run `node tools/browser-test.mjs --research-boundary-benchmark` for an isolated growing-grid comparison against `f2935d9`.
 
+**Live search scope.** Meta can include cards from an alternate captured sponsor Page or partnership in an advertiser-scoped search. The dashboard binds the reader to the exact source URL and checks it during import. For this trusted rendered source, the source search establishes membership and the row keeps its own captured advertiser identity. For JSON and pasted imports, a selected advertiser still requires an exact matching Page ID. Shared Page ID report filters and distinct-advertiser counts remain strict. Treat any mismatch as separate evidence from Library ID recognition. Opt-in diagnostics separate received, normalized, eligible and saved counts.
+
+**Top Ads state.** The two age bounds are visually and semantically empty by default. All clears both. Quick minimum presets apply only the lower bound, and manually entered zero remains explicit. An invalid draft retains the last applied range. The existing ranking scroll region stays connected across same-session updates. Unrelated research notifications refresh the session chooser without replacing Top Ads. Ranking changes update rows inside the existing region. Explicit pagination starts the new table page at its first row.
+
 ### 2.6 Ads Manager account utilities
 
 The Ads Manager sidebar and popup launch `ui/account-tools.html` with a verified source tab. **Active Budget Calculator** pins the account ID, reads account metadata and paginates the campaign and ad set edges with Graph GETs, and totals verified configured budgets in Meta currency units. ABO and CBO, daily and lifetime, and partial or unclassified results remain distinct.
@@ -650,6 +654,14 @@ docs/
 # Chronological development history
 
 Newest first. The following is the complete migrated session record. References in historical prose to former filenames are retained as historical facts, and are superseded by AGENTS.md's current policy. The old file is recoverable in Git at `034016bb31981924fcc252489a7a0b86d7671be1`.
+
+## 2026-12-08 (PKT) — v2.8.1 research and Top Ads hotfix candidate
+
+- The owner reported nine video ads after scrolling past many ads on a live Meta advertiser search. The v2.7.1 and v2.8.0 reader Git objects were identical (`215ef2261afcf000332e19379921f592a2bcd555`). The live investigation used the exact supplied public search in matched headed guest Chrome profiles, with the downloader on, a 1440 × 1000 viewport and a limit of 100. Extension profile storage remained isolated.
+- Both published builds saw and discovered the same 29 IDs, then saved and displayed just one video. The reader emitted 28 additional rows whose sponsor links identified another Page ID. A partnership row used the search Page ID and passed. An instrumented run normalized all 29, then rejected 28 at the advertiser scope check. This put the loss between normalization and IndexedDB, rather than in DOM scanning, media classification, deduplication or dashboard filters. Meta did not render a second batch during these guest runs.
+- Bound the live input to the verified source URL. The search establishes membership and each observation retains the sponsor Page ID captured on its own card. Keep strict Page-ID checks on file and pasted imports and report filters. Added intake diagnostics. The separate split-label fixture proved both published readers could miss images and carousels there, but the 29 inspected live labels all used single-node prefixes. Bounded split-label recovery addresses this separate gap and retains existing multi-ID/hidden-card guards.
+- The age fields already had empty values but CSS-visible placeholder text suggested 0 and an upper default. Removed the placeholders, distinguished explicit zero from All, and exercised shared reset, quick-minimum, unbounded, invalid and cross-report behavior. In Top Ads, sorting and unrelated saved-session notifications replaced the scroll container. The browser reproduction reset its inner vertical and horizontal positions from 250/160 to 0/0. The hotfix retains that container, ignores unrelated row refreshes and preserves the current table page on same-session background updates. Explicit pagination can start the table page at the top. Fixture coverage uses delayed thumbnails and 100, 500 and 1,000 saved ads.
+- On the exact live public advertiser search, v2.8.1 saved and displayed all 29 discovered ads: 16 images, 11 videos and 2 carousels. The public keyword run also reconciled all 29 IDs (17 images, 12 videos). Both retained partial status when Meta stopped rendering. These guest sessions did not reproduce the owner's exact nine-video count or exercise their authenticated profile. The package is an isolated candidate and requires publication approval.
 
 ## 2026-12-08 (PKT) — Final AGENTS + MASTER consolidation
 

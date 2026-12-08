@@ -37,6 +37,7 @@ let selection = 0;
 let baseCache;
 let lastWindowCounts;
 let lastCollectionDiagnostic;
+let ranking;
 function diagnosticDownload(diagnostic) {
   return safeButton('Export collection diagnostics', async () => {
     saveFile('meta-adops-collection-diagnostics.json', JSON.stringify(await diagnostic.report(), null, 2), 'application/json');
@@ -64,7 +65,7 @@ function paintAge(range, counts) {
   ageButtons.forEach((button, index) => {
     const value = QUICK_MINIMUM_AGES[index];
     if (counts) button.textContent = `${value === null ? 'All ages' : value + '+ days'} (${number(counts[index])})`;
-    button.setAttribute('aria-pressed', String(!unknown && maximum === null && (minimum === value || (value === null && minimum === 0))));
+    button.setAttribute('aria-pressed', String(!unknown && maximum === null && minimum === value));
   });
 }
 
@@ -163,6 +164,7 @@ function changeView(view, preserveDrill = false) {
     return;
   }
   state.view = view;
+  ranking = null;
   state.page = 1;
   if (!preserveDrill) state.drill = null;
   notice('');
@@ -184,12 +186,16 @@ $('newResearch').onclick = (event) => { event.preventDefault(); changeView('impo
 
 globalThis.AdOpsAppearance.bind($('theme'), errorNotice);
 
+function renderSessionChoices() {
+  options(control('session'), state.saved.map((item) => [item.id, item.name || searchLabel(item.context)]));
+  control('session').value = state.data?.session.id || '';
+}
+
 function renderFilterChoices() {
   const rows = state.data?.rows || [];
   const list = (field) => [...new Set(rows.flatMap(({ ad }) => ad[field] || []))]
     .sort((a, b) => a.localeCompare(b)).map((item) => [item, item]);
-  options(control('session'), state.saved.map((item) => [item.id, item.name || searchLabel(item.context)]));
-  control('session').value = state.data?.session.id || '';
+  renderSessionChoices();
   options(control('advertiser'), [['', 'All advertisers'], ...advertisers(rows).map((group) => [group.id, group.label])]);
   options(control('media'), [['', 'All media'], ...MEDIA.map((kind) => [kind, kind])]);
   options(control('platform'), [['', 'All platforms'], ...list('platforms')]);
@@ -209,25 +215,36 @@ function renderFilterChoices() {
   for (const label of filters.querySelectorAll('[data-custom]')) label.hidden = state.filter.preset !== 'custom';
 }
 
-async function selectSession(id, reset = false) {
+async function selectSession(id, reset = false, background = false) {
   const request = ++selection;
   const data = id ? await readSession(id) : null;
   if (request !== selection || !state.enabled || state.importing) return;
+  const sameRanking = background && topAds() && data && state.data?.session.id === id;
+  if (sameRanking && JSON.stringify(state.data.session) === JSON.stringify(data.session)) {
+    renderSessionChoices();
+    return;
+  }
+  // Saved observations are append-only within a session. A metadata edit does
+  // not invalidate the visible ranked rows.
+  if (sameRanking && state.data.session.count === data.session.count) data.rows = state.data.rows;
   state.data = data;
   if (reset) { state.filter = {}; state.ageDraft = null; }
-  state.drill = null;
-  state.page = 1;
+  if (!sameRanking) {
+    state.drill = null;
+    state.page = 1;
+    ranking = null;
+  }
   renderFilterChoices();
   setUrl();
   render();
 }
 
-async function refreshSaved(id = state.data?.session.id) {
+async function refreshSaved(id = state.data?.session.id, background = false) {
   if (!state.enabled || state.importing) return;
   state.saved = await listSessions();
   if (state.importing) return;
   const next = state.saved.some((item) => item.id === id) ? id : state.saved[0]?.id;
-  await selectSession(next);
+  await selectSession(next, false, background);
 }
 
 function changeFilters(event) {
@@ -677,7 +694,7 @@ function importView() {
             const wait = clock.next(performance.now()).waitMs;
             if (wait) readAhead = activateSource().then(() => reader.next(wait, false));
           };
-          input = { ...first, startedAt, records: first.records || [], provenance: 'rendered-card', prepareNext, loadMore: async () => {
+          input = { ...first, context: sourceTab.url, startedAt, records: first.records || [], provenance: 'rendered-card', prepareNext, loadMore: async () => {
             if (latest?.count > lastCount) {
               lastCount = latest.count;
               clock.progressed(performance.now(), batchMs);
@@ -732,7 +749,8 @@ function importView() {
           return null;
         };
         if (!cancelled && !state.enabled) throw new Error('Ad Library Intelligence is disabled.');
-        const result = await collectFile({ input, context, limit: count, getStatus, onProgress: async (session, added, timings) => {
+        const onBatch = diagnostic ? (counts) => diagnostic.record({ kind: 'intake', ...counts }) : undefined;
+        const result = await collectFile({ input, context, limit: count, getStatus, onBatch, onProgress: async (session, added, timings) => {
           const publishStarted = profile ? performance.now() : 0;
           latest = session;
           rows.push(...added);
@@ -742,6 +760,11 @@ function importView() {
           const final = session.status !== 'collecting';
           if (final && diagnostic) {
             diagnostic.session = session.id;
+            const formats = Object.create(null);
+            for (const { ad } of rows) formats[ad.mediaType] = (formats[ad.mediaType] || 0) + 1;
+            diagnostic.record({ kind: 'review-counts', reportedCount: session.reportedCount ?? null,
+              reportedCountApproximate: session.reportedCountApproximate, saved: session.count,
+              overviewCount: rows.length, formats });
             diagnostic.stop(session.status, session.reason, nativeTimings);
           }
           if (live) {
@@ -890,7 +913,6 @@ function render() {
   $('advancedAgeFilters').hidden = topAds();
   $('quickAges').hidden = !topAds();
   control('active').value = displayedStatus();
-  control('minAge').placeholder = topAds() ? '0 days' : 'Any age';
   $('newResearch').hidden = !state.enabled;
   report.setAttribute('aria-busy', 'false');
   if (!state.enabled) {
@@ -930,7 +952,7 @@ function render() {
     selected.append(el('small', 'Selection applies to this open report. Clear it to show all ads matching your filters.'));
     $('sample').append(selected);
   }
-  report.replaceChildren(reportView(state.view, filtered, data.session, state, {
+  const callbacks = {
     render, notice, drill, setFilter, comparison: comparePanel, entries, undated, now, navigate: changeView,
     filterAge: (min, max) => {
       const minimum = Math.max(min, range.minimum ?? 0);
@@ -948,10 +970,15 @@ function render() {
     exportRanking: (rows) => saveFile(`meta-adops-top-ads-${data.session.id}.csv`, researchCsv({ session: data.session, rows }),
       'text/csv;charset=utf-8'),
     clearDrill: () => { state.drill = null; state.page = 1; render(); },
-  }));
+    keepRanking: (panel, update) => { ranking = { panel, update }; },
+  };
+  if (topAds() && ranking?.panel.parentElement === report) ranking.update(callbacks);
+  else report.replaceChildren(reportView(state.view, filtered, data.session, state, callbacks));
 }
 
-requests.onmessage = () => { if (state.view !== 'import') refreshSaved().catch(errorNotice); };
+requests.onmessage = () => {
+  if (state.view !== 'import') refreshSaved(state.data?.session.id, true).catch(errorNotice);
+};
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'sync' || !changes.adLibraryIntelligence) return;
   state.enabled = changes.adLibraryIntelligence.newValue !== false;

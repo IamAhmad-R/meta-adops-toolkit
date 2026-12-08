@@ -1169,6 +1169,187 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       });
     });
   });
+  await run('Research hotfix detects split Library ID labels across creative formats', async () => {
+    const published = process.env.AMH_HOTFIX_BASELINE;
+    await withBrowser(async (browser) => {
+      const { id, worker } = await startExtension(browser);
+      const advertiser = SOURCE.replace('q=outdoor+lighting', 'view_all_page_id=7654321');
+      for (const [url, alternateIdentity] of [[SOURCE, false], [advertiser, false], [advertiser, true]]) {
+        const ids = Array.from({ length: alternateIdentity ? 29 : 129 }, (_, i) => String(7100000000 + i));
+        const cards = ids.map((libraryId, index) => {
+          const label = alternateIdentity || index < 9 ? `Library ID: ${libraryId}` : index % 2 ?
+            `<span>Library</span><span> ID:</span><b>${libraryId}</b>` :
+            `<span>Library ID</span><span>:</span><b>${libraryId}</b>`;
+          const creative = index < (alternateIdentity ? 1 : 9) ? '<video width="120" height="90"></video>' :
+            index < (alternateIdentity ? 15 : 69) ? `<img width="120" height="90" src="${FIRST_PREVIEW}">` :
+            `<div aria-roledescription="carousel"><img width="120" height="90" src="${FIRST_PREVIEW}"></div>`;
+          const sponsor = alternateIdentity && index ? '9876543' : '7654321';
+          return `<article><div>${label}</div><a href="/profile.php?id=${sponsor}">Fixture Brand</a><div>Sponsored</div>${creative}</article>`;
+        }).join('');
+        const html = `<!doctype html><title>Ad Library collection fixture</title><main><h1>${ids.length} results</h1>${cards}
+          <article><div><span>Library</span><span> ID:</span><b hidden>7999999999</b></div></article>
+          <div role="status">No more results to show</div></main>`;
+        const downloader = !url.includes('view_all_page_id');
+        await worker.evaluate((enabled) => chrome.storage.sync.set({ adLibraryDownloader: enabled }), downloader);
+        const source = await browser.newPage();
+        await serveFixture(source, html, url, { navHost: 'https://www.facebook.com/', assets: { [FIRST_PREVIEW]: image } });
+        const tabId = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url).id, url);
+        const dashboard = await browser.newPage();
+        await dashboard.goto(`chrome-extension://${id}/ui/analytics.html?view=overview`);
+        await source.bringToFront();
+        const result = await dashboard.evaluate(async ({ tabId, url }) => {
+          const { connectLibrary, collectionDiagnostics } = await import('../src/analytics/live-collection.js');
+          const { collectFile } = await import('../src/analytics/collector.js');
+          const { readSession } = await import('../src/analytics/database.js');
+          const { libraryContext } = await import('../src/core/context.js');
+          const { normalizeAd } = await import('../src/analytics/normalize.js');
+          const diagnostics = collectionDiagnostics(500);
+          const reader = connectLibrary(tabId, url, 500, (event) => diagnostics.record(event));
+          const found = [];
+          const intake = [];
+          let end;
+          try {
+            if ((await reader.ready).state !== 'ready') throw Error('Reader did not initialize');
+            for (let attempt = 0; attempt < 50; attempt++) {
+              end = await reader.next(2500);
+              found.push(...(end.records || []));
+              if (end.state === 'end') break;
+              if (!['cards', 'loading', 'idle'].includes(end.state)) throw Error(end.state);
+            }
+          } finally { reader.close(); }
+          const session = await collectFile({ input: { records: found, context: url, reportedCount: end.reportedCount, provenance: 'rendered-card' },
+            context: libraryContext(url), limit: 500, getStatus: async () => null,
+            onBatch: (event) => intake.push(event), onProgress: (session, added) => diagnostics.save(added) });
+          const { rows } = await readSession(session.id);
+          const media = {};
+          for (const { ad } of rows) media[ad.mediaType] = (media[ad.mediaType] || 0) + 1;
+          const unscoped = await collectFile({ input: { records: found, context: url },
+            context: libraryContext(url), limit: 500, getStatus: async () => null, onProgress() {} });
+          const trace = await diagnostics.report();
+          return { id: session.id, build: trace.build, ids: found.map((ad) => ad.id),
+            accepted: found.filter((ad) => normalizeAd(ad, 'rendered-card')).length,
+            saved: rows.map(({ ad }) => ad.id), pageIds: rows.map(({ ad }) => ad.pageId), manualCount: unscoped.count,
+            media, intake, discovered: trace.events
+              .filter(({ kind }) => kind === 'discovered').flatMap(({ ids }) => ids),
+            reported: end.reportedCount, stop: end.state, reason: session.reason, durationMs: end.timings.elapsedMs };
+        }, { tabId, url });
+        const encountered = published && !alternateIdentity ? ids.slice(0, 9) : ids;
+        const expected = published && alternateIdentity ? ids.slice(0, 1) : encountered;
+        assert.deepEqual(result.ids, encountered);
+        assert.deepEqual(result.saved, expected);
+        assert.equal(result.accepted, encountered.length);
+        const formats = alternateIdentity ? { Video: 1, Image: 14, Carousel: 14 } : { Video: 9, Image: 60, Carousel: 60 };
+        assert.deepEqual(result.media, published ? { Video: alternateIdentity ? 1 : 9 } : formats);
+        if (alternateIdentity) {
+          assert.equal(result.manualCount, 1);
+          assert.deepEqual(result.pageIds, expected.map((id, index) => index ? '9876543' : '7654321'));
+        }
+        assert.equal(result.reported, ids.length);
+        assert.equal(result.stop, 'end');
+        if (!published) {
+          assert.equal(result.intake.reduce((n, batch) => n + batch.normalized, 0), ids.length);
+          assert.deepEqual(result.discovered, ids);
+        }
+        await dashboard.goto(`chrome-extension://${id}/ui/analytics.html?view=overview&session=${result.id}`);
+        await dashboard.waitForSelector('.metrics');
+        assert.equal((await sampleCounts(dashboard))['Matching ads'], String(expected.length));
+        console.log('     split markers', JSON.stringify({ build: result.build, source: url.includes('view_all_page_id') ? 'advertiser' : 'keyword',
+          downloader, alternateIdentity, reported: result.reported, limit: 500, eligibleRendered: ids.length, found: result.ids.length,
+          normalized: result.accepted, saved: result.saved.length, displayed: expected.length,
+          media: result.media, durationMs: result.durationMs, stop: result.stop, reason: result.reason }));
+        await dashboard.close();
+        await source.close();
+      }
+    }, published || undefined);
+  });
+
+  await run('Research hotfix preserves Top Ads scroll across lazy media, sorting and background updates', async () => {
+    if (process.env.AMH_HOTFIX_BASELINE) return;
+    await withBrowser(async (browser) => {
+      const { id } = await startExtension(browser);
+      const page = await browser.newPage();
+      await page.setViewport({ width: 1280, height: 600 });
+      await page.setRequestInterception(true);
+      let releaseImages;
+      let held;
+      page.on('request', async (request) => {
+        if (request.url().startsWith(FIRST_PREVIEW + '?')) {
+          await held;
+          await request.respond({ status: 200, ...image }).catch(() => {});
+        } else if (request.url().startsWith('chrome-extension://')) {
+          await request.continue().catch(() => {});
+        } else await request.abort().catch(() => {});
+      });
+      const base = `chrome-extension://${id}/ui/analytics.html`;
+      const rank = '.longevity-table';
+      await page.goto(base);
+      const sessions = await page.evaluate(async ({ source, preview }) => {
+        const { collectFile } = await import('../src/analytics/collector.js');
+        const { libraryContext } = await import('../src/core/context.js');
+        const sessions = [];
+        for (const limit of [100, 500, 1000]) {
+          const records = Array.from({ length: limit }, (_, i) => ({
+            id: String(7200000000 + i), active: true, start: '2021-01-01',
+            headline: 'Fixture ' + i, mediaType: 'Image', assets: [{ type: 'Image', url: preview + '?' + i }],
+          }));
+          const session = await collectFile({ input: { records }, context: libraryContext(source), limit,
+            getStatus: async () => null, onProgress() {} });
+          sessions.push(session.id);
+        }
+        return sessions;
+      }, { source: SOURCE, preview: FIRST_PREVIEW });
+      for (const [index, session] of sessions.entries()) {
+        held = new Promise((resolve) => { releaseImages = resolve; });
+        await page.goto(`${base}?view=top-ads&session=${session}`);
+        await page.waitForSelector(rank);
+        const initial = await page.$eval(rank, (node) => {
+          window.testRankingViewport = node;
+          // Force horizontal overflow without changing runtime styles.
+          node.querySelector('table').style.minWidth = '1500px';
+          node.scrollTop = 250;
+          node.scrollLeft = 160;
+          scrollTo(0, 160);
+          return { inside: node.scrollTop, across: node.scrollLeft, page: scrollY };
+        });
+        assert.ok(initial.inside > 0 && initial.across > 0 && initial.page > 0);
+        const position = () => page.$eval(rank, (node) => ({
+          inside: node.scrollTop, across: node.scrollLeft, page: scrollY, same: node === window.testRankingViewport,
+        }));
+        releaseImages();
+        await page.waitForFunction(() => [...document.querySelectorAll('.longevity-preview img')]
+          .some((node) => node.loading === 'lazy' && node.complete && node.naturalWidth > 0));
+        assert.deepEqual(await position(), { ...initial, same: true });
+        await page.$eval('[aria-label="Sort ads"]', (node) => {
+          node.value = 'recent';
+          node.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        assert.deepEqual(await position(), { ...initial, same: true });
+        await page.evaluate(async (index) => {
+          const { createSession } = await import('../src/analytics/database.js');
+          await createSession({ id: 'background-' + index, name: 'New session fixture', count: 0, updatedAt: 1, status: 'completed' });
+          const channel = new BroadcastChannel('research-change');
+          channel.postMessage('updated');
+          channel.close();
+        }, index);
+        await page.waitForFunction((index) => [...document.querySelector('[name=session]').options]
+          .some((option) => option.value === 'background-' + index), {}, index);
+        assert.deepEqual(await position(), { ...initial, same: true });
+        await page.evaluate(async (id) => {
+          const { changeSession } = await import('../src/analytics/database.js');
+          await changeSession(id, { name: 'Renamed research fixture' });
+          const channel = new BroadcastChannel('research-change');
+          channel.postMessage('updated');
+          channel.close();
+        }, session);
+        await page.waitForFunction(() => document.getElementById('reportContext').textContent === 'Renamed research fixture');
+        assert.deepEqual(await position(), { ...initial, same: true });
+        await page.$eval('.longevity-pager button:last-child', (button) => button.click());
+        assert.equal((await position()).inside, 0);
+        assert.equal((await position()).across, initial.across);
+      }
+    });
+  });
+
   await run('Top Ads filters, previews, paging, and shared age state', async () => {
     await withBrowser(async (browser) => {
       const { id } = await startExtension(browser);
@@ -1241,6 +1422,14 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       assert.equal(await page.$eval('#title', (node) => node.textContent), 'Top Ads');
       assert.match(await page.$eval('#report h2', (node) => node.textContent), /Ad Longevity Ranking/);
       assert.doesNotMatch(await page.$eval('#report', (node) => node.textContent), /Exact supplied creative matches|Emerging candidates|Reported repetition/);
+      assert.deepEqual(await agesUI(), ['', '', 'all']);
+      assert.deepEqual(await page.$$eval('input[name=minAge], input[name=maxAge]', (fields) => fields.map((field) => field.placeholder)), ['', '']);
+      await setAge('maxAge', '14');
+      assert.deepEqual(await agesUI(), ['', '14', 'custom']);
+      await setAge('minAge', '0');
+      assert.deepEqual(await agesUI(), ['0', '14', 'custom']);
+      assert.equal(await page.$eval('#quickAges button:first-child', (node) => node.getAttribute('aria-pressed')), 'false');
+      await page.click('#resetAge');
       assert.deepEqual(await agesUI(), ['', '', 'all']);
       assert.equal(await page.$eval('[name=active]', (node) => node.value), 'true');
       assert.equal(await page.$eval('[aria-label="Sort ads"]', (node) => node.value), 'longest');

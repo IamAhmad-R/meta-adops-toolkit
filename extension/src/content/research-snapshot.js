@@ -2,7 +2,10 @@
 (() => {
   if (!/^\/ads\/library\/?$/.test(location.pathname)) return;
   // textContent concatenates adjacent elements without adding a word boundary.
-  const markerPattern = /Library ID\s*:\s*(\d{3,30})(?!\d)/gi;
+  const markerPattern = /Library\s*ID\s*:\s*(\d{3,30})(?!\d)/gi;
+  const markerPrefix = /\bLibrary\s*ID\s*:/i;
+  const splitPrefix = /\bLibrary(?:\s*ID\s*:?)?\s*$/i;
+  const inlineMarker = /^\s*Library\s*ID\s*:\s*\d{3,30}\s*$/i;
   const hidden = '[hidden], [aria-hidden="true"], script, style, template, [data-adlib-inline]';
   const semanticCard = 'article, [role="article"], [data-ad-card]';
   const carouselLabel = '[aria-roledescription="carousel" i], [aria-label*="carousel" i]';
@@ -10,6 +13,26 @@
   const callToAction = /^(?:learn more|shop now|buy now|order now|sign up|get offer|contact us|download|apply now|book now|send message|watch more|see more|see ad details)$/i;
   const lines = (text) => (text || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const visible = (element) => element.getClientRects().length > 0 && !element.closest(hidden);
+
+  function libraryMarker(text, value, root) {
+    const parent = text.parentElement;
+    if (!parent || !visible(parent)) return null;
+    if (markerPrefix.test(value)) {
+      const inline = parent.textContent || '';
+      const surrounding = inline.length <= 1000 ? inline : value;
+      const rendered = surrounding !== value && parent.querySelector(hidden) ? value : surrounding;
+      if (rendered.search(markerPattern) !== -1) return { parent, surrounding: rendered };
+    }
+    if (!splitPrefix.test(value)) return null;
+    // A split label is eligible only inside a short, visible marker wrapper.
+    // Keep the fallback away from whole cards, multi-card ancestors and hidden IDs.
+    for (let node = parent, depth = 0; node && node !== root && depth < 3; node = node.parentElement, depth++) {
+      const inline = node.textContent || '';
+      if (inline.length > 120 || node.matches(semanticCard) || !visible(node)) break;
+      if (inlineMarker.test(inline) && !node.querySelector(hidden)) return { parent: node, surrounding: inline };
+    }
+    return null;
+  }
 
   function cardFor(marker, id, root, rejectedAncestors, profile) {
     let candidate = null;
@@ -356,11 +379,10 @@
             }
           }
         }
-        if (pending.size >= limit || !/Library ID\s*:/i.test(value)) return;
-        const parent = text.parentElement;
-        if (!parent) return;
-        const inline = parent.textContent || '';
-        const aroundMarker = inline.length <= 1000 ? inline : value;
+        if (pending.size >= limit || !/\bLibrary/i.test(value)) return;
+        const label = libraryMarker(text, value, root);
+        if (!label) return;
+        const { parent, surrounding: aroundMarker } = label;
         for (const match of aroundMarker.matchAll(markerPattern)) {
           const id = match[1];
           const seenMarker = seen.has(id);
@@ -370,7 +392,6 @@
             if (profile && pendingMarker) profile.pendingMarkers += 1;
             continue;
           }
-          if (!visible(parent)) return;
           const lookupStarted = profile ? performance.now() : 0;
           const card = cardFor(parent, id, root, rejectedAncestors, profile);
           if (profile) {
@@ -423,7 +444,8 @@
           const card = parent.closest(semanticCard);
           if (card) dirty.add(card);
           else for (let node = parent, depth = 0; node && node !== root && depth < 3; node = node.parentElement, depth += 1) {
-            if (!cards.has(node) && !/Library ID\s*:/i.test(node.firstChild?.nodeValue || '')) continue;
+            if (!cards.has(node) && !inlineMarker.test(node.textContent || '') &&
+                !markerPrefix.test(node.firstChild?.nodeValue || '')) continue;
             dirty.add(node);
             break;
           }

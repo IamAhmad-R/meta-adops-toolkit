@@ -121,7 +121,13 @@ function table(columns, rows, { name = `${columns[0]} table`, kind = '' } = {}) 
   }
   const head = node.createTHead().insertRow();
   for (const name of columns) head.append(el('th', name, { scope: 'col' }));
-  const body = node.createTBody();
+  node.append(tableBody(rows));
+  wrapper.append(node);
+  return wrapper;
+}
+
+function tableBody(rows) {
+  const body = el('tbody');
   for (const fields of rows) {
     const row = body.insertRow();
     for (const field of fields) {
@@ -130,8 +136,7 @@ function table(columns, rows, { name = `${columns[0]} table`, kind = '' } = {}) 
       else cell.textContent = field ?? unknown;
     }
   }
-  wrapper.append(node);
-  return wrapper;
+  return body;
 }
 
 function original(id) {
@@ -576,7 +581,8 @@ function rankView(state, callbacks) {
   const intro = el('div');
   intro.append(el('h2', callbacks.heading || 'Ad Longevity Ranking'),
     muted('Days since Meta’s reported launch. Continuous delivery and commercial performance are unverified.'));
-  if (callbacks.undated) intro.append(muted(`${fmt(callbacks.undated)} ${callbacks.undated === 1 ? 'ad has' : 'ads have'} no valid launch date and cannot be ranked.`));
+  const undated = muted('');
+  intro.append(undated);
   const controls = el('div', null, { class: 'toolbar longevity-controls' });
   const sortLabel = el('label', 'Sort by');
   sortLabel.append(sort);
@@ -587,23 +593,28 @@ function rankView(state, callbacks) {
   heading.append(intro, controls);
 
   const results = el('div', null, { class: 'longevity-results' });
+  const viewport = table(['Rank', 'Creative', 'Advertiser', 'Ad content', 'Age and reported status', 'Destination', 'Library ID and actions'],
+    [], { name: 'Ad Longevity Ranking results', kind: 'longevity-table' });
+  const emptyResults = empty('No ads with a valid reported launch date match these filters. Try a broader age or status range.');
+  results.append(viewport, emptyResults);
   const pager = el('div', null, { class: 'longevity-pager', role: 'group', 'aria-label': 'Ranking pagination' });
   const range = el('p', null, { role: 'status', 'aria-atomic': 'true' });
-  const previous = button('Previous', () => { state.page--; renderPage(); });
-  const next = button('Next', () => { state.page++; renderPage(); });
+  const previous = button('Previous', () => { state.page--; renderPage(); viewport.scrollTop = 0; });
+  const next = button('Next', () => { state.page++; renderPage(); viewport.scrollTop = 0; });
   pager.append(range, previous, next);
-  let sorted = sortLongevity(callbacks.entries, state.rankSort);
+  let sorted;
+  let renderedPage;
   function renderPage() {
     const size = state.rankSize;
     const page = visiblePage(sorted, state, size);
     const first = (state.page - 1) * size;
     const total = sorted.length;
+    renderedPage = state.page;
     const pages = Math.max(1, Math.ceil(total / size));
-    results.replaceChildren(page.length ? table(
-      ['Rank', 'Creative', 'Advertiser', 'Ad content', 'Age and reported status', 'Destination', 'Library ID and actions'],
-      page.map((item, index) => longevityRow(item, first + index + 1, callbacks)),
-      { name: 'Ad Longevity Ranking results', kind: 'longevity-table' }) :
-      empty('No ads with a valid reported launch date match these filters. Try a broader age or status range.'));
+    // Keep the scrolling element connected while the ranked rows change.
+    viewport.querySelector('tbody').replaceWith(tableBody(page.map((item, index) => longevityRow(item, first + index + 1, callbacks))));
+    viewport.hidden = !page.length;
+    emptyResults.hidden = Boolean(page.length);
     const records = page.length === 1 ? fmt(first + 1) : `${fmt(first + 1)}–${fmt(first + page.length)}`;
     range.textContent = `${total ? `${records} of ${fmt(total)}` : '0 matching ads'} · Page ${fmt(state.page)} of ${fmt(pages)}`;
     previous.disabled = state.page <= 1;
@@ -619,7 +630,19 @@ function rankView(state, callbacks) {
   pageSize.onchange = () => { state.rankSize = Number(pageSize.value); state.page = 1; renderPage(); };
   const panel = el('section', null, { class: 'surface longevity' });
   panel.append(heading, results, pager);
-  renderPage();
+  const update = (nextCallbacks) => {
+    const previousEntries = callbacks.entries;
+    callbacks = nextCallbacks;
+    const count = callbacks.undated;
+    undated.hidden = !count;
+    undated.textContent = count ? `${fmt(count)} ${count === 1 ? 'ad has' : 'ads have'} no valid launch date and cannot be ranked.` : '';
+    if (sorted && renderedPage === state.page && callbacks.entries.length === previousEntries.length &&
+        callbacks.entries.every(({ row, age }, index) => row === previousEntries[index].row && age === previousEntries[index].age)) return;
+    sorted = sortLongevity(callbacks.entries, state.rankSort);
+    renderPage();
+  };
+  callbacks.keepRanking?.(panel, update);
+  update(callbacks);
   return panel;
 }
 

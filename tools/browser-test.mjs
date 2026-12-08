@@ -475,6 +475,9 @@ async function run(name, task) {
   if (process.argv.some((arg) => ['--unslop-before', '--unslop-preview', '--unslop-benchmark', '--unslop-final'].includes(arg)) &&
       name !== 'Unslop UI evidence') return;
   if (process.argv.includes('--brand-discovery') && !name.startsWith('Find Brand Ads')) return;
+  if (process.argv.includes('--research-hotfix') && !name.startsWith('Research hotfix') &&
+      name !== 'Top Ads filters, previews, paging, and shared age state') return;
+  if (process.env.AMH_HOTFIX_BASELINE && name !== 'Research hotfix detects split Library ID labels across creative formats') return;
   if (process.argv.includes('--research-shadow') && name !== 'Research response shadow experiment') return;
   if (process.argv.some((arg) => ['--research-phase2-benchmark', '--research-growing-benchmark', '--research-boundary-benchmark'].includes(arg)) &&
       name !== 'Phase 2 research benchmark') return;
