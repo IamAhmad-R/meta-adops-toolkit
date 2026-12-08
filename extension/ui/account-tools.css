@@ -191,7 +191,7 @@
   min-height: 32px;
   padding-inline: 10px;
 }
-.account-tools-nav a[aria-current="page"] { color: var(--accent); background: var(--surface); border-color: var(--border); }
+.account-tools-nav a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); border-color: var(--secondary-edge); }
 .account-title {
   padding: 18px 16px;
   background: var(--surface-tint);

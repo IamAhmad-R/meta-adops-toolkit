@@ -66,10 +66,10 @@ function zt(t,e){const n=t.ownerDocument,r=[],o=new Set;let s=!1;for(const d of 
     all: initial;
     color-scheme: light dark;
     --download-surface: #ffffff;
-    --download-hover: #eef1dc;
+    --download-hover: #e9f0cc;
     --download-border: #787a70;
     --download-text: #191919;
-    --download-accent: #404d21;
+    --download-accent: #374816;
     --download-success: #14623d;
     --download-warning: #80520b;
     --download-danger: #ab2e32;
@@ -78,10 +78,10 @@ function zt(t,e){const n=t.ownerDocument,r=[],o=new Set;let s=!1;for(const d of 
   @media (prefers-color-scheme: dark) {
     :host {
       --download-surface: #232323;
-      --download-hover: #34382a;
+      --download-hover: #3b4527;
       --download-border: #94948a;
       --download-text: #f5f5f3;
-      --download-accent: #ddf58c;
+      --download-accent: #cfeb52;
       --download-success: #83d9a2;
       --download-warning: #f4c370;
       --download-danger: #ff9595;

@@ -558,7 +558,7 @@ body { background: var(--canvas); }
 
 .filter-status { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .filter-status:not(:has(span:not(:empty), button:not(:disabled))) { display: none; }
-.filter-status span { color: var(--muted); overflow-wrap: anywhere; }
+.filter-status span { color: var(--accent); overflow-wrap: anywhere; }
 .workspace .filter-status button { margin-inline-start: auto; min-height: 26px; white-space: nowrap; }
 .badge[data-tone="error"] { background: var(--danger-soft); color: var(--danger); }
 
@@ -744,19 +744,19 @@ meter[data-duration]::-webkit-meter-optimum-value {
 .intel-heatmap th:first-child { text-align: start; }
 .report-trends {
   --heat-zero: #f0f0eb;
-  --heat-low: #dceee5;
-  --heat-mid-low: #b7dcd0;
-  --heat-mid-high: #83bea6;
-  --heat-high: #367a61;
+  --heat-low: #d0e8dc;
+  --heat-mid-low: #a2d5c0;
+  --heat-mid-high: #71b99a;
+  --heat-high: #286e54;
   --heat-ink: #172f27;
   --heat-high-ink: #fff;
 }
 [data-theme="dark"] .report-trends {
   --heat-zero: #30312e;
-  --heat-low: #29473d;
-  --heat-mid-low: #38604f;
-  --heat-mid-high: #5a9a80;
-  --heat-high: #85c8ad;
+  --heat-low: #243f34;
+  --heat-mid-low: #325a49;
+  --heat-mid-high: #58a383;
+  --heat-high: #80cfad;
   --heat-ink: #f5f5f3;
   --heat-bright-ink: #142a22;
   --heat-high-ink: #142a22;
@@ -793,14 +793,14 @@ meter[data-duration]::-webkit-meter-optimum-value {
   border: 0;
   border-radius: 0;
   background: var(--format-color);
-  color: #191919;
+  color: var(--format-ink);
   container-type: inline-size;
 }
 .workspace .chart-stack button:first-child { border-start-start-radius: 7px; border-end-start-radius: 7px; }
 .workspace .chart-stack button:last-child { border-start-end-radius: 7px; border-end-end-radius: 7px; }
 .workspace .chart-stack button:is(:hover,:focus-visible,:active) {
   background: var(--format-color);
-  color: #191919;
+  color: var(--format-ink);
   box-shadow: inset 0 0 0 2px #191919;
   z-index: 1;
 }
@@ -872,9 +872,9 @@ meter[data-duration]::-webkit-meter-optimum-value {
 .destination-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; margin: 0; }
 .destination-metrics div { border: 1px solid var(--report-rule); border-radius: 12px; padding: 9px 11px; background: var(--surface); }
 .destination-metrics div:first-child { background: #232323; color: #f5f5f3; }
-.destination-metrics div:first-child dd { color: #ddf58c; }
+.destination-metrics div:first-child dd { color: var(--primary); }
 .destination-metrics div:nth-child(2) { background: var(--format-video); color: #191919; }
-.destination-metrics div:nth-child(3) { background: var(--lime, #ddf58c); color: #191919; }
+.destination-metrics div:nth-child(3) { background: var(--primary); color: var(--on-primary); }
 .destination-metrics div:nth-child(4) { background: var(--format-image); color: #191919; }
 .destination-metrics dd { margin: 1px 0; font-size: 24px; font-weight: 720; font-variant-numeric: tabular-nums; }
 .destination-metrics :is(dt, small) { font-size: 12px; }
