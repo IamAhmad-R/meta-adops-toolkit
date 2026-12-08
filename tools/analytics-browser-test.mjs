@@ -660,7 +660,7 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       await dashboard.select('#limit', '100');
       assert.equal(await dashboard.$eval('#report button.primary', (node) => node.textContent), 'Analyze Ads');
       assert.match(await dashboard.$eval('#report [role=status]', (node) => node.textContent), /ads loaded/);
-      await dashboard.click('#report details > summary');
+      await dashboard.click('#report details:has(#researchFile) > summary');
       const [chooser] = await Promise.all([
         dashboard.waitForFileChooser({ timeout: 5000 }),
         dashboard.click('#chooseResearchFile'),

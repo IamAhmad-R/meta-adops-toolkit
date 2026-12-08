@@ -129,7 +129,7 @@ export function showResearchPanel(tab, initial, settings) {
   results.onclick = () => runAction(async () => {
     if (results.hidden) return;
     const url = new URL(chrome.runtime.getURL('ui/analytics.html'));
-    url.search = new URLSearchParams({ view: 'overview', session: lastRun.id });
+    url.search = new URLSearchParams({ view: 'overview', session: lastRun.id, tab: tab.id, source: lastRun.source, limit: lastRun.limit });
     await chrome.tabs.create({ url: url.href, windowId: tab.windowId });
   });
   const onStorageChange = (changes, area) => {

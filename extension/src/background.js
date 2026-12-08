@@ -242,7 +242,7 @@ const handlers = {
     }
     if (command === 'results' && run.status !== 'collecting' && run.saved !== false) {
       const url = new URL(chrome.runtime.getURL('ui/analytics.html'));
-      url.search = new URLSearchParams({ view: 'overview', session: id });
+      url.search = new URLSearchParams({ view: 'overview', session: id, tab: tabId, source: run.source, limit: run.limit });
       const owner = run.owner ? await chrome.tabs.get(run.owner).catch(() => null) : null;
       const dashboard = owner?.url && new URL(owner.url);
       if (owner?.windowId === tab.windowId && dashboard?.origin === url.origin &&
