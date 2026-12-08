@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.8.4
+
+- Added a default interactive Destination Treemap and retained Ranking mode in Landing Pages.
+- Added shared destination name search, display limits up to 1,000 URLs, exact coverage, keyboard inspection, expanded view, zoom and pan.
+- See the [release notes](docs/release-v2.8.4.md).
+
 ## v2.8.3
 
 - Restore day-first Meta launch dates and preserve visible date ranges across nested card markup.
