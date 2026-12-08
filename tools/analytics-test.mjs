@@ -1,3 +1,4 @@
+import { squarify } from '../extension/src/analytics/treemap.js';
 import assert from 'node:assert/strict';
 import { mock } from 'node:test';
 import { collectionClock, connectLibrary } from '../extension/src/analytics/live-collection.js';
@@ -479,6 +480,32 @@ tests.push(['a frozen inactive source waits for activation after an unsuccessful
     mock.timers.reset();
     globalThis.chrome = original;
   }
+}]);
+
+tests.push(['squarified destinations conserve rank-weighted area at every supported size', () => {
+  for (const n of [1, 10, 25, 50, 100, 250, 500, 1000]) {
+    const weights = Array.from({ length: n }, (_, i) => 13 - i % 13).sort((a, b) => b - a);
+    for (const [width, height] of [[920, 410], [320, 620]]) {
+      const tiles = squarify(weights, width, height);
+      assert.equal(tiles.length, n);
+      assert.deepEqual(tiles, squarify(weights, width, height));
+      const area = width * height;
+      const total = weights.reduce((sum, value) => sum + value, 0);
+      for (let i = 0; i < n; i++) {
+        const t = tiles[i];
+        assert.ok(t.width > 0 && t.height > 0 && t.x >= 0 && t.y >= 0);
+        assert.ok(t.x + t.width <= width + 1e-6 && t.y + t.height <= height + 1e-6);
+        assert.ok(Math.abs(t.width * t.height / area - weights[i] / total) < 1e-10);
+        for (const other of tiles.slice(0, i)) {
+          const w = Math.min(t.x + t.width, other.x + other.width) - Math.max(t.x, other.x);
+          const h = Math.min(t.y + t.height, other.y + other.height) - Math.max(t.y, other.y);
+          assert.ok(Math.min(w, h) < 1e-6, 'tiles do not overlap');
+        }
+      }
+    }
+  }
+  assert.deepEqual(squarify([], 100, 100), []);
+  assert.deepEqual(squarify([1], 0, 100), []);
 }]);
 
 for (const [name, run] of tests) {

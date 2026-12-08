@@ -23,12 +23,25 @@ export function inferDestinationType(url) {
   return 'unknown';
 }
 
+function pageName(url) {
+  const slug = url.pathname.split('/').filter(Boolean).at(-1);
+  if (!slug) return url.search || url.hash ? url.hostname : 'Home';
+  let label = slug;
+  try { label = decodeURIComponent(slug); } catch { /* Keep malformed escapes readable. */ }
+  return label.replace(/\.(?:html?|php)$/i, '').replace(/[-_]+/g, ' ').trim()
+    .replace(/(^|\s)\p{Ll}/gu, (letter) => letter.toUpperCase()) || url.hostname;
+}
+
 export function destinationEntries(entries) {
+  const identities = new Map();
   return entries.map((entry) => {
     const value = destination(entry.row.ad.destination);
+    if (identities.has(value)) return { ...entry, ...identities.get(value) };
     const url = value ? new URL(value) : null;
     const path = url ? url.pathname + url.search + url.hash : '';
-    return { ...entry, value, hostname: url?.hostname, path, type: inferDestinationType(url) };
+    const identity = { value, hostname: url?.hostname, path, type: inferDestinationType(url), name: url ? pageName(url) : '' };
+    identities.set(value, identity);
+    return { ...entry, ...identity };
   });
 }
 
@@ -37,17 +50,17 @@ export function filterDestinations(entries, { query = '', type = '', availabilit
   return entries.filter((entry) =>
     (!type || entry.type === type) &&
     (!availability || Boolean(entry.value) === (availability === 'available')) &&
-    (!term || entry.value?.toLowerCase().includes(term)));
+    (!term || entry.value?.toLowerCase().includes(term) || entry.name?.toLowerCase().includes(term)));
 }
 
 export function destinationGroups(entries, mode = 'url') {
   const groups = new Map();
   for (const entry of entries) {
-    const { hostname, path, type, value, age, row } = entry;
+    const { hostname, path, name, type, value, age, row } = entry;
     const key = (mode === 'hostname' ? hostname : mode === 'type' ? type : value) ?? '';
     if (!groups.has(key)) groups.set(key, {
       key, mode, label: mode === 'type' ? names.get(type) : (mode === 'hostname' ? hostname : value) || names.get('missing'),
-      hostname, path, entries: [], urls: new Set(), types: new Set(), pages: new Set(),
+      hostname, path, name, entries: [], urls: new Set(), types: new Set(), pages: new Set(),
       active: 0, active30: 0, active90: 0, oldest: null, newest: null,
     });
     const group = groups.get(key);

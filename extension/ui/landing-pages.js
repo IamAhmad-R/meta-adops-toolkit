@@ -3,7 +3,8 @@ import { AGE_WINDOWS } from '../src/analytics/reports.js';
 import { DESTINATION_TYPES, destinationAges, destinationEntries, destinationGroups,
   destinationTypeLabel, filterDestinations, sortDestinations } from '../src/analytics/destinations.js';
 import { copyText, downloadCsv, toCsv } from '../src/lib/csv.js';
-import { chartPercent, rankList } from './analytics-charts.js';
+import { chartPercent } from './analytics-charts.js';
+import { destinationVisualization } from './destination-treemap.js';
 import { element as el } from './research-panel.js';
 
 const countFormat = new Intl.NumberFormat();
@@ -147,16 +148,14 @@ export function landingPages(entries, callbacks) {
   const type = select('Inferred type', [['', 'All inferred types'], ...DESTINATION_TYPES]);
   const availability = select('Destination availability', [['', 'Any destination'], ['available', 'Available only'], ['missing', 'Missing only']]);
   const size = select('Groups per page', [['20', '20'], ['50', '50']]);
-  const search = el('input', null, { type: 'search', placeholder: 'Hostname, path or full URL' });
+  const search = el('input', null, { type: 'search', placeholder: 'Page name, hostname, path or full URL' });
   const searchLabel = el('label', 'Search destinations');
   searchLabel.append(search);
   const filters = el('div', null, { class: 'destination-controls' });
-  filters.append(grouping.wrapper, searchLabel, sort.wrapper, type.wrapper, availability.wrapper, size.wrapper);
-  const chart = el('details', null, { class: 'surface destination-ranking-chart', open: '' });
-  const chartToggle = el('summary');
-  chartToggle.append(el('h2', 'Most promoted destinations'));
-  const chartBody = el('div');
-  chart.append(chartToggle, note(`Top five normalized URLs · Bars show share of all ${number(population.length)} matching ads · Advertising frequency in this sample`), chartBody);
+  filters.append(grouping.wrapper, sort.wrapper, type.wrapper, availability.wrapper, size.wrapper);
+  const visualization = destinationVisualization({ total: population.length,
+    unavailable: population.filter(({ value }) => !value).length,
+    searchLabel, drill: (group) => showAds(group, callbacks.drill), link: destinationAnchor });
   const results = el('div');
   const nav = el('div', null, { class: 'destination-pager' });
   const count = el('p', null, { role: 'status' });
@@ -171,7 +170,7 @@ export function landingPages(entries, callbacks) {
   nav.append(count, previous, next, exportButton);
   const rankings = panel('Destination rankings', note('Types are inferred from URL patterns. Shares use all matching ads. Active 30+ and 90+ count ads reported active with the stated minimum age.'),
     filters, results, nav);
-  root.append(summary(population), chart, rankings);
+  root.append(summary(population), visualization.searchHome, visualization.section, rankings);
   let page = 1;
   let groups = [];
   let missing;
@@ -264,13 +263,9 @@ export function landingPages(entries, callbacks) {
     results.replaceChildren(wrap);
   }
 
-  function update() {
-    const filtered = filterDestinations(population, { query: search.value, type: type.input.value, availability: availability.input.value });
-    const byUrl = destinationGroups(filtered);
-    const top = sortDestinations(byUrl.filter(({ key }) => key), 'ads').slice(0, 5);
-    chartBody.replaceChildren(top.length ? rankList(top.map((group) => ({
-      label: group.path, supporting: group.hostname, count: group.entries.length, action: () => showAds(group, callbacks.drill),
-    })), population.length) : note('No captured URLs match these destination filters.'));
+  let filtered = [];
+  let byUrl = [];
+  function updateRanking() {
     const grouped = grouping.input.value === 'url' ? byUrl : destinationGroups(filtered, grouping.input.value);
     missing = grouped.find(({ urls }) => urls.size === 0);
     groups = sortDestinations(grouped.filter(({ urls }) => urls.size > 0), sort.input.value);
@@ -278,8 +273,16 @@ export function landingPages(entries, callbacks) {
     drawRows();
   }
 
+  function update() {
+    filtered = filterDestinations(population, { query: search.value, type: type.input.value, availability: availability.input.value });
+    byUrl = destinationGroups(filtered);
+    visualization.update(sortDestinations(byUrl.filter(({ key }) => key), 'ads'));
+    updateRanking();
+  }
+
   search.oninput = update;
-  for (const { input } of [grouping, sort, type, availability]) input.onchange = update;
+  for (const { input } of [type, availability]) input.onchange = update;
+  for (const { input } of [grouping, sort]) input.onchange = updateRanking;
   size.input.onchange = () => { page = 1; drawRows(); };
   update();
   return root;

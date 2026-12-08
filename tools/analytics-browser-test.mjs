@@ -1173,6 +1173,105 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       });
     });
   });
+  await run('Destination treemap: exact scope, shared filters, adaptive controls and all 1,000 URLs', async () => {
+    await withBrowser(async (browser) => {
+      const { worker, id } = await startExtension(browser);
+      const page = await browser.newPage();
+      const base = `chrome-extension://${id}/ui/analytics.html`;
+      await page.goto(base + '?view=saved');
+      const sessions = await page.evaluate(async (url) => {
+        const { libraryContext } = await import('../src/core/context.js');
+        const { collectFile } = await import('../src/analytics/collector.js');
+        const create = records => collectFile({ context: libraryContext(url), limit: 1000,
+          input: { records }, getStatus: async () => null, onProgress() {} });
+        const record = (index, destination, mediaType = 'Image') => ({
+          id: String(6990000000 + index), pageId: '7654321', destination, mediaType, start: '2026-11-17', active: true,
+        });
+        const one = await create(Array.from({ length: 1000 }, (_, index) =>
+          record(index, `https://store.example/products/vitamin-blend-${index}?variant=40#ingredients`)));
+        const two = await create(Array.from({ length: 100 }, (_, index) => record(index,
+          index === 99 ? null : index < 4 ? 'https://store.example/products/green-tea?variant=2#size' :
+            `https://store.example/collections/selection-${index}`, index === 3 ? 'Video' : 'Image')));
+        return [one.id, two.id];
+      }, SOURCE);
+      const tile = '.destination-tile';
+      const checkTiles = async (n) => assert.equal((await page.$$(tile)).length, n);
+      const clickLabel = (label) => page.evaluate((label) => {
+        [...document.querySelectorAll('button')].find(node => !node.closest('[hidden]') &&
+          (node.getAttribute('aria-label') === label || node.textContent === label)).click();
+      }, label);
+      await page.goto(base + '?view=landing&session=' + sessions[0]);
+      await page.waitForFunction(() => document.querySelector('.destination-tile')?.dataset.size);
+      await checkTiles(50);
+      for (const n of [10, 25, 100]) { await clickLabel('Top ' + n); await checkTiles(n); }
+      await clickLabel('All');
+      await checkTiles(1000);
+      assert.match(await page.$eval('.destination-viz-coverage', el => el.textContent), /Showing 1,000 of 1,000 destinations/);
+      assert.ok(await page.$(tile + '[data-size=tiny], ' + tile + '[data-size=small]'));
+      await page.focus('.destination-tile-action');
+      await page.keyboard.press('End');
+      assert.equal(await page.$eval('#destination-map-tooltip strong', node => node.textContent), 'Vitamin Blend 999');
+      assert.equal(await page.$eval('select[aria-label="Inspect any destination"]', node => node.options.length), 1000);
+      await page.evaluate(() => {
+        window.initialTile = document.querySelector('.destination-tile');
+        window.scrollTo(0, document.querySelector('.destination-ranking-chart').offsetTop);
+        window.initialScroll = scrollY;
+      });
+      await clickLabel('Zoom in');
+      assert.equal(await page.$eval('.destination-viz-controls output', node => node.value), '150%');
+      assert.equal(await page.evaluate(() => window.initialTile === document.querySelector('.destination-tile') &&
+        window.initialScroll === scrollY), true);
+      await clickLabel('Pan right');
+      assert.ok(await page.$eval('.destination-map-scroll', el => el.scrollLeft > 0));
+      await clickLabel('Reset zoom');
+      assert.equal(await page.$eval('.destination-map-scroll', el => el.scrollLeft), 0);
+      await clickLabel('Expand');
+      assert.equal(await page.$eval('.destination-viz-dialog', el => el.open), true);
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('.destination-viz-dialog').open &&
+        document.querySelector('.destination-viz-search input'));
+      await page.select('[aria-label="Group by"]', 'hostname');
+      await checkTiles(1000);
+      for (const theme of ['light', 'dark']) {
+        await worker.evaluate(theme => chrome.storage.local.set({ adLibraryTheme: theme }), theme);
+        await page.setViewport({ width: theme === 'light' ? 1280 : 700, height: 900 });
+        await page.waitForFunction(theme => document.documentElement.dataset.theme === theme, {}, theme);
+        await assertFitsViewport(page);
+      }
+      await page.setViewport({ width: 1440, height: 900 });
+      await page.goto(base + '?view=landing&media=Image&session=' + sessions[1]);
+      await page.waitForSelector('.destination-tile-action');
+      const search = '.destination-viz-search input';
+      await page.evaluate(selector => {
+        const search = document.querySelector(selector);
+        search.value = 'green tea';
+        search.dispatchEvent(new Event('input'));
+      }, search);
+      await checkTiles(1);
+      assert.match(await page.$eval('.destination-viz-coverage', el => el.textContent), /3 of 99 matching ads \(3%\).*1 with unavailable destinations/);
+      assert.match(await page.$eval('#destination-map-tooltip', el => el.textContent), /Green Tea.*variant=2#size.*Product page/s);
+      const href = await page.$eval('.destination-tile-link', el => [el.href, el.target, el.rel]);
+      assert.deepEqual(href, ['https://store.example/products/green-tea?variant=2#size', '_blank', 'noopener noreferrer']);
+      const nextTab = browser.waitForTarget(target => target.url() === href[0], { timeout: 10000 });
+      await page.click('.destination-tile-link');
+      const opened = await (await nextTab).page();
+      await opened.close();
+      assert.equal(new URL(page.url()).searchParams.get('view'), 'landing');
+      assert.equal(await page.$eval('table [data-destination-group]', el => el.dataset.destinationGroup), href[0]);
+      await clickLabel('Ranking');
+      assert.equal((await page.$$('.destination-viz-ranking .report-rank-row')).length, 1);
+      await clickLabel('Treemap');
+      await page.focus('.destination-tile-action');
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('.creative');
+      assert.equal((await sampleCounts(page))['Matching ads'], '3');
+      assert.equal(new URL(page.url()).searchParams.get('media'), 'Image');
+      const ids = await page.$$eval('.creative a[href*="/ads/library/?id="]', links =>
+        links.map(link => new URL(link.href).searchParams.get('id')).sort());
+      assert.deepEqual(ids, ['6990000000', '6990000001', '6990000002']);
+    });
+  });
+
   await run('Research metadata: live-style date orders reach reports and explain a filtered-out undated sample', async () => {
     await withBrowser(async (browser) => {
       const { worker, id } = await startExtension(browser);
