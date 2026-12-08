@@ -137,7 +137,7 @@ const rankingColumns = [
   ['Active 90+ days', (group) => group.active90],
 ];
 
-export function landingPages(entries, callbacks) {
+export function landingPages(entries, callbacks, preferences) {
   const population = destinationEntries(entries);
   const root = el('div', null, { class: 'stack landing-intelligence' });
   const grouping = select('Group by', [['url', 'Full destination URL'], ['hostname', 'Hostname'], ['type', 'Inferred page type']]);
@@ -155,7 +155,7 @@ export function landingPages(entries, callbacks) {
   filters.append(grouping.wrapper, sort.wrapper, type.wrapper, availability.wrapper, size.wrapper);
   const visualization = destinationVisualization({ total: population.length,
     unavailable: population.filter(({ value }) => !value).length,
-    searchLabel, drill: (group) => showAds(group, callbacks.drill), link: destinationAnchor });
+    searchLabel, drill: (group) => showAds(group, callbacks.drill), link: destinationAnchor, notice: callbacks.notice, preferences });
   const results = el('div');
   const nav = el('div', null, { class: 'destination-pager' });
   const count = el('p', null, { role: 'status' });

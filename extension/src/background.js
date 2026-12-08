@@ -1,5 +1,5 @@
 import { PLACEMENTS } from './features/carousel.js';
-import { libraryContext, managerAccount, siteContext } from './core/context.js';
+import { libraryContext, managerAccount, sameSearch, siteContext } from './core/context.js';
 import { fetchBudgetSummary } from './features/budget-summary.js';
 import { reportingContext, sameReportingContext } from './features/column-engine.js';
 import { cleanPreset, editLibrary, saveDiscovery } from './features/preset-library.js';
@@ -216,12 +216,42 @@ const handlers = {
     } });
   },
   async uiTab(_message, sender) {
-    return { id: sender.tab.id, url: sender.tab.url };
+    return { id: sender.tab.id, url: sender.tab.url, windowId: sender.tab.windowId };
   },
   async sidebarState({ visible }, sender) {
     const key = sidebarKey('sidebar', sender.tab.id);
     if (typeof visible === 'boolean') await chrome.storage.session.set({ [key]: visible });
     return (await chrome.storage.session.get(key))[key] ?? false;
+  },
+  async researchSourceCommand({ command, id }, sender) {
+    const tabId = sender.tab.id;
+    const key = `researchProgress:${tabId}`;
+    const [tab, bag] = await Promise.all([chrome.tabs.get(tabId), chrome.storage.session.get(key)]);
+    const run = bag[key];
+    if (!sameSearch(libraryContext(tab.url), libraryContext(run?.source))) return null;
+    if (command === 'read') {
+      if (run.status === 'collecting' && run.owner && !(await chrome.tabs.get(run.owner).catch(() => null))) {
+        return { ...run, status: 'interrupted', reason: 'The research workspace closed. Saved ads are available.' };
+      }
+      return run;
+    }
+    if (typeof id !== 'string' || !/^[\da-f-]{36}$/.test(id) || run.id !== id) return false;
+    if (command === 'stop' && run.status === 'collecting') {
+      await chrome.storage.session.set({ [`researchStop:${tabId}`]: id });
+      return true;
+    }
+    if (command === 'results' && run.status !== 'collecting' && run.saved !== false) {
+      const url = new URL(chrome.runtime.getURL('ui/analytics.html'));
+      url.search = new URLSearchParams({ view: 'overview', session: id });
+      const owner = run.owner ? await chrome.tabs.get(run.owner).catch(() => null) : null;
+      const dashboard = owner?.url && new URL(owner.url);
+      if (owner?.windowId === tab.windowId && dashboard?.origin === url.origin &&
+          dashboard.pathname === url.pathname && dashboard.searchParams.get('session') === id) {
+        await chrome.tabs.update(owner.id, { url: url.href, active: true });
+      } else await chrome.tabs.create({ url: url.href, windowId: tab.windowId });
+      return true;
+    }
+    return false;
   },
   async openColumnSettings(_message, sender) {
     await activeReportingTab(sender);
@@ -347,7 +377,7 @@ const handlers = {
 };
 
 const creativeActions = new Set(['previews', 'accountId', 'adsets', 'turnOffEnhancements', 'convertCarousels', 'previewCarousels', 'duplicateAds']);
-const libraryActions = new Set(['openBrandLibrary', 'brandContext']);
+const libraryActions = new Set(['openBrandLibrary', 'brandContext', 'researchSourceCommand']);
 
 function isExtensionPage(sender, page) {
   return typeof sender.url === 'string' &&

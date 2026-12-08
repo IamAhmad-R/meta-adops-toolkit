@@ -1,3 +1,4 @@
+import { destinationShade, destinationShadeScale } from '../extension/src/analytics/destination-shades.js';
 import { squarify } from '../extension/src/analytics/treemap.js';
 import assert from 'node:assert/strict';
 import { mock } from 'node:test';
@@ -506,6 +507,28 @@ tests.push(['squarified destinations conserve rank-weighted area at every suppor
   }
   assert.deepEqual(squarify([], 100, 100), []);
   assert.deepEqual(squarify([1], 0, 100), []);
+}]);
+
+tests.push(['destination shade scales share intensity and retain readable text at every color step', () => {
+  const groups = [24, 12, 3, 24, 12, 3, 1].map(count => ({ entries: Array(count) }));
+  const scale = destinationShadeScale(groups);
+  assert.deepEqual([scale.minimum, scale.maximum, scale.intensity(12)], [1, 24, 11 / 23]);
+  assert.equal(destinationShadeScale(groups.slice(0, 4)).intensity(12), 9 / 21);
+  assert.equal(destinationShadeScale(groups.slice(0, 1)).intensity(24), 0.5);
+  const luminance = (values) => values.reduce((sum, n, i) => {
+    const value = n / 255;
+    return sum + [0.2126, 0.7152, 0.0722][i] * (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+  }, 0);
+  for (const type of ['product', 'collection', 'homepage', 'landing', 'article', 'marketplace', 'unknown']) {
+    let previous = 1;
+    for (let step = 0; step <= 1000; step += 1) {
+      const { background, color } = destinationShade(type, step / 1000);
+      const light = luminance(background.match(/\d+/g).map(Number));
+      assert.ok(light <= previous);
+      assert.ok((color === '#fff' ? 1.05 / (light + 0.05) : (light + 0.05) / 0.05) >= 4.5);
+      previous = light;
+    }
+  }
 }]);
 
 for (const [name, run] of tests) {

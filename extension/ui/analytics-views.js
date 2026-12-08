@@ -653,7 +653,7 @@ export function reportView(view, rows, session, state, callbacks) {
     case 'advertisers': return advertiserView(rows, session, state, callbacks);
     case 'copies':
     case 'headlines': return textGroups(view, rows, state, callbacks);
-    case 'landing': return landingPages(callbacks.entries, callbacks);
+    case 'landing': return landingPages(callbacks.entries, callbacks, state.destinationView ??= { mode: 'map', limit: 50 });
     case 'trends': {
       const data = trends(rows, callbacks.now);
       const formats = formatAgeGroups(callbacks.entries);

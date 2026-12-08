@@ -584,10 +584,20 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
         else if (url.startsWith('chrome-extension://')) request.continue().catch(() => {});
         else request.abort().catch(() => {});
       });
-      await tab.bringToFront();
-      await until(() => dashboard.evaluate(() => document.querySelector('#navigation [aria-current=page]')?.textContent === 'Overview' &&
-        Boolean(document.querySelector('.metrics'))), 'native scroll fixture finishes with source visible', 60000);
-      await dashboard.bringToFront();
+      assert.equal(await worker.evaluate(async () => (await chrome.tabs.query({ active: true, currentWindow: true }))[0].url), SOURCE,
+        'Analyze Ads must keep the source selected');
+      await tab.waitForFunction(() => document.querySelector('#amh-research-progress')?.shadowRoot.querySelector('p')?.textContent.includes(' ads saved'));
+      const finalResult = await until(() => tab.evaluate(() => {
+        const shadow = document.querySelector('#amh-research-progress')?.shadowRoot;
+        const action = shadow?.querySelector('button');
+        return action?.textContent === 'View results' && !action.hidden ? shadow.querySelector('p').textContent : null;
+      }), 'native scroll fixture finishes with source visible', 60000);
+      assert.match(finalResult, /290 of 500 ads saved/);
+      assert.equal(await tab.evaluate(() => document.hidden), false);
+      const expectedRun = await worker.evaluate(async (id) => (await chrome.storage.session.get('researchProgress:' + id))['researchProgress:' + id], sourceTabId);
+      await tab.evaluate(() => document.querySelector('#amh-research-progress').shadowRoot.querySelector('button').click());
+      await dashboard.waitForFunction(id => new URL(location.href).searchParams.get('session') === id &&
+        document.querySelector('#navigation [aria-current=page]')?.textContent === 'Overview', {}, expectedRun.id);
       assert.match(await dashboard.title(), /Meta AdOps Toolkit/);
       assert.equal(await dashboard.$eval('#navigation [aria-current=page]', (node) => node.textContent), 'Overview');
       const sample = await sampleCounts(dashboard);
@@ -1077,7 +1087,8 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       assert.equal(saved.reportedCount, 1080);
       assert.deepEqual(saved.ids, Array.from({ length: 1000 }, (_, i) => String(8000000000 + i)));
 
-      await dashboard.waitForFunction(() => document.querySelector('#navigation [aria-current=page]')?.textContent === 'Overview');
+      await dashboard.waitForFunction(() => [...document.querySelectorAll('#report button')].some(node => node.textContent === 'Open saved report'));
+      assert.equal(new URL(dashboard.url()).searchParams.get('view'), 'import');
       await source.evaluate(() => {
         const heading = document.createElement('h1');
         heading.textContent = '~880 results';
@@ -1089,7 +1100,8 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       await until(() => dashboard.evaluate(() => document.querySelector('progress')?.value === 1 &&
         [...document.querySelectorAll('#report button')].some((node) => node.textContent === 'Stop' && !node.hidden)),
       'the first saved card before Stop');
-      await dashboard.evaluate(() => [...document.querySelectorAll('#report button')].find((node) => node.textContent === 'Stop').click());
+      await source.waitForFunction(() => document.querySelector('#amh-research-progress')?.shadowRoot.querySelector('button')?.textContent === 'Stop collection');
+      await source.evaluate(() => document.querySelector('#amh-research-progress').shadowRoot.querySelector('button').click());
       await dashboard.waitForFunction(() => document.querySelector('.sample-head')?.textContent.includes('Stopped'), { timeout: 3000 });
       assert.equal(await dashboard.$eval('#report .sample-counts dd', (node) => node.textContent), '1');
 
@@ -1211,7 +1223,19 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       await page.focus('.destination-tile-action');
       await page.keyboard.press('End');
       assert.equal(await page.$eval('#destination-map-tooltip strong', node => node.textContent), 'Vitamin Blend 999');
+      assert.ok(await page.$eval('#destination-map-tooltip', node => {
+        const bounds = node.getBoundingClientRect();
+        return node.matches(':popover-open') && bounds.left >= 0 && bounds.top >= 0 &&
+          bounds.right <= innerWidth && bounds.bottom <= innerHeight;
+      }));
       assert.equal(await page.$eval('select[aria-label="Inspect any destination"]', node => node.options.length), 1000);
+      await page.keyboard.press('i');
+      assert.equal(await page.$eval('.destination-map-detail', node => node.matches(':popover-open')), true);
+      await page.type('input[aria-label="Find a destination to inspect"]', 'Blend 999');
+      assert.equal(await page.$eval('select[aria-label="Inspect any destination"]', node => node.options.length), 1);
+      assert.ok(await page.$('.destination-map-actions button'));
+      await page.keyboard.press('Escape');
+      assert.equal(await page.$eval('.destination-map-detail', node => node.matches(':popover-open')), false);
       await page.evaluate(() => {
         window.initialTile = document.querySelector('.destination-tile');
         window.scrollTo(0, document.querySelector('.destination-ranking-chart').offsetTop);
@@ -1249,6 +1273,7 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       }, search);
       await checkTiles(1);
       assert.match(await page.$eval('.destination-viz-coverage', el => el.textContent), /3 of 99 matching ads \(3%\).*1 with unavailable destinations/);
+      await page.focus('.destination-tile-action');
       assert.match(await page.$eval('#destination-map-tooltip', el => el.textContent), /Green Tea.*variant=2#size.*Product page/s);
       const href = await page.$eval('.destination-tile-link', el => [el.href, el.target, el.rel]);
       assert.deepEqual(href, ['https://store.example/products/green-tea?variant=2#size', '_blank', 'noopener noreferrer']);
@@ -1258,6 +1283,24 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       await opened.close();
       assert.equal(new URL(page.url()).searchParams.get('view'), 'landing');
       assert.equal(await page.$eval('table [data-destination-group]', el => el.dataset.destinationGroup), href[0]);
+      // Reset the local destination search to compare the same marks under each Top N.
+      await page.evaluate(selector => {
+        const input = document.querySelector(selector);
+        input.value = '';
+        input.dispatchEvent(new Event('input'));
+      }, search);
+      const shade = () => page.$eval('.destination-tile', node => getComputedStyle(node).backgroundColor);
+      const fullShade = await shade();
+      assert.deepEqual(await page.$$eval('.destination-type-legend li', nodes => nodes.map(node => node.dataset.pageType)), ['product', 'collection']);
+      await clickLabel('Top 10');
+      assert.equal(await shade(), fullShade);
+      await page.evaluate(selector => {
+        const input = document.querySelector(selector);
+        input.value = 'green tea';
+        input.dispatchEvent(new Event('input'));
+      }, search);
+      assert.notEqual(await shade(), fullShade);
+      assert.deepEqual(await page.$$eval('.destination-type-legend li', nodes => nodes.map(node => node.dataset.pageType)), ['product']);
       await clickLabel('Ranking');
       assert.equal((await page.$$('.destination-viz-ranking .report-rank-row')).length, 1);
       await clickLabel('Treemap');
@@ -1422,15 +1465,22 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       const sourceId = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find(tab => tab.url === url).id, url);
       const dashboard = await browser.newPage();
       await dashboard.goto(`chrome-extension://${id}/ui/analytics.html?${new URLSearchParams({ view: 'import', tab: sourceId, source: url, limit: 100 })}`);
-      await dashboard.waitForFunction(() => document.querySelector('#report button.primary'));
       const unrelated = await browser.newPage();
       const second = await browser.newPage();
+      await dashboard.bringToFront();
+      await dashboard.click('#newResearch');
+      await dashboard.waitForFunction(id => document.querySelector('#sourceTab')?.value === String(id), {}, sourceId);
+      await dashboard.click('#collectionDiagnostics');
+      await dashboard.click('#report details:has(#sourceUrl) summary');
+      await dashboard.type('#sourceUrl', url);
+      const openCount = await worker.evaluate(async () => (await chrome.tabs.query({})).length);
+      await dashboard.click('#report button.primary');
+      await until(() => worker.evaluate(async (id) => (await chrome.tabs.get(id)).active, sourceId), 'dashboard activates the selected source');
+      assert.equal(await worker.evaluate(async () => (await chrome.tabs.query({})).length), openCount,
+        'an existing matching source tab is reused');
+      await source.waitForFunction(() => document.querySelector('#amh-research-progress')?.shadowRoot.querySelector('p')?.textContent.includes(' ads saved'));
       await unrelated.bringToFront();
       await until(() => source.evaluate(() => document.hidden), 'native source visibility changes');
-      await dashboard.evaluate(() => {
-        document.getElementById('collectionDiagnostics').click();
-        document.querySelector('#report button.primary').click();
-      });
       const progress = () => worker.evaluate(async (sourceId) => {
         const key = 'researchProgress:' + sourceId;
         return (await chrome.storage.session.get(key))[key];
@@ -1445,12 +1495,15 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       await second.bringToFront();
       await unrelated.bringToFront();
       assert.equal(await source.evaluate(() => document.hidden), true);
-      await until(() => dashboard.evaluate(() => document.querySelector('.research-status')?.textContent.includes('Return to the source tab')), 'explicit waiting state when hidden pagination stalls', 35000);
-      assert.equal((await progress()).count, 50);
+      await until(() => dashboard.evaluate(() => document.querySelector('.research-status')?.textContent.includes('Return to Ad Library to continue')), 'explicit waiting state when hidden pagination stalls', 35000);
+      const waitingRun = await progress();
+      assert.equal(waitingRun.count, 50);
       assert.equal((await progress()).status, 'collecting');
       assert.equal(await unrelated.evaluate(() => document.hidden), false, 'collection must not change the selected tab');
       await source.bringToFront();
       await until(async () => (await progress())?.status === 'completed', 'resumes the same reader and saves remaining ads after source activation', 22000);
+      assert.equal((await progress()).id, waitingRun.id);
+      assert.equal(await source.evaluate(() => document.hidden), false);
       const { rows, status } = await dashboard.evaluate(async () => {
         const database = await import('../src/analytics/database.js');
         const [session] = await database.listSessions();

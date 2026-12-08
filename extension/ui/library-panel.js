@@ -49,7 +49,11 @@ export function showResearchPanel(tab, initial, settings) {
   const runText = element('span', '');
   const dots = element('span', null, { class: 'adops-dots', 'aria-hidden': 'true', hidden: '' });
   progress.append(runText, dots);
-  const stop = element('button', 'Stop', { type: 'button', class: 'secondary', hidden: '' });
+  const stop = element('button', 'Stop collection', { type: 'button', class: 'secondary', hidden: '' });
+  const results = element('button', 'View results', { type: 'button', class: 'secondary', hidden: '' });
+  const diagnostics = element('input', null, { type: 'checkbox' });
+  const diagnosticLabel = element('label', ' Record collection diagnostics', { class: 'inline-checkbox' });
+  diagnosticLabel.prepend(diagnostics);
   const brand = element('input', null, { type: 'checkbox' });
   brand.checked = settings.adsLibraryBrandTab;
   brand.onchange = () => runAction(() => chrome.storage.sync.set({ adsLibraryBrandTab: brand.checked }));
@@ -76,8 +80,9 @@ export function showResearchPanel(tab, initial, settings) {
       url.searchParams.set('source', context.url);
       url.searchParams.set('limit', select.value);
       url.searchParams.set('auto', '1');
+      if (diagnostics.checked) url.searchParams.set('diagnostics', '1');
     }
-    await chrome.tabs.create({ url: url.href });
+    await chrome.tabs.create({ url: url.href, active: !withSource, windowId: tab.windowId });
   }
   const onTabUpdate = (tabId, change, updated) => {
     if (lifetime.disposed || tabId !== tab.id || !change.url) return;
@@ -95,6 +100,8 @@ export function showResearchPanel(tab, initial, settings) {
     if (!sameSearch(context, libraryContext(run?.source))) run = null;
     const collecting = run?.status === 'collecting';
     stop.hidden = !collecting;
+    results.hidden = !run?.id || collecting || run.saved === false;
+    diagnostics.disabled = collecting;
     analyze.disabled = collecting || !context;
     select.disabled = collecting;
     progress.hidden = !run;
@@ -105,11 +112,11 @@ export function showResearchPanel(tab, initial, settings) {
       reported.textContent = '';
       return;
     }
-    const count = `${run.count} of ${run.limit} ads`;
+    const count = `${run.count} of ${run.limit} ads saved`;
     const label = { collecting: 'Collecting', exhausted: 'Results exhausted', partial: 'Partial collection', completed: 'Completed',
       stopped: 'Stopped', error: 'Collection failed', interrupted: 'Interrupted', 'access limited': 'Access limited' }[run.status] || 'Collection ended';
     const elapsed = Number.isFinite(run.elapsedMs) ? `${Math.floor(run.elapsedMs / 1000)}s` : '';
-    runText.textContent = [label, count, elapsed, run.reason].filter(Boolean).join(' / ');
+    runText.textContent = [run.stage || label, count, elapsed, run.reason].filter(Boolean).join(' / ');
     if (!reported.hidden) reported.textContent =
       `Meta reports ${run.reportedCountApproximate ? 'about ' : ''}${run.reportedCount.toLocaleString()} results.`;
   }
@@ -118,6 +125,12 @@ export function showResearchPanel(tab, initial, settings) {
     if (!lifetime.disposed && run?.status === 'collecting' && sameSearch(context, libraryContext(run.source))) {
       await chrome.storage.session.set({ [stopKey]: run.id });
     }
+  });
+  results.onclick = () => runAction(async () => {
+    if (results.hidden) return;
+    const url = new URL(chrome.runtime.getURL('ui/analytics.html'));
+    url.search = new URLSearchParams({ view: 'overview', session: lastRun.id });
+    await chrome.tabs.create({ url: url.href, windowId: tab.windowId });
   });
   const onStorageChange = (changes, area) => {
     if (lifetime.disposed) return;
@@ -154,17 +167,22 @@ export function showResearchPanel(tab, initial, settings) {
       if (version === progressVersion) renderProgress(owner ? run : { ...run, status: 'interrupted' });
     });
   }
-  analyze.onclick = () => runAction(() => dashboard('import', true));
+  analyze.onclick = () => runAction(async () => {
+    if (analyze.disabled) return;
+    analyze.disabled = true;
+    try { await dashboard('import', true); }
+    catch (error) { renderProgress(lastRun); throw error; }
+  });
   overview.onclick = () => runAction(() => dashboard('overview'));
   saved.onclick = () => runAction(() => dashboard('saved'));
   discovery.onclick = () => runAction(() => dashboard('top-ads'));
   const label = element('label', 'Collection limit', { for: 'researchLimit' });
   label.append(select);
   const controls = element('div', null, { class: 'research-toolbar' });
-  controls.append(label, analyze, stop);
+  controls.append(label, analyze, stop, results);
   const actions = element('div', null, { class: 'actions' });
   actions.append(overview, saved, discovery);
-  collection.append(controls, hint, progress, reported, actions);
+  collection.append(controls, hint, diagnosticLabel, progress, reported, actions);
   collection.hidden = !settings.adLibraryIntelligence;
   disabled.hidden = settings.adLibraryIntelligence;
   card.append(source, errorNotice, collection, disabled, brandLabel);

@@ -463,6 +463,9 @@ function settingsView() {
 
 function importView() {
   const picker = el('select', null, { id: 'sourceTab' });
+  const sourceUrl = el('input', null, { type: 'url', id: 'sourceUrl', placeholder: 'https://www.facebook.com/ads/library/…' });
+  const sourceByUrl = el('details');
+  sourceByUrl.append(el('summary', 'Use an Ad Library search URL'));
   const limit = options(el('select', null, { id: 'limit' }), Object.entries(LIMITS).map(([n, label]) => [n, `${number(n)} Ads — ${label}`]));
   limit.value = validLimit(Number(params.get('limit'))) ? params.get('limit') : '100';
   const file = el('input', null, { id: 'researchFile', type: 'file', accept: '.json,application/json' });
@@ -475,8 +478,10 @@ function importView() {
     node.append(control);
     return node;
   };
+  sourceByUrl.append(label('Ad Library search URL', sourceUrl));
   const controls = el('div', null, { class: 'controls' });
   const diagnose = el('input', null, { type: 'checkbox', id: 'collectionDiagnostics' });
+  diagnose.checked = params.get('diagnostics') === '1';
   const diagnosticLabel = el('label', ' Record collection diagnostics', { class: 'inline-checkbox' });
   diagnosticLabel.prepend(diagnose);
   const status = el('p', null, { role: 'status', class: 'research-status' });
@@ -494,16 +499,16 @@ function importView() {
   const stop = button('Stop', () => { stop.disabled = true; cancelled = true; liveReader?.close(); }, { hidden: '' });
   const begin = button('Analyze Ads', analyze, { class: 'primary' });
   const chooseFile = button('Choose JSON File', () => file.click(), { id: 'chooseResearchFile' });
-  function analyze() {
+  function analyze(keepSource = false) {
     if (begin.disabled || state.importing) return;
-    if (!chosenContext.has(picker.value)) {
+    if (!chosenContext.has(picker.value) && !sourceUrl.value.trim()) {
       showStatus('Select an open Ad Library search first.');
       picker.focus();
     } else {
       begin.disabled = true;
       state.preparing = true;
       showStatus('Checking the source search', { busy: true });
-      start().catch((error) => showStatus(error.message || 'Could not analyze this sample.', { error: true }))
+      start(keepSource === true).catch((error) => showStatus(error.message || 'Could not analyze this sample.', { error: true }))
         .finally(() => { state.preparing = false; begin.disabled = false; });
     }
   }
@@ -518,7 +523,7 @@ function importView() {
     showStatus(!context ? 'Select an open Ad Library search to continue.' :
       selectedFile ? `Ready to analyze ${selectedFile.name}.` : 'Ready to analyze the ads loaded in the selected tab.');
   };
-  picker.onchange = sourceChanged;
+  picker.onchange = () => { sourceUrl.value = ''; sourceChanged(); };
   file.onchange = () => {
     if (file.files.length) pasted.value = '';
     sourceChanged();
@@ -556,8 +561,9 @@ function importView() {
   refreshTabs().then(() => {
     if (params.get('auto') === '1') {
       params.delete('auto');
+      params.delete('diagnostics');
       setUrl();
-      analyze();
+      analyze(true);
     }
   }).catch((error) => { showStatus('Could not list open Ad Library searches.', { error: true }); errorNotice(error); });
   controls.append(label('Source search', picker), label('Collection limit', limit),
@@ -566,18 +572,52 @@ function importView() {
   json.append(el('summary', 'Import a sample instead'), label('Authorized JSON file', file), chooseFile,
     el('p', 'Pasting copied cards starts analysis of that text.', { id: 'pasteHelp', class: 'muted' }), label('Copied ad cards', pasted));
 
-  async function start() {
+  async function openSource(address) {
+    const expected = libraryContext(address);
+    if (!expected) throw new Error('Enter a valid Meta Ad Library search URL.');
+    const [tabs, ownerTab] = await Promise.all([chrome.tabs.query({}), chrome.tabs.getCurrent()]);
+    const matches = tabs.filter(({ url }) => sameSearch(expected, libraryContext(url)));
+    const existing = matches.find((tab) => tab.windowId === ownerTab?.windowId) || matches[0];
+    if (existing) return existing;
+    const tab = await chrome.tabs.create({ url: address, active: false, windowId: ownerTab?.windowId });
+    return new Promise((resolve, reject) => {
+      const finish = (found) => {
+        clearTimeout(timeout);
+        chrome.tabs.onUpdated.removeListener(updated);
+        chrome.tabs.onRemoved.removeListener(removed);
+        if (found) resolve(found);
+        else reject(new Error('The new tab did not open the selected Ad Library search.'));
+      };
+      const updated = (id, change, current) => {
+        if (id !== tab.id) return;
+        if (sameSearch(expected, libraryContext(current.url))) finish(current);
+        else if (change.status === 'complete') finish(null);
+      };
+      const removed = (id) => { if (id === tab.id) finish(null); };
+      const timeout = setTimeout(() => finish(null), 15000);
+      chrome.tabs.onUpdated.addListener(updated);
+      chrome.tabs.onRemoved.addListener(removed);
+      chrome.tabs.get(tab.id).then((current) => {
+        if (sameSearch(expected, libraryContext(current.url))) finish(current);
+        else if (current.status === 'complete') finish(null);
+      }).catch(() => finish(null));
+    });
+  }
+
+  async function start(keepSource) {
     if (state.importing || !state.enabled) return;
-    const tabId = Number(picker.value);
-    const context = chosenContext.get(picker.value);
     const fileToRead = file.files[0];
     const pastedText = pasted.value.trim();
-    if (!context || !Number.isSafeInteger(tabId) || tabId < 1) {
-      throw new Error('Select an open Ad Library search.');
-    }
     const live = !pastedText && !fileToRead;
-    const sourceTab = await chrome.tabs.get(tabId).catch(() => null);
+    const explicitUrl = live && !keepSource ? sourceUrl.value.trim() : '';
+    const selectedId = Number(picker.value);
+    const context = explicitUrl ? libraryContext(explicitUrl) : chosenContext.get(picker.value);
+    if (!context || (!explicitUrl && (!Number.isSafeInteger(selectedId) || selectedId < 1))) {
+      throw new Error(explicitUrl ? 'Enter a valid Meta Ad Library search URL.' : 'Select an open Ad Library search.');
+    }
+    const sourceTab = explicitUrl ? await openSource(explicitUrl) : await chrome.tabs.get(selectedId).catch(() => null);
     if (!sameSearch(context, libraryContext(sourceTab?.url))) throw new Error('The source search changed. Refresh tabs and select it again.');
+    const tabId = sourceTab.id;
     const sourceQuery = new URL(sourceTab.url).search;
     const count = Number(limit.value);
     const owner = (await chrome.tabs.getCurrent())?.id;
@@ -588,7 +628,7 @@ function importView() {
     state.preparing = false;
     state.importing = true;
     cancelled = false;
-    [picker, limit, file, pasted, chooseFile, diagnose].forEach((item) => { item.disabled = true; });
+    [picker, sourceUrl, limit, file, pasted, chooseFile, diagnose].forEach((item) => { item.disabled = true; });
     stop.disabled = false;
     stop.hidden = false;
     meter.hidden = false;
@@ -605,7 +645,12 @@ function importView() {
     let collectionStatus = 'Reading loaded ad cards';
     const rows = [];
     const profile = diagnostic ? { normalizeMs: 0, writeMs: 0, publishMs: 0, analyticsMs: 0 } : null;
-    let openOverview = false;
+    let runId;
+    let startedAt;
+    const publish = async (run) => {
+      await chrome.storage.session.set({ [progressKey]: run }).catch(() => {});
+      if (live) void chrome.tabs.sendMessage(tabId, { action: 'researchRunStatus', run }, { frameId: 0 }).catch(() => {});
+    };
     const onUpdate = (id, change, tab) => {
       if (id === tabId && change.discarded === true) {
         interrupted = 'Chrome discarded the source tab. Saved ads are available.';
@@ -622,7 +667,7 @@ function importView() {
     };
     const onStop = (changes, area) => {
       if (area === 'sync' && changes.adLibraryIntelligence?.newValue === false) liveReader?.close();
-      if (area !== 'session' || !latest || changes[stopKey]?.newValue !== latest.id) return;
+      if (area !== 'session' || !runId || changes[stopKey]?.newValue !== runId) return;
       cancelled = true;
       liveReader?.close();
     };
@@ -634,15 +679,24 @@ function importView() {
         if (!lock) throw new Error('An import is already active for this source tab.');
         let input;
         if (live) {
-          const startedAt = Date.now();
+          runId = crypto.randomUUID();
+          startedAt = Date.now();
+          await publish({ id: runId, count: 0, limit: count, status: 'collecting',
+            owner, source: context.url, boundUrl: sourceTab.url, startedAt, elapsedMs: 0, stage: 'Connecting to Ad Library' });
+          if (!keepSource && !document.hidden) {
+            const dashboardTab = owner ? await chrome.tabs.get(owner).catch(() => null) : null;
+            if (dashboardTab?.active && !document.hidden) {
+              await chrome.tabs.update(tabId, { active: true });
+              if (sourceTab.windowId !== dashboardTab.windowId) await chrome.windows.update(sourceTab.windowId, { focused: true });
+            }
+          }
           const clock = collectionClock();
           const reader = connectLibrary(tabId, sourceTab.url, count, diagnostic?.record);
           liveReader = reader;
           const ready = await reader.ready;
-          if (ready.state !== 'ready' && !cancelled && !interrupted) {
-            throw new Error(ready.state === 'changed' ? 'The source search changed or collection is disabled.' :
-              'Reload the Ad Library tab after reloading the extension, then click Analyze Ads.');
-          }
+          const initializationError = ready.state !== 'ready' && !cancelled && !interrupted ?
+            (ready.state === 'changed' ? 'The source search changed or collection is disabled.' :
+              'Reload the Ad Library tab after reloading the extension, then click Analyze Ads.') : '';
           const first = ready.state === 'ready' ? await reader.next(3000, false) : {};
           nativeTimings = first.timings;
           let previousBatch = first;
@@ -684,6 +738,19 @@ function importView() {
               `${Math.floor(elapsedMs / 1000)}s`, `${rate.toFixed(1)} ads/sec`, session.reason].filter(Boolean).join(' / '),
             { busy: session.status === 'collecting' });
           };
+          let publishedStage;
+          const publishLive = (session, timings = {}, force = false) => {
+            const elapsedMs = Date.now() - session.createdAt;
+            const stage = session.status === 'collecting' ? collectionStatus : undefined;
+            if (!force && publishedStage === stage && elapsedMs - storagePublication < 750) return Promise.resolve();
+            storagePublication = elapsedMs;
+            publishedStage = stage;
+            return publish({ id: session.id, count: session.count, limit: count, status: session.status,
+              advertisers: session.advertiserIds.length, reportedCount: session.reportedCount,
+              reportedCountApproximate: session.reportedCountApproximate, startedAt: session.createdAt,
+              elapsedMs, owner, source: session.context.url, boundUrl: sourceTab.url, reason: session.reason, stage,
+              telemetry: { ...nativeTimings, ...timings } });
+          };
           let readAhead;
           const prepareNext = () => {
             if (readAhead || previousBatch.state !== 'cards' || cancelled || interrupted || !state.enabled) return;
@@ -691,6 +758,7 @@ function importView() {
             if (wait) readAhead = reader.next(wait, false);
           };
           input = { ...first, context: sourceTab.url, startedAt, records: first.records || [], provenance: 'rendered-card', prepareNext, loadMore: async () => {
+            if (initializationError) return { status: 'error', reason: initializationError };
             if (latest?.count > lastCount) {
               lastCount = latest.count;
               clock.progressed(performance.now(), batchMs);
@@ -711,9 +779,12 @@ function importView() {
                 return budget;
               }
               collectionStatus = awaitingForeground ?
-                'Waiting for Meta to render ads. Return to the source tab to resume if needed.' :
+                'Return to Ad Library to continue.' :
                 previousBatch.nativeLoading ? 'Waiting for Meta' : 'Collecting next batch';
-              if (latest) updateProgress(latest);
+              if (latest) {
+                updateProgress(latest);
+                await publishLive(latest);
+              }
               const retry = !awaitingForeground && ['idle', 'loading'].includes(previousBatch.state) && !nudged &&
                 (!previousBatch.nativeLoading || previousBatch.awaitMs >= 10000);
               if (retry) nudged = true;
@@ -739,7 +810,7 @@ function importView() {
                   reportedCountApproximate: batch.reportedCountApproximate };
               }
             }
-          }, updateProgress };
+          }, updateProgress, publishLive };
         } else {
           input = pastedText ? parsePastedAds(pastedText) : parseAdFile(await readJson(fileToRead));
         }
@@ -755,7 +826,7 @@ function importView() {
         };
         if (!cancelled && !state.enabled) throw new Error('Ad Library Intelligence is disabled.');
         const onBatch = diagnostic ? (counts) => diagnostic.record({ kind: 'intake', ...counts }) : undefined;
-        const result = await collectFile({ input, context, limit: count, getStatus, onBatch, onProgress: async (session, added, timings) => {
+        const result = await collectFile({ input, context, limit: count, getStatus, onBatch, id: runId, onProgress: async (session, added, timings) => {
           const publishStarted = profile ? performance.now() : 0;
           latest = session;
           rows.push(...added);
@@ -794,13 +865,11 @@ function importView() {
             }
             if (profile) profile.analyticsMs += performance.now() - renderStarted;
           }
-          if (final || elapsedMs - storagePublication >= 350) {
+          if (live) await input.publishLive(session, timings, final);
+          else if (final || elapsedMs - storagePublication >= 350) {
             storagePublication = elapsedMs;
-            const telemetry = live ? { ...nativeTimings, ...timings } : undefined;
-            await chrome.storage.session.set({ [progressKey]: { id: session.id, count: session.count, limit: count,
-              status: session.status, advertisers: session.advertiserIds.length, reportedCount: session.reportedCount,
-              reportedCountApproximate: session.reportedCountApproximate,
-              elapsedMs, owner, source: session.context.url, reason: session.reason, ...(telemetry ? { telemetry } : {}) } }).catch(() => {});
+            await publish({ id: session.id, count: session.count, limit: count, status: session.status, elapsedMs,
+              owner, source: session.context.url, reason: session.reason });
           }
           if (profile) {
             profile.normalizeMs = timings.normalizeMs;
@@ -817,14 +886,18 @@ function importView() {
             state.ageDraft = null;
             renderFilterChoices();
             setUrl();
-            openOverview = live && rows.length > 0 && ['completed', 'exhausted', 'partial', 'error', 'access limited'].includes(result.status);
             controls.append(button('Open saved report', () => changeView('overview')));
           }
         }
         await chrome.storage.session.remove(stopKey).catch(() => {});
       });
     } catch (error) {
-      showStatus(error.message || 'Could not analyze this sample.', { error: true });
+      const reason = error.message || 'Could not analyze this sample.';
+      showStatus(reason, { error: true });
+      if (live && runId && !latest) {
+        await publish({ id: runId, count: 0, limit: count, status: 'error', saved: false,
+          owner, source: context.url, boundUrl: sourceTab.url, elapsedMs: Date.now() - startedAt, reason });
+      }
       if (diagnostic && !diagnostic.outcome) {
         diagnostic.stop('error', 'The collector could not initialize or save the session.', nativeTimings);
         preview.append(diagnosticDownload(diagnostic));
@@ -838,13 +911,12 @@ function importView() {
       state.importing = false;
       const source = await chrome.tabs.get(tabId).catch(() => null);
       if (!source) await chrome.storage.session.remove([stopKey, progressKey]).catch(() => {});
-      [picker, limit, file, pasted, chooseFile, diagnose].forEach((item) => { item.disabled = false; });
+      [picker, sourceUrl, limit, file, pasted, chooseFile, diagnose].forEach((item) => { item.disabled = false; });
       stop.hidden = true;
       meter.hidden = true;
       dots.hidden = true;
       const renderStarted = profile ? performance.now() : 0;
       if (!state.enabled) render();
-      else if (openOverview) changeView('overview');
       if (profile) {
         profile.analyticsMs += performance.now() - renderStarted;
         diagnostic.record({ kind: 'dashboard-performance', ...profile });
@@ -854,7 +926,7 @@ function importView() {
   const url = el('a', 'Open Meta Ad Library', { href: LIBRARY_URL, target: '_blank', rel: 'noopener noreferrer' });
   const intake = section('Analyze loaded ads',
     muted('Loads and analyzes results from the selected Ad Library tab up to the collection limit.'),
-    url, controls, contextText, diagnosticLabel, json, meter, status, preview);
+    url, controls, sourceByUrl, contextText, diagnosticLabel, json, meter, status, preview);
   intake.classList.add('research-intake');
   return intake;
 }

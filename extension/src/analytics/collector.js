@@ -5,12 +5,11 @@ import { normalizeAd, validLimit } from './normalize.js';
 const BATCH = 50;
 const yieldToUI = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-export async function collectFile({ input, context, limit, getStatus, onProgress, onBatch }) {
+export async function collectFile({ input, context, limit, getStatus, onProgress, onBatch, id = crypto.randomUUID() }) {
   if (!validLimit(limit) || !libraryContext(context?.url)) throw new Error('Select a valid Ad Library search and collection limit.');
   if (input.context && !sameSearch(context, libraryContext(input.context))) {
     throw new Error('The source search in this file differs from the selected search.');
   }
-  const id = crypto.randomUUID();
   const provenance = input.provenance;
   // The dashboard supplies the bound source URL only for a live reader. Meta
   // may include partnership ads or an alternate Page identity in that search.
