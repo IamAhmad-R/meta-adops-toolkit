@@ -26,12 +26,16 @@ These types are inferred from URL patterns. The extension does not visit or insp
 - **Associated ads** counts every matching observation within a destination group. **Reported active** requires explicit active status. **Verified advertisers** counts distinct captured Page IDs. Ads from the same advertiser are still separate observations.
 - **Active 30+** and **Active 90+** require reported-active status, a valid non-future launch date and an inclusive minimum elapsed UTC age. The oldest and newest dates exclude unavailable and future launch dates.
 - **Share** divides the group count by all ads matching the shared research filters. The denominator stays fixed when a destination filter narrows the visible groups. Because the denominator is shared, sorting by share gives the same order as sorting by associated ads.
-- The collapsible **Most promoted destinations** chart uses the five highest-count URL groups after local destination filters. Bars scale to the full matching dataset. The chart measures frequency among collected ads. Traffic, conversion volume and advertising effectiveness are unmeasured.
+- **Most promoted destinations** defaults to Treemap and Top 50. Treemap and Ranking use the same count-sorted normalized URL groups after local filters, regardless of the table grouping or sort. Top 10, Top 25, Top 50, Top 100 and All reveal up to 1,000 independent URLs. Shown groups, associated ads and unavailable-destination counts explain coverage. Shares and ranking bars use all ads matching shared filters as their denominator. The chart measures frequency among collected ads.
+- Tile area is proportional to associated ad count over the visible tiles, while the percentage label retains the full matching-ad denominator. The deterministic layout adds weighted rectangles in rows along the remaining rectangle’s short side while the worst aspect ratio improves. It recomputes on size changes and keeps the tile elements while resizing and zooming. Thin inset borders separate tiles.
+- Display names come from decoded URL slugs and supplement search by hostname, path and full URL. Path case, meaningful queries and fragments remain in each normalized group key and external link. Tile activation opens exact associated Library IDs in Gallery. The separate HTTP/HTTPS link opens the destination explicitly. A details pane outside the canvas and a searchable destination picker expose even tiny or undisplayed tiles. Expanded mode moves the same visualization into a dialog. Escape restores it and keyboard controls include arrows, Home/End, pan and zoom.
 - Competitive group pagination supports 20 or 50 groups. Missing destination is shown separately without a rank and keeps its counts, filters, CSV entry and Show ads action. A hostname can show its exact URLs in batches of 12. The CSV exports all groups in the current sort and filter scope, with the shared formula-cell guard.
 - A group’s detail panel reuses the seven UTC launch-age bands and shows unavailable dates separately. The status selector applies only to that breakdown. Percentages divide by all ads in the shown breakdown, including unavailable dates.
 - **Show ads** opens Creative Gallery with the exact group’s saved Library IDs and preserves shared filters. Gallery supplies the thumbnail, advertiser, headline, full copy, format, status, age, Library ID, preview and original-ad actions. The selected group is shown on arrival, with **Clear associated ads** available. A session change, reload, or regular report navigation clears the temporary selection.
 
 Open and copy actions use the full normalized URL. The external action opens only on click with `noopener noreferrer`. There are no new browser permissions. The ranking table and summary render metadata only. Media is deferred until the user opens Gallery.
+
+The inferred page type uses fixed colors across both themes. Product uses mint `#318B70`, Collection uses lavender `#8060B6`, Homepage uses lime `#A3C83E`, Landing page uses gold `#C5A13B`, Article uses blue `#528CB8`, Marketplace uses copper `#C67C50` and Other or unknown uses graphite `#777B75`. The legend and details identify categories in text. Small rectangles omit labels when space is insufficient.
 
 ## Regression cases
 
@@ -41,6 +45,8 @@ Exercise known tracking-parameter coalescing, different meaningful queries, path
 
 - [Destination validation](../extension/src/analytics/normalize.js)
 - [Grouping, sorting and classification](../extension/src/analytics/destinations.js)
+- [Native squarified layout](../extension/src/analytics/treemap.js)
+- [Treemap, ranking controls and expanded view](../extension/ui/destination-treemap.js)
 - [Ranking and detail views](../extension/ui/landing-pages.js)
 - [Shared report filters and exact drill-down](../extension/ui/analytics.js)
 - [CSV protection](../extension/src/lib/csv.js)
