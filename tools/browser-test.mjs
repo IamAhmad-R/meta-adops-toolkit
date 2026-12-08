@@ -462,6 +462,8 @@ async function waitForSelection(page, text) {
 }
 
 async function run(name, task) {
+  if (process.argv.includes('--downloader') && !name.startsWith('Ads Library downloader:')) return;
+  if (process.argv.includes('--downloader-position') && !name.startsWith('Ads Library downloader: card layering')) return;
   if (process.argv.includes('--updater') && !name.startsWith('settings updater:')) return;
   if (process.argv.includes('--shopify-native') && !name.startsWith('Find Brand Ads reports Shopify-native')) return;
   if (process.argv.includes('--shopify-blockers') && name !== 'Native Shopify pixel blocker replay') return;
@@ -876,6 +878,102 @@ await run('Ads Library downloader: card control, settings and mocked download', 
         ?.shadowRoot?.querySelector('button');
       return button?.dataset.state === 'done';
     }, { timeout: 10000 });
+  });
+});
+
+await run('Ads Library downloader: card layering, recycled IDs, and image/video/carousel jobs', async () => {
+  await withBrowser(async (browser) => {
+    const { worker, id } = await startExtension(browser);
+    await mockDownloads(worker);
+    const options = await openOptions(browser, id, 'adlibrary-downloads');
+    await options.waitForFunction(() => document.getElementById('adlibCarouselOutput')?.value === 'stitched');
+    await options.select('#adlibCarouselOutput', 'individual');
+    await options.waitForFunction(async () => (await chrome.storage.local.get('adlib.settings.v1'))['adlib.settings.v1']
+      ?.defaults?.carouselOutput === 'individual');
+    await options.close();
+    const page = await browser.newPage();
+    const video = 'https://www.facebook.com/adlib-fixture.mp4';
+    const cards = [
+      ['1234567890001', `<img src="${ADLIB_SVG_URL}">`],
+      ['1234567890002', `<video preload="none" src="${video}" width="300" height="300"></video>`],
+      ['1234567890003', `<img src="${ADLIB_PARTIAL_A}"><img src="${ADLIB_PARTIAL_B}">`],
+    ];
+    const html = `<!doctype html><meta charset="utf-8"><title>Ad Library layering fixture</title>
+      <style>
+        body { margin: 0; min-height: 3000px }
+        header { position: sticky; top: 0; z-index: 2; background: Canvas }
+        header input { box-sizing: border-box; width: 100%; height: 80px }
+        main { margin-top: 500px }
+        article { width: 380px; min-height: 350px; outline: 1px solid CanvasText }
+        img { width: 300px; height: 300px }
+        .contents { display: contents }
+      </style>
+      <header><input aria-label="Search by keyword or advertiser"></header>
+      <main>${cards.map(([id, media], index) => `<article id="card-${index}">
+        <div class="contents"><span>Library ID: <b>${id}</b></span>${media}</div>
+      </article>`).join('')}</main>`;
+    await serveFixture(page, html, ADLIB_URL, {
+      navHost: 'https://www.facebook.com/',
+      assets: Object.fromEntries([ADLIB_SVG_URL, ADLIB_PARTIAL_A, ADLIB_PARTIAL_B]
+        .map(url => [url, { contentType: 'image/svg+xml', body: ADLIB_SVG }])),
+    });
+    const control = '[data-adlib-inline="download"]';
+    await page.waitForFunction(sel => document.querySelectorAll(sel).length === 3, {}, control);
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: theme }]);
+      await page.evaluate(() => window.scrollTo(0, 550));
+      await page.waitForFunction(() => window.scrollY === 550);
+      const hit = await page.evaluate(sel => {
+        const card = document.querySelector('#card-0');
+        const host = card.querySelector(sel);
+        const box = host.getBoundingClientRect();
+        const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return { onCard: host.parentElement === card && host.offsetParent === card, hit: top?.tagName };
+      }, control);
+      assert.deepEqual(hit, { onCard: true, hit: 'INPUT' }, `${theme}: native sticky search has priority`);
+      await page.evaluate(() => window.scrollTo(0, 670));
+      await page.waitForFunction(sel => document.querySelector(`#card-0 ${sel}`).getBoundingClientRect().bottom < 0, {}, control);
+    }
+
+    await page.evaluate(sel => {
+      const card = document.querySelector('#card-0');
+      const old = card.querySelector(sel);
+      window.oldDownloadHost = old;
+      card.querySelector('b').firstChild.data = '1234567890004';
+      old.shadowRoot.querySelector('button').click();
+    }, control);
+    await page.waitForFunction(sel => {
+      const next = document.querySelector(`#card-0 ${sel}`);
+      return next && next !== window.oldDownloadHost && !window.oldDownloadHost.isConnected;
+    }, {}, control);
+    assert.deepEqual(await worker.evaluate(() => globalThis.__amhDownloadCalls), [], 'stale control must never queue the previous ID');
+    await page.evaluate(sel => {
+      const card = document.querySelector('#card-0');
+      window.oldDownloadHost = card.querySelector(sel);
+      window.oldDownloadHost.remove();
+    }, control);
+    await page.waitForFunction(sel => {
+      const next = document.querySelector(`#card-0 ${sel}`);
+      return next && next !== window.oldDownloadHost && next.offsetParent === next.parentElement;
+    }, {}, control);
+
+    for (const [index, id, assets] of [[0, '1234567890004', 1], [1, '1234567890002', 1], [2, '1234567890003', 2]]) {
+      await page.evaluate((sel, row) => {
+        document.querySelector(`#card-${row} ${sel}`).shadowRoot.querySelector('button').click();
+      }, control, index);
+      const job = await until(() => worker.evaluate(async adId => {
+        const jobs = (await chrome.storage.local.get('adlib.jobs.v1'))['adlib.jobs.v1'] || [];
+        return jobs.find(row => row.adId === adId && row.status === 'completed');
+      }, id), `completed download for current card ${id}`);
+      assert.equal(job.downloads.filter(download => download.state === 'complete').length, assets);
+    }
+    const calls = await worker.evaluate(() => globalThis.__amhDownloadCalls);
+    assert.deepEqual(calls.map(call => call.url), [ADLIB_SVG_URL, video, ADLIB_PARTIAL_A, ADLIB_PARTIAL_B]);
+    await page.evaluate(() => { document.querySelector('#card-0').style.display = 'none'; });
+    await page.waitForFunction(sel => {
+      const card = document.querySelector('#card-0');
+      return !card.querySelector(sel) && !card.style.position && !card.style.isolation;
+    }, {}, control);
   });
 });
 
