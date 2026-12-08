@@ -919,7 +919,7 @@ function importView() {
       dots.hidden = true;
       const renderStarted = profile ? performance.now() : 0;
       if (!state.enabled) render();
-      else if (requestedResult === state.data?.session.id) changeView('overview');
+      else if (requestedResult && requestedResult === state.data?.session.id) changeView('overview');
       requestedResult = undefined;
       if (profile) {
         profile.analyticsMs += performance.now() - renderStarted;
