@@ -11,10 +11,11 @@ export function collectionClock(started = performance.now()) {
       batchMs = batchMs * 0.75 + Math.max(0, elapsed) * 0.25;
     },
     activity(now) { lastProgress = now; },
-    next(now) {
+    next(now, waitingForSource = false) {
       const elapsed = now - started;
       const runLeft = MAX_RUN_MS - elapsed;
-      const idleLeft = Math.min(MAX_IDLE_MS, Math.max(MIN_IDLE_MS, batchMs * 4)) - (now - lastProgress);
+      const idleLeft = waitingForSource ? Infinity :
+        Math.min(MAX_IDLE_MS, Math.max(MIN_IDLE_MS, batchMs * 4)) - (now - lastProgress);
       if (runLeft < 250) return { status: 'partial', reason: 'Safety deadline reached. Saved ads are available.' };
       if (idleLeft < 250) return { cause: 'idle', status: 'partial', reason: 'Source stalled. Meta did not render any more readable ads.' };
       return { waitMs: Math.floor(Math.min(runLeft, idleLeft, Math.max(3000, Math.min(8000, batchMs * 1.5)))) };
@@ -38,6 +39,7 @@ export function connectLibrary(tabId, url, limit, onDiagnostic) {
   let lastHeartbeatAt = null;
   let delayTimer;
   let endDelay;
+  let sourceVisible;
 
   function record(kind, details = {}) {
     onDiagnostic?.({ kind: 'communication', event: kind, sessionId, at: Date.now(),
@@ -84,14 +86,18 @@ export function connectLibrary(tabId, url, limit, onDiagnostic) {
         return;
       }
       if (!pending) return;
+      const requestMatches = message.requestId === pending.message.requestId;
+      const ready = message.state === 'ready' && pending.message.action === 'initialize';
+      if ((requestMatches || ready) && typeof message.visible === 'boolean') sourceVisible = message.visible;
       if (message.state === 'heartbeat' && message.requestId === pending.message.requestId) {
         lastHeartbeatAt = lastMessageAt;
+        pending.silent = false;
         armWatchdog(pending);
         record('heartbeat', { request: message.requestId });
-      } else if (message.state === 'ready') {
+      } else if (ready) {
         initialized = true;
         settle(message);
-      } else if (message.requestId === pending.message.requestId || ['changed', 'session-lost', 'reader-error'].includes(message.state)) {
+      } else if (requestMatches || ['changed', 'session-lost', 'reader-error'].includes(message.state)) {
         settle(message);
       }
     });
@@ -107,7 +113,18 @@ export function connectLibrary(tabId, url, limit, onDiagnostic) {
 
   function armWatchdog(operation) {
     clearTimeout(operation.watchdog);
-    operation.watchdog = setTimeout(() => expire('heartbeat-timeout', WATCHDOG_MS), WATCHDOG_MS);
+    operation.watchdog = setTimeout(() => {
+      if (pending !== operation) return;
+      operation.silent = true;
+      // A reader can miss a timer tick while its renderer is briefly paused.
+      // Probe once before using the existing response deadline to reconnect.
+      record('heartbeat-probe', { request: operation.message.requestId, visible: sourceVisible });
+      try {
+        port.postMessage({ action: 'probe', requestId: operation.message.requestId });
+      } catch {
+        expire('send-error', WATCHDOG_MS);
+      }
+    }, WATCHDOG_MS);
   }
 
   function expire(cause, durationMs) {
@@ -127,7 +144,8 @@ export function connectLibrary(tabId, url, limit, onDiagnostic) {
           detach(true);
         }, remaining) };
       } else pending = { message, complete, deadline: setTimeout(() => expire(
-        message.action === 'initialize' ? 'initialization-timeout' : 'response-timeout', timeout), timeout) };
+        message.action === 'initialize' ? 'initialization-timeout' :
+          pending?.silent ? 'heartbeat-timeout' : 'response-timeout', timeout), timeout) };
       record('request-start', { request: message.requestId, action: message.action, timeoutMs: timeout });
       if (message.action === 'next') armWatchdog(pending);
       try {
@@ -152,12 +170,45 @@ export function connectLibrary(tabId, url, limit, onDiagnostic) {
     }
   }
 
+  async function waitForSource() {
+    const tabs = chrome.tabs;
+    if (!tabs.get || !tabs.onActivated || !tabs.onUpdated) return;
+    const tab = await tabs.get(tabId).catch(() => null);
+    if (closed || !tab || tab.discarded || (tab.active && !tab.frozen)) return;
+    record('source-resume-wait', { visible: sourceVisible, frozen: tab.frozen === true });
+    await new Promise((resolve) => {
+      const activated = (event) => { if (event.tabId === tabId) finish(); };
+      const updated = (id, change) => {
+        if (id === tabId && (change.frozen === false || change.discarded === true)) finish();
+      };
+      function finish() {
+        if (endDelay !== finish) return;
+        clearTimeout(delayTimer);
+        tabs.onActivated.removeListener(activated);
+        tabs.onUpdated.removeListener(updated);
+        endDelay = undefined;
+        resolve();
+      }
+      endDelay = finish;
+      tabs.onActivated.addListener(activated);
+      tabs.onUpdated.addListener(updated);
+      delayTimer = setTimeout(finish, Math.max(0, hardDeadline - performance.now()));
+      // The user may have returned before we installed the event listeners.
+      tabs.get(tabId).then((current) => {
+        if (current.active && !current.frozen || current.discarded) finish();
+      }).catch(finish);
+    });
+  }
+
   return {
     ready: open(false),
     async next(waitMs, retry) {
       const message = { action: 'next', requestId: ++sequence, waitMs, retry };
       let result = await send(message, waitMs + RESPONSE_GRACE_MS);
       for (let attempt = 1; attempt <= MAX_RECONNECTS && result.state === 'disconnected' && !closed; attempt += 1) {
+        if (attempt > 1) await waitForSource();
+        if (closed) break;
+        if (performance.now() >= hardDeadline) return { state: 'safety-deadline' };
         record('reconnect-start', { attempt, request: message.requestId, cause: result.cause });
         await new Promise((resolve) => {
           endDelay = resolve;
@@ -171,6 +222,7 @@ export function connectLibrary(tabId, url, limit, onDiagnostic) {
       }
       return result;
     },
+    get waitingForSource() { return sourceVisible === false; },
     close,
   };
 }

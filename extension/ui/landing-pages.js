@@ -1,3 +1,4 @@
+import { destination } from '../src/analytics/normalize.js';
 import { AGE_WINDOWS } from '../src/analytics/reports.js';
 import { DESTINATION_TYPES, destinationAges, destinationEntries, destinationGroups,
   destinationTypeLabel, filterDestinations, sortDestinations } from '../src/analytics/destinations.js';
@@ -27,8 +28,8 @@ function select(label, choices) {
   return { wrapper, input };
 }
 
-function destinationAnchor(url) {
-  return el('a', 'Open destination', { href: url, target: '_blank', rel: 'noopener noreferrer' });
+function destinationAnchor(url, label = 'Open destination') {
+  return el('a', label, { href: url, target: '_blank', rel: 'noopener noreferrer' });
 }
 
 function showAds(group, drill) {
@@ -204,7 +205,16 @@ export function landingPages(entries, callbacks) {
       if (rank === null) position.setAttribute('aria-label', 'Unranked');
       const name = el('div', null, { class: 'destination-cell' });
       if (group.mode === 'url' && group.key) {
-        name.append(el('strong', group.hostname), el('small', group.path, { title: group.key }));
+        const url = destination(group.key);
+        const title = el('strong', group.hostname);
+        const path = el('small', group.path, { title: group.key });
+        if (url) {
+          const link = destinationAnchor(url, null);
+          link.className = 'destination-link';
+          title.append(el('span', '↗', { 'aria-hidden': 'true' }));
+          link.append(title, path);
+          name.append(link);
+        } else name.append(title, path);
       } else {
         name.append(el('strong', group.label));
         if (group.urls.size) name.append(el('small', `${number(group.urls.size)} distinct URLs`));

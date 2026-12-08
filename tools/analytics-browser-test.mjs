@@ -803,6 +803,7 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
           document.getElementById('collectionDiagnostics').click();
           document.querySelector('#report button.primary').click();
         }, mode === 'live-delay');
+        await source.bringToFront(); // The matched native-loading benchmark is a foreground run.
         if (mode === 'live-delay') {
           // A single DevTools protocol command can time out before this real-time fixture ends.
           const started = Date.now();
@@ -1169,6 +1170,127 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       });
     });
   });
+  await run('Research background: Landing Pages link exact destinations without linking aggregates', async () => {
+    await withBrowser(async (browser) => {
+      const { worker, id } = await startExtension(browser);
+      const page = await browser.newPage();
+      const base = `chrome-extension://${id}/ui/analytics.html`;
+      await page.goto(base + '?view=saved');
+      const session = await page.evaluate(async (url) => {
+        const { libraryContext } = await import('../src/core/context.js');
+        const { collectFile } = await import('../src/analytics/collector.js');
+        const destinations = [
+          'https://store.example/Offer?variant=61&utm_source=fixture#size',
+          'http://shop.example/catalog?q=two#details',
+          'javascript:alert(1)', 'https://name:password@invalid.example/', null,
+        ];
+        return (await collectFile({ context: libraryContext(url), limit: 100, getStatus: async () => null,
+          onProgress() {}, input: { records: destinations.map((destination, index) => ({
+            id: String(6666600000 + index), destination, primaryText: 'Fixture',
+          })) } })).id;
+      }, SOURCE);
+      const expected = ['https://store.example/Offer?variant=61#size', 'http://shop.example/catalog?q=two#details'];
+      for (const theme of ['light', 'dark']) {
+        await worker.evaluate(theme => chrome.storage.local.set({ adLibraryTheme: theme }), theme);
+        await page.goto(base + '?view=landing&session=' + session);
+        await page.waitForFunction(theme => document.documentElement.dataset.theme === theme, {}, theme);
+        await page.waitForSelector('.destination-link');
+        assert.deepEqual((await page.$$eval('.destination-link', links => links.map(link => link.href))).sort(), [...expected].sort());
+        const link = '.destination-link[href="' + expected[0] + '"]';
+        await page.focus(link);
+        assert.equal(await page.$eval(link, (node) => node === document.activeElement && node.target === '_blank' &&
+          node.relList.contains('noopener') && node.relList.contains('noreferrer')), true);
+        const popup = browser.waitForTarget(target => target.url() === expected[0], { timeout: 10000 });
+        await page.keyboard.press('Enter');
+        const opened = await popup;
+        const destination = await opened.page();
+        await destination.close();
+        assert.equal(await page.$('.destination-unranked .destination-link'), null);
+        for (const group of ['hostname', 'type']) {
+          await page.select('[aria-label="Group by"]', group);
+          assert.equal(await page.$('.destination-link'), null);
+        }
+      }
+    });
+  });
+
+  await run('Research background: collection continues and waits safely when rendering requires a visible tab', async () => {
+    await withBrowser(async (browser) => {
+      const { worker, id } = await startExtension(browser);
+      const source = await browser.newPage();
+      const url = SOURCE.replace('outdoor+lighting', 'background');
+      await serveFixture(source, `<!doctype html><title>Background Ad Library fixture</title>
+        <main><h1>100 results</h1><section id="results"></section></main>
+        <script>
+          const grid = document.querySelector('#results');
+          window.fixtureCount = 0;
+          const append = (count) => {
+            const end = window.fixtureCount + count;
+            for (; window.fixtureCount < end; window.fixtureCount++) {
+              const card = document.createElement('article');
+              card.style.minHeight = '50px';
+              card.innerHTML = '<span>Library ID: <b>' + (7400000000 + window.fixtureCount) + '</b></span>'
+                + '<a href="/profile.php?id=500000">Fixture shop</a><p>Sponsored</p>';
+              grid.append(card);
+            }
+          };
+          append(25);
+          let queued = false;
+          function nearEnd() {
+            if (queued || window.fixtureCount >= 100 ||
+                scrollY + innerHeight < document.documentElement.scrollHeight - 4 ||
+                (document.hidden && window.fixtureCount >= 50)) return;
+            queued = true;
+            setTimeout(() => { append(25); queued = false; }, 180);
+          }
+          addEventListener('scroll', nearEnd);
+          document.addEventListener('visibilitychange', nearEnd);
+          // Fixture mode: the first hidden batch can be delivered by a task even
+          // when Chromium defers scroll events until the source is selected.
+          setInterval(nearEnd, 150);
+        </script>`, url, { navHost: 'https://www.facebook.com/' });
+      const sourceId = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find(tab => tab.url === url).id, url);
+      const dashboard = await browser.newPage();
+      await dashboard.goto(`chrome-extension://${id}/ui/analytics.html?${new URLSearchParams({ view: 'import', tab: sourceId, source: url, limit: 100 })}`);
+      await dashboard.waitForFunction(() => document.querySelector('#report button.primary'));
+      const unrelated = await browser.newPage();
+      const second = await browser.newPage();
+      await unrelated.bringToFront();
+      await until(() => source.evaluate(() => document.hidden), 'native source visibility changes');
+      await dashboard.evaluate(() => {
+        document.getElementById('collectionDiagnostics').click();
+        document.querySelector('#report button.primary').click();
+      });
+      const progress = () => worker.evaluate(async (sourceId) => {
+        const key = 'researchProgress:' + sourceId;
+        return (await chrome.storage.session.get(key))[key];
+      }, sourceId);
+      await until(async () => (await progress())?.count === 50, 'second batch while subject tab is hidden', 16000)
+        .catch(async (error) => {
+          error.message += JSON.stringify({ progress: await progress(), source: await source.evaluate(() =>
+            ({ count: window.fixtureCount, scrollY, visible: !document.hidden })),
+            status: await dashboard.$eval('.research-status', node => node.textContent) });
+          throw error;
+        });
+      await second.bringToFront();
+      await unrelated.bringToFront();
+      assert.equal(await source.evaluate(() => document.hidden), true);
+      await until(() => dashboard.evaluate(() => document.querySelector('.research-status')?.textContent.includes('Return to the source tab')), 'explicit waiting state when hidden pagination stalls', 35000);
+      assert.equal((await progress()).count, 50);
+      assert.equal((await progress()).status, 'collecting');
+      assert.equal(await unrelated.evaluate(() => document.hidden), false, 'collection must not change the selected tab');
+      await source.bringToFront();
+      await until(async () => (await progress())?.status === 'completed', 'resumes the same reader and saves remaining ads after source activation', 22000);
+      const { rows, status } = await dashboard.evaluate(async () => {
+        const database = await import('../src/analytics/database.js');
+        const [session] = await database.listSessions();
+        return { rows: (await database.readSession(session.id)).rows.map(({ ad }) => ad.id), status: session.status };
+      });
+      assert.deepEqual(rows, Array.from({ length: 100 }, (_, index) => String(7400000000 + index)));
+      assert.equal(status, 'completed');
+    });
+  });
+
   await run('Research hotfix detects split Library ID labels across creative formats', async () => {
     const published = process.env.AMH_HOTFIX_BASELINE;
     await withBrowser(async (browser) => {

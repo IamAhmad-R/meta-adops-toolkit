@@ -297,6 +297,8 @@
     };
     let workTimer;
     let paint;
+    let paintTimer;
+    let paintStarted;
     let deadlineTimer;
     let startedAt;
     let workMs = 0;
@@ -460,7 +462,7 @@
 
     const observer = new MutationObserver((changes) => {
       queue(changes);
-      if (port && request && paint === undefined) schedule();
+      if (port && request && paintTimer === undefined) schedule();
     });
     function observe() {
       signalNodes.clear();
@@ -513,7 +515,7 @@
       return { bottom, loading, state: end ? 'end' : undefined };
     }
     function completion(metrics, signal) {
-      if (signal?.loading || !metrics || !atBottom(metrics)) return;
+      if (document.hidden || signal?.loading || !metrics || !atBottom(metrics)) return;
       const now = performance.now();
       if (shortBatch && reentryAt && now - reentryAt >= 2500 &&
           now - stableSince >= Math.max(12000, longestBatchMs + 1000)) {
@@ -527,8 +529,7 @@
       clearTimeout(workTimer);
       clearTimeout(deadlineTimer);
       clearInterval(heartbeatTimer);
-      cancelAnimationFrame(paint);
-      paint = undefined;
+      cancelScrollWait();
       workTimer = undefined;
       request = null;
       if (closed) return;
@@ -555,7 +556,7 @@
           adaptiveReasons });
       }
       if (state === 'idle' || state === 'loading') lastLoading ||= { nativeLoading: false, awaitMs: 0 };
-      lastReply = { requestId, records, state, reportedCount, reportedCountApproximate, paginationAttempted, progress,
+      lastReply = { requestId, records, state, visible: !document.hidden, reportedCount, reportedCountApproximate, paginationAttempted, progress,
         ...lastLoading, timings: { scanMs: workMs, scans, reconciliations, steps, attempts, recoveries,
           signalRootQueries, candidateQueries, verifiedSteps, frameWaitMs: Math.round(frameWaitMs), mutationCount,
           ...(adaptiveReasons && { adaptiveReasons: { ...adaptiveReasons } }),
@@ -630,22 +631,46 @@
           reentry = undefined;
         }
       }
-      const frameStart = diagnostics ? performance.now() : 0;
-      // Allow the page's scroll handler and render frame to update recycled cards.
-      paint = requestAnimationFrame(() => {
-        paint = requestAnimationFrame(() => {
-          if (diagnostics) frameWaitMs += performance.now() - frameStart;
-          paint = undefined;
-          guarded(tick);
-        });
-      });
+      waitForScroll();
       return true;
+    }
+
+    function cancelScrollWait() {
+      cancelAnimationFrame(paint);
+      clearTimeout(paintTimer);
+      paint = undefined;
+      paintTimer = undefined;
+    }
+
+    function afterScroll() {
+      cancelScrollWait();
+      if (diagnostics) frameWaitMs += performance.now() - paintStarted;
+      guarded(tick);
+    }
+
+    function waitForScroll() {
+      if (diagnostics) paintStarted = performance.now();
+      // Visible tabs get two frames for native rendering. Background tabs can
+      // suspend frames indefinitely, so use a one-shot, paced timer there.
+      if (!document.hidden) paint = requestAnimationFrame(() => {
+        paint = requestAnimationFrame(afterScroll);
+      });
+      paintTimer = setTimeout(afterScroll, document.hidden ? 250 : 500);
+    }
+
+    function onVisibilityChange() {
+      traceVisibility();
+      if (request && port) heartbeat();
+      if (paintTimer !== undefined) {
+        cancelScrollWait();
+        waitForScroll();
+      } else if (request && port) schedule();
     }
 
     function tick() {
       clearTimeout(workTimer);
       workTimer = undefined;
-      if (!request || closed || !port) return;
+      if (!request || closed || !port || paintTimer !== undefined) return;
       if (!sameLocation(expected)) return finish('changed');
       const current = resultsRoot();
       if (current !== root) {
@@ -743,11 +768,11 @@
       closed = true;
       observer.disconnect();
       if (profile) {
-        document.removeEventListener('visibilitychange', traceVisibility);
         window.removeEventListener('focus', traceVisibility);
         window.removeEventListener('blur', traceVisibility);
       }
-      cancelAnimationFrame(paint);
+      cancelScrollWait();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       clearTimeout(workTimer);
       clearTimeout(deadlineTimer);
       clearTimeout(releaseTimer);
@@ -768,7 +793,7 @@
     }
 
     function heartbeat() {
-      if (request && port) post({ state: 'heartbeat', requestId: request.id });
+      if (request && port) post({ state: 'heartbeat', requestId: request.id, visible: !document.hidden });
     }
 
     function next(message) {
@@ -812,6 +837,7 @@
     }
 
     startedAt = performance.now();
+    document.addEventListener('visibilitychange', onVisibilityChange);
     observe();
     try {
       reconcile();
@@ -829,8 +855,7 @@
           if (port !== channel || closed) return;
           port = undefined;
           detachReason = 'channel-disconnected';
-          cancelAnimationFrame(paint);
-          paint = undefined;
+          cancelScrollWait();
           clearTimeout(workTimer);
           workTimer = undefined;
           releaseTimer = setTimeout(close, 45000);
@@ -839,10 +864,10 @@
           if (port !== channel) return;
           if (message?.action === 'stop') close();
           if (message?.action === 'next') guarded(() => next(message));
+          if (message?.action === 'probe' && message.requestId === request?.id) heartbeat();
         });
-        post({ state: 'ready' });
+        post({ state: 'ready', requestId: 0, visible: !document.hidden });
         if (profile) {
-          document.addEventListener('visibilitychange', traceVisibility);
           window.addEventListener('focus', traceVisibility);
           window.addEventListener('blur', traceVisibility);
           traceVisibility();

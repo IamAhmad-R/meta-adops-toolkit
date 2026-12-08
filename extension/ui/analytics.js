@@ -606,9 +606,11 @@ function importView() {
     const rows = [];
     const profile = diagnostic ? { normalizeMs: 0, writeMs: 0, publishMs: 0, analyticsMs: 0 } : null;
     let openOverview = false;
-    let sourceActivated = false;
     const onUpdate = (id, change, tab) => {
-      if (id === tabId && (change.status === 'loading' || (change.url && (!sameSearch(context, libraryContext(tab.url)) || new URL(tab.url).search !== sourceQuery)))) {
+      if (id === tabId && change.discarded === true) {
+        interrupted = 'Chrome discarded the source tab. Saved ads are available.';
+        liveReader?.close();
+      } else if (id === tabId && (change.status === 'loading' || (change.url && (!sameSearch(context, libraryContext(tab.url)) || new URL(tab.url).search !== sourceQuery)))) {
         interrupted = 'The source search or filters changed during collection.';
         liveReader?.close();
       }
@@ -649,6 +651,7 @@ function importView() {
           let nudged = false;
           let batchMs = 0;
           let lastCount = 0;
+          let awaitingForeground = false;
           const endFor = (state) => ({
             'probable-end': { status: 'partial', reason: 'Probable end. The final short batch was followed by a stable result list and an unsuccessful request for more ads. Native exhaustion remains unverified.' },
             end: { status: 'exhausted', reason: 'Meta displayed an explicit end of results.' },
@@ -656,7 +659,9 @@ function importView() {
             changed: { status: 'interrupted', reason: 'The source search or filters changed during collection.' },
             'session-lost': { status: 'interrupted', reason: 'The live reader session was reset. Saved ads are available.' },
             'reader-error': { status: 'error', reason: 'The source reader could not process the current Ad Library window. Saved ads are available.' },
-            'safety-deadline': { status: 'partial', reason: 'Safety deadline reached. Saved ads are available.' },
+            'safety-deadline': { status: 'partial', reason: reader.waitingForSource ?
+              'Safety deadline reached while waiting for the background source tab. Saved ads are available.' :
+              'Safety deadline reached. Saved ads are available.' },
           })[state];
           const readerEnd = (batch) => {
             if (batch.state !== 'disconnected') return endFor(batch.state);
@@ -680,19 +685,10 @@ function importView() {
             { busy: session.status === 'collecting' });
           };
           let readAhead;
-          const activateSource = async () => {
-            // The Library can defer scroll and intersection callbacks in a background tab.
-            if (!sourceActivated && owner) {
-              const dashboard = await chrome.tabs.get(owner).catch(() => null);
-              if (dashboard?.active && dashboard.windowId === sourceTab.windowId) {
-                sourceActivated = Boolean((await chrome.tabs.update(tabId, { active: true }).catch(() => null))?.active);
-              }
-            }
-          };
           const prepareNext = () => {
             if (readAhead || previousBatch.state !== 'cards' || cancelled || interrupted || !state.enabled) return;
             const wait = clock.next(performance.now()).waitMs;
-            if (wait) readAhead = activateSource().then(() => reader.next(wait, false));
+            if (wait) readAhead = reader.next(wait, false);
           };
           input = { ...first, context: sourceTab.url, startedAt, records: first.records || [], provenance: 'rendered-card', prepareNext, loadMore: async () => {
             if (latest?.count > lastCount) {
@@ -705,22 +701,31 @@ function importView() {
             for (;;) {
               if (cancelled || interrupted || !state.enabled) return { reason: 'Analysis stopped before the next batch.' };
               const before = performance.now();
-              const budget = clock.next(before);
+              const idle = clock.next(before);
+              if (previousBatch.visible === false && idle.cause === 'idle') awaitingForeground = true;
+              const budget = awaitingForeground ? clock.next(before, true) : idle;
               if (budget.reason) {
                 if (budget.cause === 'idle' && !paginationAttempted) {
                   return { status: 'partial', reason: 'Pagination could not be triggered. The collector did not advance through the results.' };
                 }
                 return budget;
               }
-              collectionStatus = previousBatch.nativeLoading ? 'Waiting for Meta' : 'Collecting next batch';
+              collectionStatus = awaitingForeground ?
+                'Waiting for Meta to render ads. Return to the source tab to resume if needed.' :
+                previousBatch.nativeLoading ? 'Waiting for Meta' : 'Collecting next batch';
               if (latest) updateProgress(latest);
-              const retry = ['idle', 'loading'].includes(previousBatch.state) && !nudged &&
+              const retry = !awaitingForeground && ['idle', 'loading'].includes(previousBatch.state) && !nudged &&
                 (!previousBatch.nativeLoading || previousBatch.awaitMs >= 10000);
               if (retry) nudged = true;
-              const batch = readAhead ? await readAhead : await activateSource().then(() => reader.next(budget.waitMs, retry));
+              const batch = readAhead ? await readAhead : await reader.next(budget.waitMs, retry);
               readAhead = undefined;
               previousBatch = batch;
-              paginationAttempted = batch.paginationAttempted;
+              if (awaitingForeground && (batch.visible || batch.records?.length)) {
+                awaitingForeground = false;
+                clock.activity(performance.now());
+                nudged = false;
+              }
+              paginationAttempted ||= batch.paginationAttempted;
               if (batch.progress > readerProgress) {
                 readerProgress = batch.progress;
                 clock.activity(performance.now());
@@ -833,7 +838,6 @@ function importView() {
       state.importing = false;
       const source = await chrome.tabs.get(tabId).catch(() => null);
       if (!source) await chrome.storage.session.remove([stopKey, progressKey]).catch(() => {});
-      else if (sourceActivated && source.active && owner) await chrome.tabs.update(owner, { active: true }).catch(() => {});
       [picker, limit, file, pasted, chooseFile, diagnose].forEach((item) => { item.disabled = false; });
       stop.hidden = true;
       meter.hidden = true;

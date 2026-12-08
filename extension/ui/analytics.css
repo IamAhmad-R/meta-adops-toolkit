@@ -890,6 +890,8 @@ meter[data-duration]::-webkit-meter-optimum-value {
 .destination-cell { min-width: 120px; max-width: clamp(150px, 17vw, 280px); }
 .destination-cell strong { overflow-wrap: anywhere; }
 .destination-cell small { color: var(--muted); }
+.destination-link { display: block; color: inherit; text-decoration: underline; text-underline-offset: .16em; }
+.destination-link strong span { margin-inline-start: .35em; color: var(--muted); font-size: .85em; }
 .destination-dates span { display: block; white-space: nowrap; }
 .destination-row-actions, .destination-actions, .destination-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .destination-row-actions { min-width: 132px; }

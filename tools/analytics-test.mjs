@@ -41,6 +41,14 @@ const tests = [
     assert.equal(clock.next(40000).status, 'partial');
     assert.match(clock.next(40000).reason, /Source stalled/);
   }],
+  ['background rendering waits keep the six-minute ceiling and resume the normal idle budget', () => {
+    const clock = collectionClock(0);
+    assert.equal(clock.next(30000).cause, 'idle');
+    assert.ok(clock.next(30000, true).waitMs);
+    assert.match(clock.next(360000, true).reason, /Safety deadline/);
+    clock.activity(32000);
+    assert.ok(clock.next(33000).waitMs);
+  }],
   ['parses copied ad text and keeps status, launch date and copy with the right Library ID', () => {
     const input = parsePastedAds([
       'Ad Library', 'Active', 'Library ID: 900000000000000001', 'Started running on Nov 1, 2026',
@@ -349,7 +357,12 @@ tests.push(['separates a missing reply from a dead reader and retries the origin
         mock.timers.tick(4000);
         ports[0].receive({ state: 'heartbeat', requestId: 1 });
         mock.timers.tick(3000);
-      } else mock.timers.tick(7500);
+      } else {
+        mock.timers.tick(7500);
+        assert.equal(ports.length, 1);
+        assert.equal(ports[0].last.action, 'probe');
+        mock.timers.tick(3500);
+      }
       await drain();
       assert.ok(events.some(({ event, cause }) => event === 'timeout' &&
         cause === (heartbeats ? 'response-timeout' : 'heartbeat-timeout')));
@@ -362,6 +375,109 @@ tests.push(['separates a missing reply from a dead reader and retries the origin
       mock.timers.reset();
       globalThis.chrome = original;
     }
+  }
+}]);
+
+tests.push(['a late heartbeat or reply can recover on the original port', async () => {
+  const original = globalThis.chrome;
+  const posts = [];
+  const events = [];
+  let receive;
+  let disconnects = 0;
+  globalThis.chrome = { runtime: {}, tabs: { connect: () => ({
+    onMessage: { addListener(listener) { receive = listener; } },
+    onDisconnect: { addListener() {} },
+    postMessage(message) {
+      posts.push(message);
+      if (message.action === 'initialize') receive({ state: 'ready', requestId: 0, visible: false });
+    },
+    disconnect() { disconnects += 1; },
+  }) } };
+  mock.timers.enable({ apis: ['setTimeout'] });
+  let reader;
+  try {
+    reader = connectLibrary(1, url, 500, (event) => events.push(event));
+    assert.equal((await reader.ready).state, 'ready');
+    const batch = reader.next(3000, false);
+    mock.timers.tick(8400);
+    assert.deepEqual(posts.at(-1), { action: 'probe', requestId: 1 });
+    receive({ state: 'heartbeat', requestId: 1, visible: false });
+    mock.timers.tick(500);
+    receive({ state: 'cards', requestId: 1, visible: true, records: [{ id: '123' }] });
+    assert.deepEqual((await batch).records, [{ id: '123' }]);
+    assert.equal(disconnects, 0);
+    assert.ok(!events.some(({ event }) => event === 'reconnect-start'));
+  } finally {
+    reader?.close();
+    mock.timers.reset();
+    globalThis.chrome = original;
+  }
+}]);
+
+tests.push(['a frozen inactive source waits for activation after an unsuccessful reconnect', async () => {
+  const original = globalThis.chrome;
+  const ports = [];
+  let active = false;
+  const activated = new Set();
+  const updated = new Set();
+  const event = (listeners) => ({
+    addListener(listener) { listeners.add(listener); },
+    removeListener(listener) { listeners.delete(listener); },
+  });
+  globalThis.chrome = { runtime: {}, tabs: {
+    onActivated: event(activated),
+    onUpdated: event(updated),
+    async get() { return { active, frozen: !active }; },
+    connect() {
+      const number = ports.length + 1;
+      const port = {
+        sent: [],
+        onMessage: { addListener(listener) { port.receive = listener; } },
+        onDisconnect: { addListener() {} },
+        postMessage(message) {
+          port.sent.push(message);
+          if (number === 2) return;
+          if (message.action === 'initialize') port.receive({ state: 'ready', requestId: 0, visible: active });
+          if (number === 3 && message.action === 'next') {
+            port.receive({ state: 'cards', requestId: message.requestId, records: [{ id: '123' }] });
+          }
+        },
+        disconnect() {},
+      };
+      ports.push(port);
+      return port;
+    },
+  } };
+  const drain = async () => { for (let i = 0; i < 12; i += 1) await Promise.resolve(); };
+  mock.timers.enable({ apis: ['setTimeout'] });
+  let reader;
+  try {
+    reader = connectLibrary(1, url, 1000);
+    assert.equal((await reader.ready).state, 'ready');
+    const result = reader.next(3000, false);
+    mock.timers.tick(11000);
+    await drain();
+    mock.timers.tick(250);
+    await drain();
+    assert.equal(ports.length, 2);
+    mock.timers.tick(5000);
+    await drain();
+    assert.equal(activated.size, 1);
+    mock.timers.tick(20000);
+    await drain();
+    assert.equal(ports.length, 2);
+    active = true;
+    for (const listener of activated) listener({ tabId: 1 });
+    await drain();
+    mock.timers.tick(500);
+    assert.deepEqual((await result).records, [{ id: '123' }]);
+    assert.equal(activated.size + updated.size, 0);
+    assert.equal(ports[2].sent[0].resume, true);
+    assert.equal(ports[2].sent[1].requestId, ports[0].sent[1].requestId);
+  } finally {
+    reader?.close();
+    mock.timers.reset();
+    globalThis.chrome = original;
   }
 }]);
 
