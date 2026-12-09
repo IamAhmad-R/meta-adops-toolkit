@@ -337,7 +337,8 @@ function enhancementFixture() {
         if (fixture.failCreate) throw new TypeError('lost response');
         if (fixture.rejectCreate) return reject('Create rejected.');
         fixture.replacement = { ...structuredClone(payload), id: '5001', account_id: '777',
-          effective_object_story_id: '9001_88', object_story_spec: structuredClone(fixture.source.object_story_spec) };
+          effective_object_story_id: fixture.reuseOldPost ? '9001_88' : payload.object_story_id || '9001_99',
+          object_story_spec: structuredClone(fixture.source.object_story_spec) };
         if (fixture.changeReplacement) fixture.replacement.url_tags = 'missing';
         if (fixture.activateAfterCreation) fixture.ad.effective_status = 'ACTIVE';
         return ok({ id: '5001' });
@@ -418,11 +419,8 @@ await test('enhancement verification does not fall back to a schema that omits r
     'a version rejection must leave the operation read-only');
 });
 
-await test('active, stale and newly delivering ads cannot be attached', async () => {
+await test('stale ad settings and delivery changes before attachment require a new review', async () => {
   const { fixture, review, apply, posts } = enhancementFixture();
-  fixture.ad.effective_status = 'ACTIVE';
-  assert(!(await review()).rows[0].eligible && posts().length === 0, 'active ads stay read-only');
-  fixture.ad.effective_status = 'PAUSED';
   const plan = await review();
   fixture.ad.tracking_specs[0].pixel = ['99'];
   assert((await apply(plan)).outcome === 'failed' && posts().length === 0, 'a changed ad needs another preview');
@@ -432,16 +430,21 @@ await test('active, stale and newly delivering ads cannot be attached', async ()
   assert(result.outcome === 'partial' && result.newCreativeId === '5001' && posts().length === 1, 'delivery must be checked again before attachment');
 });
 
-await test('only individually paused delivery qualifies and the last Graph call before each write rechecks it', async () => {
-  for (const status of ['ACTIVE', 'CAMPAIGN_PAUSED', 'ADSET_PAUSED', 'FUTURE_STATUS', null, undefined]) {
-    const { fixture, review, posts } = enhancementFixture();
-    fixture.ad.effective_status = status;
-    assert(!(await review()).rows[0].eligible && !posts().length, 'ineligible effective status: ' + status);
+await test('active and paused ads with known delivery qualify and the last Graph call before each write rechecks it', async () => {
+  for (const effective of ['ACTIVE', 'ADSET_PAUSED', 'CAMPAIGN_PAUSED']) {
+    const { fixture, review, apply, posts } = enhancementFixture();
+    Object.assign(fixture.ad, { configured_status: 'ACTIVE', status: 'ACTIVE', effective_status: effective });
+    const plan = await review();
+    assert(plan.rows[0].eligible && posts().length === 0, 'a known active ad can be reviewed: ' + effective);
+    assert((await apply(plan)).outcome === 'succeeded' && fixture.ad.effective_status === effective,
+      'the association leaves reviewed delivery unchanged');
   }
-  for (const field of ['configured_status', 'status']) {
-    const { fixture, review } = enhancementFixture();
-    fixture.ad[field] = 'ACTIVE';
-    assert(!(await review()).rows[0].eligible, field + ' must also be paused');
+  for (const field of ['configured_status', 'status', 'effective_status']) {
+    for (const status of ['ARCHIVED', 'FUTURE_STATUS', null, undefined]) {
+      const { fixture, review, posts } = enhancementFixture();
+      fixture.ad[field] = status;
+      assert(!(await review()).rows[0].eligible && !posts().length, `ineligible ${field}: ${status}`);
+    }
   }
   for (const [phase, writes] of [['creating', 0], ['attaching', 1]]) {
     const { fixture, review, apply, posts } = enhancementFixture();
@@ -493,9 +496,38 @@ await test('complete authored media, text, carousel, CTA, placements and trackin
   }
   assert(posts().length === 2, 'changing enhancements on an eligible carousel is not carousel conversion');
 
-  const unsupported = enhancementFixture();
-  unsupported.fixture.source.asset_feed_spec = { bodies: [{ text: 'Cannot safely combine with a reused post.' }] };
-  assert(!(await unsupported.review()).rows[0].eligible && !unsupported.posts().length, 'block unsupported creative before writing');
+});
+
+await test('an asset feed uses a reviewed new post while retaining the complete authored configuration', async () => {
+  const { fixture, review, apply, posts } = enhancementFixture();
+  fixture.source.asset_feed_spec = {
+    bodies: [{ text: 'Keep primary text' }],
+    titles: [{ text: 'Keep headline' }],
+    images: [{ hash: 'asset-hash' }],
+    link_urls: [{ website_url: 'https://example.invalid/p?variant=2' }],
+    asset_customization_rules: [{ customization_spec: { publisher_platforms: ['instagram'] } }],
+  };
+  const plan = await review();
+  assert(plan.rows[0].eligible && plan.rows[0].newPost && !posts().length, 'review must identify social-proof reset');
+  const result = await apply(plan);
+  assert(result.outcome === 'succeeded', 'the new creative must verify before and after attachment');
+  const payload = JSON.parse(posts()[0].body);
+  assert(!Object.hasOwn(payload, 'object_story_id'), 'never send a reused post ID alongside an asset feed');
+  assert(JSON.stringify(payload.asset_feed_spec) === JSON.stringify(fixture.source.asset_feed_spec), 'preserve full asset feed');
+  assert(JSON.stringify(payload.object_story_spec) === JSON.stringify(fixture.source.object_story_spec), 'preserve full story');
+  assert(payload.url_tags === fixture.source.url_tags, 'preserve URL tags');
+});
+
+await test('incomplete asset-feed snapshots and unexpected reuse fail safely', async () => {
+  const incomplete = enhancementFixture();
+  incomplete.fixture.source.asset_feed_spec = { bodies: [{ text: 'Keep this.' }] };
+  delete incomplete.fixture.source.object_story_spec;
+  assert(!(await incomplete.review()).rows[0].eligible && !incomplete.posts().length, 'require a complete story before planning');
+  const unexpected = enhancementFixture();
+  unexpected.fixture.source.asset_feed_spec = { bodies: [{ text: 'Keep this.' }] };
+  unexpected.fixture.reuseOldPost = true;
+  const result = await unexpected.apply(await unexpected.review());
+  assert(result.outcome === 'partial' && unexpected.posts().length === 1, 'never attach a creative that unexpectedly reused the old post');
 });
 
 await test('definite rejection, changed replacement and post-write drift remain distinct', async () => {

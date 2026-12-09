@@ -2,6 +2,14 @@
 
 **Candidate:** Loadable Meta AdOps Toolkit v2.8.4 preview, Graph v27.0 for the enhancement workflow. The package is for private verification. Stable publication requires explicit approval.
 
+## Active, paused and asset-feed candidate
+
+The owner confirmed that Meta returned real ad statuses in the earlier compatibility preview. After the ad was paused individually, the review blocked post reuse because its creative had an asset feed. In v2.7.1, an asset feed used the new-post path. The candidate restores that path and accepts selected ads with active or paused configured and reported statuses and recognized effective delivery. The user still confirms the exact batch. The dialog warns about renewed review and delivery interruption, and flags each new-post ad whose likes, comments and shares will reset.
+
+Creation preserves the complete reviewed asset feed, authored story and tracking. The candidate excludes the old post ID on new-post creates and verifies that Meta did not retain it. A missing authored story prevents creating a replacement. The ad attachment still sends only the creative ID. The last status and association check before each write must match the reviewed state. Read-only recovery remains single-attempt and carousel replacement remains restricted.
+
+The 110-file candidate ZIP has SHA-256 `87283d2520b30b60c9270d0061a0f3dc91d3ea0b1739d650d7b3b738f76a6758`. All 40 Chromium and 26 API checks passed from the extracted ZIP, alongside static, unit, brand and tracking tests. The account-specific creative shape and any live write remain unverified.
+
 ## Ad read compatibility follow-up
 
 The initial preview requested Ad fields that Meta rejected in the owner's account, first `draft_adgroup_id` and then `audience_id`. The follow-up uses the v2.7.1 identity, name, status and tracking fields with the linked creative ID and the additional delivery, campaign, ad-set and update fields needed for the safety checks. Optional preview links are read separately. The change verifies the narrowed Ad snapshot and continues to verify the supported creative configuration. If only an older receipt is available and its replacement is attached, reconciliation reports partial and keeps the saved IDs and write block.

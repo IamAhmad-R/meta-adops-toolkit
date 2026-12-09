@@ -611,7 +611,7 @@ await run('real popup: Paused wins over a stale All response and creates only PA
   });
 });
 
-await run('Creative enhancements: confirms a paused ad, prevents replays, and recovers without writing', async () => {
+await run('Creative enhancements: reviews an active asset-feed ad, prevents replays, and recovers without writing', async () => {
   const profile = mkdtempSync(join(tmpdir(), 'amh-enhancement-restart-'));
   let server;
   let interruptedPlan;
@@ -626,11 +626,12 @@ await run('Creative enhancements: confirms a paused ad, prevents replays, and re
         const base = globalThis.fetch;
         const original = { id: '2001', account_id: '200', object_story_id: '9001_1', effective_object_story_id: '9001_1',
           url_tags: 'source=keep', name: 'Original creative', object_story_spec: { page_id: '9001' },
+          asset_feed_spec: { bodies: [{ text: 'Keep this placement copy' }] },
           degrees_of_freedom_spec: { creative_features_spec: { text_optimizations: { enroll_status: 'OPT_IN' } } } };
         const fixture = {
           posts: [],
-          ad: { id: '101', account_id: '200', adset_id: '800', campaign_id: '900', name: 'Paused fixture',
-            status: 'PAUSED', configured_status: 'PAUSED', effective_status: 'PAUSED',
+          ad: { id: '101', account_id: '200', adset_id: '800', campaign_id: '900', name: 'Active fixture',
+            status: 'ACTIVE', configured_status: 'ACTIVE', effective_status: 'ACTIVE',
             tracking_specs: [{ pixel: ['88'] }], creative: { id: '2001' } },
         };
         globalThis.enhancementFixture = fixture;
@@ -642,7 +643,7 @@ await run('Creative enhancements: confirms a paused ad, prevents replays, and re
             const payload = JSON.parse(init.body);
             fixture.posts.push([id, payload]);
             if (id === 'adcreatives') {
-              fixture.replacement = { ...payload, id: '2002', account_id: '200', effective_object_story_id: '9001_1',
+              fixture.replacement = { ...payload, id: '2002', account_id: '200', effective_object_story_id: '9001_2',
                 object_story_spec: original.object_story_spec };
               return Response.json({ id: '2002' });
             }
@@ -659,7 +660,7 @@ await run('Creative enhancements: confirms a paused ad, prevents replays, and re
             return Response.json(fixture.ad);
           }
           if (['102', '103'].includes(id) && url.searchParams.get('fields')?.includes('configured_status')) {
-            return Response.json({ ...fixture.ad, id, name: 'Active fixture', status: 'ACTIVE', configured_status: 'ACTIVE', effective_status: 'ACTIVE' });
+            return Response.json({ ...fixture.ad, id, name: 'Unknown delivery fixture', effective_status: null });
           }
           return base(input, init);
         };
@@ -686,7 +687,10 @@ await run('Creative enhancements: confirms a paused ad, prevents replays, and re
       await popup.waitForFunction(() => !document.querySelector('#confirmEnhancements').disabled);
       const review = await popup.$eval('#enhancementPreview', node => node.textContent);
       assert.match(review, /text_optimizations: OPT_IN → OPT_OUT/);
-      assert.match(review, /Only ads confirmed paused/);
+      assert.match(review, /Configured ACTIVE.*Delivery ACTIVE/);
+      assert.match(review, /Social proof will reset.*likes, comments and shares/);
+      assert.match(review, /recognized delivery status/);
+      assert.match(await popup.$eval('#confirmEnhancements', node => node.textContent), /Apply to 1 reviewed ad$/);
       assert.equal(await popup.$eval('#enhancementPreview a', link => link.rel), 'noopener noreferrer');
       const noConsent = await popup.evaluate(() =>
         chrome.runtime.sendMessage({ action: 'turnOffEnhancements', planId: lastEnhancementPlan, reviewNonce: lastEnhancementNonce, confirmed: false }));
@@ -720,7 +724,9 @@ await run('Creative enhancements: confirms a paused ad, prevents replays, and re
       assert.equal(actual.posts.length, 2);
       assert.deepEqual(actual.posts[1], ['101', { creative: { creative_id: '2002' } }]);
       assert.deepEqual(actual.ad.tracking_specs, [{ pixel: ['88'] }]);
-      assert.equal(actual.ad.status, 'PAUSED');
+      assert.equal(actual.ad.status, 'ACTIVE');
+      assert.deepEqual(actual.posts[0][1].asset_feed_spec, { bodies: [{ text: 'Keep this placement copy' }] });
+      assert.equal(Object.hasOwn(actual.posts[0][1], 'object_story_id'), false);
       await popup.click('#resultDialog button[value="close"]');
       await open();
       await popup.waitForFunction(() => document.querySelector('#enhancementPreview').textContent.includes('No supported'));

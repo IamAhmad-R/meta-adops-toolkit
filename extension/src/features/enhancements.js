@@ -78,22 +78,33 @@ export function buildEnhancementChange(source, settings) {
   if (!changes.length) return { changes, unchanged };
 
   const payload = select(expected, writable);
-  const existingPost = source.object_story_id || (settings.preserveSocialProof && source.effective_object_story_id);
-  if (existingPost) {
-    if (!postId(existingPost) || source.asset_feed_spec) throw new Error('This creative cannot safely reuse its post with the existing asset feed.');
+  // v2.7.1 used the full authored story for asset feeds, instead of
+  // sending an existing post reference alongside the feed.
+  const existingPost = settings.preserveSocialProof && !source.asset_feed_spec &&
+    (source.object_story_id || source.effective_object_story_id);
+  if (postId(existingPost)) {
     payload.object_story_id = existingPost;
     delete payload.object_story_spec;
     expected.object_story_id = existingPost;
-  } else if (!numericId(source.object_story_spec?.page_id)) {
-    throw new Error('Meta did not return a usable post or complete story configuration.');
+    return { changes, unchanged, payload, expected, newPost: false };
   }
-  const newPost = !existingPost;
-  if (newPost) delete expected.effective_object_story_id;
-  return { changes, unchanged, payload, expected, newPost };
+
+  if (!numericId(source.object_story_spec?.page_id)) {
+    throw new Error('Meta did not return a complete story configuration for creating a new post.');
+  }
+  delete payload.object_story_id;
+  delete expected.object_story_id;
+  delete expected.effective_object_story_id;
+  return { changes, unchanged, payload, expected, newPost: true };
 }
 
-function paused(ad) {
-  return ad.status === 'PAUSED' && ad.configured_status === 'PAUSED' && ad.effective_status === 'PAUSED';
+const editableStatuses = new Set(['ACTIVE', 'PAUSED']);
+const deliveryStatuses = new Set(['ACTIVE', 'PAUSED', 'ADSET_PAUSED', 'CAMPAIGN_PAUSED',
+  'PENDING_REVIEW', 'PREAPPROVED', 'IN_PROCESS', 'WITH_ISSUES', 'DISAPPROVED', 'PENDING_BILLING_INFO']);
+
+function eligibleDelivery(ad) {
+  return editableStatuses.has(ad.status) && editableStatuses.has(ad.configured_status) &&
+    deliveryStatuses.has(ad.effective_status);
 }
 
 async function readAd(adId, accountId) {
@@ -125,7 +136,11 @@ async function readCreative(id, accountId) {
 }
 
 function comparableCreative(creative, newPost) {
-  return select(creative, [...writable, ...identity.filter(key => !newPost || key !== 'effective_object_story_id')]);
+  return select(creative, newPost ? writable.filter(key => key !== 'object_story_id') : [...writable, ...identity]);
+}
+
+function reusesOriginalPost(creative, originalPostIds) {
+  return originalPostIds.some(id => id === creative.object_story_id || id === creative.effective_object_story_id);
 }
 
 async function inspectAd(adId, accountId) {
@@ -164,11 +179,8 @@ export async function reviewEnhancements(adIds, accountId, settings) {
         row.error = 'A previous attempt needs recovery. Use Check saved attempts.';
         continue;
       }
-      if (!paused(ad)) {
-        const parentPaused = ['CAMPAIGN_PAUSED', 'ADSET_PAUSED'].includes(ad.effective_status);
-        row.error = parentPaused
-          ? 'The campaign or ad set is paused. Only ads confirmed paused individually by Meta are eligible.'
-          : 'Only ads confirmed paused by Meta are eligible. Active or unavailable delivery status blocks changes.';
+      if (!eligibleDelivery(ad)) {
+        row.error = 'Meta must report the ad as active or paused and return a recognized delivery status before it can be changed.';
         continue;
       }
       const creative = await readCreative(ad.creative.id, accountId);
@@ -191,14 +203,14 @@ export async function reviewEnhancements(adIds, accountId, settings) {
 
 async function recheck(entry, accountId) {
   const { ad, creative } = await inspectAd(entry.ad.id, accountId);
-  if (!paused(ad) || !equal(entry.ad, ad) || !equal(entry.creative, creative)) {
+  if (!eligibleDelivery(ad) || !equal(entry.ad, ad) || !equal(entry.creative, creative)) {
     throw new Error('Delivery status, ad settings or creative changed after review. Review again before editing.');
   }
 }
 
 async function recheckBeforeSubmission(entry, accountId, check) {
   const ad = await readAd(entry.ad.id, accountId);
-  if (!paused(ad) || !equal(entry.ad, ad)) {
+  if (!eligibleDelivery(ad) || !equal(entry.ad, ad)) {
     throw new Error('Delivery status, ad settings or creative changed before submission. Review again before editing.');
   }
   await check();
@@ -217,7 +229,8 @@ async function verifyAssociation(receipt, outcome) {
       note: 'The saved replacement is attached. Its earlier ad settings snapshot cannot be verified with the current API fields. Review both creative IDs in Ads Manager before taking further action.',
     };
     const creative = await readCreative(receipt.newCreativeId, receipt.accountId);
-    if (!paused(ad) || receipt.adDigest !== await digest(select(ad, adFields)) ||
+    if ((receipt.newPost && reusesOriginalPost(creative, receipt.sourcePostIds || [receipt.sourcePostId].filter(Boolean))) ||
+        !eligibleDelivery(ad) || receipt.adDigest !== await digest(select(ad, adFields)) ||
         receipt.creativeDigest !== await digest(comparableCreative(creative, receipt.newPost))) {
       return { outcome: 'partial', observedCreativeId: ad.creative.id,
         note: 'The new creative is attached, but delivery status, the opt-outs or other settings did not match the reviewed state.' };
@@ -234,13 +247,14 @@ async function prepareReceipt(entry, accountId) {
   return {
     attemptId: crypto.randomUUID(), at: new Date().toISOString(), adId: entry.ad.id, name: entry.ad.name, accountId,
     sourceCreativeId: entry.creative.id, sourcePostId: entry.creative.effective_object_story_id || entry.creative.object_story_id || null,
+    sourcePostIds: [entry.creative.object_story_id, entry.creative.effective_object_story_id].filter(postId),
     newCreativeId: null, newPost: entry.change.newPost, changes: entry.change.changes,
     adSnapshotVersion, adDigest: await digest(select(entry.ad, adFields)), creativeDigest: await digest(entry.change.expected),
     verified: false, attachment: 'not-attempted', stage: 'creating', outcome: 'unknown',
   };
 }
 
-const publicReceipt = ({ adSnapshotVersion, adDigest, creativeDigest, ...receipt }) => receipt;
+const publicReceipt = ({ adSnapshotVersion, adDigest, creativeDigest, sourcePostIds, ...receipt }) => receipt;
 
 async function applyEntry(entry, accountId, check) {
   const adId = entry.ad.id;
@@ -290,7 +304,8 @@ async function applyRecordedEntry(entry, receipt, check) {
   await saveReceipt(receipt);
   try {
     const replacement = await readCreative(receipt.newCreativeId, accountId);
-    if (!equal(comparableCreative(replacement, receipt.newPost), entry.change.expected)) {
+    if ((receipt.newPost && reusesOriginalPost(replacement, receipt.sourcePostIds)) ||
+        !equal(comparableCreative(replacement, receipt.newPost), entry.change.expected)) {
       throw new Error('The new creative did not match the reviewed settings. The ad was left on its original creative.');
     }
     await recheck(entry, accountId);

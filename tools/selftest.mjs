@@ -230,7 +230,7 @@ test("destination opt-outs respect preferences and preserve sibling values", () 
   assert.deepEqual(payload.asset_feed_spec, source.asset_feed_spec);
 });
 
-test("post reuse is exact and unsafe post/asset combinations are rejected", () => {
+test("post reuse is exact and asset feeds use a new authored story", () => {
   const source = {
     id: '1', account_id: '2', effective_object_story_id: '9001_45',
     object_story_spec: { page_id: '9001' },
@@ -243,7 +243,12 @@ test("post reuse is exact and unsafe post/asset combinations are rejected", () =
   assert.equal(payload.object_story_spec, undefined);
   assert.deepEqual(expected.object_story_spec, source.object_story_spec);
   assert.deepEqual(payload.contextual_multi_ads, source.contextual_multi_ads);
-  assert.throws(() => buildEnhancementChange({ ...source, asset_feed_spec: { videos: [{}] } }, options), /asset feed/);
+  const feed = { videos: [{ video_id: '123' }] };
+  const replacement = buildEnhancementChange({ ...source, asset_feed_spec: feed }, options);
+  assert.equal(replacement.newPost, true);
+  assert.equal(replacement.payload.object_story_id, undefined);
+  assert.deepEqual(replacement.payload.object_story_spec, source.object_story_spec);
+  assert.deepEqual(replacement.payload.asset_feed_spec, feed);
   assert.throws(() => buildEnhancementChange({ ...source, future_configuration: {} }, options), /cannot safely reproduce/);
 });
 

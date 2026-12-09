@@ -110,7 +110,7 @@
         <svg class="icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#enhancements"></use></svg>
         <span class="action-copy">
           <span class="action-title">Turn off creative enhancements</span>
-          <span class="action-sub">Review paused ads and confirm supported enhancement changes</span>
+          <span class="action-sub">Review selected ads and confirm supported enhancement changes</span>
         </span>
         <svg class="icon action-arrow" aria-hidden="true"><use href="../icons/popup-symbols.svg#arrow"></use></svg>
       </button>
@@ -191,12 +191,12 @@
   <dialog id="enhancementDialog" class="sheet wide" aria-labelledby="enhancementTitle">
     <form method="dialog">
       <h2 id="enhancementTitle">Review creative enhancements</h2>
-      <p class="hint">Only confirmed paused ads can be changed. Meta may review the ad again after its creative changes.</p>
+      <p class="hint">Active and paused ads can be reviewed. Meta may review an updated ad again and interrupt delivery. A new post loses the original post’s social proof.</p>
       <div id="enhancementPreview" class="result-body" aria-live="polite"></div>
       <div class="dialog-actions">
         <button id="checkEnhancements" type="button" class="secondary">Check saved attempts</button>
         <button value="cancel" class="secondary">Cancel</button>
-        <button id="confirmEnhancements" type="button" class="primary" disabled>Apply to reviewed paused ads</button>
+        <button id="confirmEnhancements" type="button" class="primary" disabled>Apply to reviewed ads</button>
       </div>
     </form>
   </dialog>

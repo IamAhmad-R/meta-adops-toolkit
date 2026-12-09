@@ -746,7 +746,7 @@ async function openEnhancements() {
       if (row.unchanged?.length || row.error || row.newPost) {
         const message = document.createElement('div');
         message.textContent = [row.error, row.unchanged?.length ? `Left unchanged: ${row.unchanged.join(', ')}.` : '',
-          row.newPost && 'The replacement may use a new post and lose existing engagement.'].filter(Boolean).join(' ');
+          row.newPost && 'Social proof will reset for this ad. The new post starts without the original likes, comments and shares.'].filter(Boolean).join(' ');
         item.append(message);
       }
       list.append(item);
@@ -754,7 +754,7 @@ async function openEnhancements() {
     body.replaceChildren(list);
     review.planId = result.planId;
     const count = result.rows.filter(row => row.eligible).length;
-    $('confirmEnhancements').textContent = `Apply to ${count} reviewed paused ${count === 1 ? 'ad' : 'ads'}`;
+    $('confirmEnhancements').textContent = `Apply to ${count} reviewed ${count === 1 ? 'ad' : 'ads'}`;
     $('confirmEnhancements').disabled = !review.planId || state.lastKey !== selection;
   } catch (error) {
     if (enhancementDialog.open) body.textContent = error.message;
