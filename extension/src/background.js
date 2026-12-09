@@ -1,3 +1,4 @@
+import { applyEnhancements, checkEnhancementReceipts, reviewEnhancements } from './features/enhancements.js';
 import { PLACEMENTS } from './features/carousel.js';
 import { libraryContext, managerAccount, sameSearch, siteContext } from './core/context.js';
 import { fetchBudgetSummary } from './features/budget-summary.js';
@@ -196,6 +197,21 @@ function withApiMutation(task) {
   });
 }
 
+const enhancementPlans = new Map();
+const ENHANCEMENT_REVIEW_MS = 5 * 60 * 1000;
+
+async function enhancementSource(tabId, sender, expectedUrl) {
+  if (!Number.isSafeInteger(tabId) || tabId < 1 || (sender.tab && sender.tab.id !== tabId)) {
+    throw new Error('Open the Ads Manager tab to review enhancements.');
+  }
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  const account = managerAccount(tab?.url);
+  if (!account || (expectedUrl && expectedUrl !== tab.url)) {
+    throw new Error('The Ads Manager tab or selection changed. Open a new review.');
+  }
+  return { url: tab.url, accountId: account.accountId };
+}
+
 // ---------------------------------------------------------------------------
 // Message router
 // ---------------------------------------------------------------------------
@@ -363,8 +379,50 @@ const handlers = {
     return listAdsets(accountId, { after, statuses });
   },
 
-  async turnOffEnhancements() {
-    throw new Error('Creative replacement is temporarily unavailable while delivery-status review and recovery safeguards are added.');
+  async reviewEnhancements({ adIds, tabId, reviewNonce }, sender) {
+    if (typeof reviewNonce !== 'string' || !/^[0-9a-f-]{36}$/.test(reviewNonce)) throw new Error('Open a new enhancement review.');
+    const source = await enhancementSource(tabId, sender);
+    const now = Date.now();
+    for (const [key, plan] of enhancementPlans) if (plan.expires < now) enhancementPlans.delete(key);
+    const planId = crypto.randomUUID();
+    enhancementPlans.set(tabId, { planId, expires: now + ENHANCEMENT_REVIEW_MS });
+    try {
+      const settings = await getSyncSettings();
+      const review = await reviewEnhancements(adIds, source.accountId, settings);
+      if (enhancementPlans.get(tabId)?.planId !== planId || !review.entries.length) return { rows: review.rows };
+      enhancementPlans.set(tabId, { ...source, planId, tabId, reviewNonce, documentId: sender.documentId,
+        expires: now + ENHANCEMENT_REVIEW_MS, entries: review.entries, settings });
+      return { rows: review.rows, planId };
+    } finally {
+      const pending = enhancementPlans.get(tabId);
+      if (pending?.planId === planId && !pending.entries) enhancementPlans.delete(tabId);
+    }
+  },
+
+  async turnOffEnhancements({ planId, confirmed, reviewNonce }, sender) {
+    return withApiMutation(async () => {
+      const plan = [...enhancementPlans.values()].find(item => item.planId === planId && item.entries);
+      if (confirmed !== true || !plan || plan.reviewNonce !== reviewNonce || plan.documentId !== sender.documentId || plan.expires < Date.now()) {
+        throw new Error('A fresh, confirmed enhancement review is required.');
+      }
+      enhancementPlans.delete(plan.tabId);
+      const check = async () => {
+        const current = await getSyncSettings();
+        if (!current.creativeOperations) throw new Error('Creative Operations is disabled.');
+        if (['preserveSocialProof', 'pdOptimizeWebsiteDestination', 'pdProductBrowsing']
+          .some(key => current[key] !== plan.settings[key])) throw new Error('Enhancement preferences changed. Open a new review.');
+        await enhancementSource(plan.tabId, sender, plan.url);
+      };
+      await check();
+      return applyEnhancements(plan.entries, plan.accountId, check);
+    });
+  },
+
+  async checkEnhancementReceipts({ adIds, tabId }, sender) {
+    return withMutationLock(async () => {
+      const source = await enhancementSource(tabId, sender);
+      return checkEnhancementReceipts(adIds, source.accountId);
+    });
   },
 
   async convertCarousels() {
@@ -382,7 +440,7 @@ const handlers = {
   },
 };
 
-const creativeActions = new Set(['previews', 'accountId', 'adsets', 'turnOffEnhancements', 'convertCarousels', 'previewCarousels', 'duplicateAds']);
+const creativeActions = new Set(['previews', 'accountId', 'adsets', 'reviewEnhancements', 'turnOffEnhancements', 'checkEnhancementReceipts', 'convertCarousels', 'previewCarousels', 'duplicateAds']);
 const libraryActions = new Set(['openBrandLibrary', 'brandContext', 'researchSourceCommand']);
 
 function isExtensionPage(sender, page) {
@@ -418,6 +476,10 @@ const ids = (values) => Array.isArray(values) && values.length > 0 && values.len
 
 function validate(message) {
   const { action } = message;
+  if (['reviewEnhancements', 'checkEnhancementReceipts'].includes(action) &&
+      (!ids(message.adIds) || !message.adIds.every(id => /^\d{1,30}$/.test(id)))) {
+    throw new Error('Select valid numeric ad IDs.');
+  }
   if (action === 'calculateActiveBudgets' && (!Number.isSafeInteger(message.tabId) || message.tabId < 1 ||
       typeof message.accountId !== 'string' || !/^\d{1,30}$/.test(message.accountId))) {
     throw new Error('Select a valid Ads Manager account.');

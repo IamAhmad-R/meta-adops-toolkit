@@ -462,6 +462,7 @@ async function waitForSelection(page, text) {
 }
 
 async function run(name, task) {
+  if (process.argv.includes('--creative-enhancements') && !name.startsWith('Creative enhancements:')) return;
   if (process.argv.includes('--destination-treemap') && !name.startsWith('Destination treemap:')) return;
   if (process.argv.includes('--research-metadata') && !name.startsWith('Research metadata:')) return;
   if (process.argv.includes('--research-background') && !name.startsWith('Research background:')) return;
@@ -610,6 +611,174 @@ await run('real popup: Paused wins over a stale All response and creates only PA
   });
 });
 
+await run('Creative enhancements: confirms a paused ad, prevents replays, and recovers without writing', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'amh-enhancement-restart-'));
+  let server;
+  let interruptedPlan;
+  try {
+    await withBrowser(async browser => {
+      const { worker, id } = await startExtension(browser);
+      await installMock(worker);
+      const options = await openOptions(browser, id);
+      await setCheckbox(options, 'sidebarMode', false);
+      await options.close();
+      await worker.evaluate(() => {
+        const base = globalThis.fetch;
+        const original = { id: '2001', account_id: '200', object_story_id: '9001_1', effective_object_story_id: '9001_1',
+          url_tags: 'source=keep', name: 'Original creative', object_story_spec: { page_id: '9001' },
+          degrees_of_freedom_spec: { creative_features_spec: { text_optimizations: { enroll_status: 'OPT_IN' } } } };
+        const fixture = {
+          posts: [],
+          ad: { id: '101', account_id: '200', adset_id: '800', campaign_id: '900', name: 'Paused fixture',
+            status: 'PAUSED', configured_status: 'PAUSED', effective_status: 'PAUSED',
+            tracking_specs: [{ pixel: ['88'] }], creative: { id: '2001' } },
+        };
+        globalThis.enhancementFixture = fixture;
+        globalThis.fetch = async (input, init) => {
+          const url = new URL(input);
+          const id = url.pathname.split('/').at(-1);
+          if (init.method === 'POST' && ['adcreatives', '101'].includes(id)) {
+            if (!url.pathname.startsWith('/v27.0/')) throw new Error('Unexpected enhancement API version');
+            const payload = JSON.parse(init.body);
+            fixture.posts.push([id, payload]);
+            if (id === 'adcreatives') {
+              fixture.replacement = { ...payload, id: '2002', account_id: '200', effective_object_story_id: '9001_1',
+                object_story_spec: original.object_story_spec };
+              return Response.json({ id: '2002' });
+            }
+            fixture.ad.creative.id = payload.creative.creative_id;
+            if (fixture.interrupt) return new Promise(() => {});
+            return Response.json({ success: true });
+          }
+          if (id === '2001') return Response.json(original);
+          if (id === '2002') return Response.json(fixture.replacement);
+          if (id === '101' && url.searchParams.get('fields')?.includes('configured_status')) {
+            return Response.json(url.searchParams.get('fields').includes('preview_shareable_link')
+              ? { ...fixture.ad, preview_shareable_link: 'https://www.facebook.com/ads/preview/123' } : fixture.ad);
+          }
+          if (['102', '103'].includes(id) && url.searchParams.get('fields')?.includes('configured_status')) {
+            return Response.json({ ...fixture.ad, id, name: 'Active fixture', status: 'ACTIVE', configured_status: 'ACTIVE', effective_status: 'ACTIVE' });
+          }
+          return base(input, init);
+        };
+      });
+      const fixture = await browser.newPage();
+      await serveFixture(fixture, SIMPLE_FIXTURE, ADS_URL);
+      const popup = await openPopup(browser, worker);
+      await waitForSelection(popup, '3 ads selected');
+      const unconfirmed = await popup.evaluate(() => chrome.runtime.sendMessage({ action: 'turnOffEnhancements', confirmed: true }));
+      assert.match(unconfirmed.error, /fresh, confirmed/);
+      await popup.evaluate(() => {
+        const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+        chrome.runtime.sendMessage = async (message) => {
+          const response = await send(message);
+          if (message.action === 'reviewEnhancements') {
+            globalThis.lastEnhancementPlan = response.result?.planId;
+            globalThis.lastEnhancementNonce = message.reviewNonce;
+          }
+          return response;
+        };
+      });
+      const open = () => popup.click('button[data-feature="enhancements"]');
+      await open();
+      await popup.waitForFunction(() => !document.querySelector('#confirmEnhancements').disabled);
+      const review = await popup.$eval('#enhancementPreview', node => node.textContent);
+      assert.match(review, /text_optimizations: OPT_IN → OPT_OUT/);
+      assert.match(review, /Only ads confirmed paused/);
+      assert.equal(await popup.$eval('#enhancementPreview a', link => link.rel), 'noopener noreferrer');
+      const noConsent = await popup.evaluate(() =>
+        chrome.runtime.sendMessage({ action: 'turnOffEnhancements', planId: lastEnhancementPlan, reviewNonce: lastEnhancementNonce, confirmed: false }));
+      assert.match(noConsent.error, /fresh, confirmed/);
+      assert.deepEqual(await worker.evaluate(() => enhancementFixture.posts), []);
+      await popup.click('#enhancementDialog button[value="cancel"]');
+      assert.deepEqual(await worker.evaluate(() => enhancementFixture.posts), []);
+      await open();
+      await popup.waitForFunction(() => !document.querySelector('#confirmEnhancements').disabled);
+      await worker.evaluate(() => chrome.storage.sync.set({ pdProductBrowsing: false }));
+      const stale = await popup.evaluate(() =>
+        chrome.runtime.sendMessage({ action: 'turnOffEnhancements', planId: lastEnhancementPlan, reviewNonce: lastEnhancementNonce, confirmed: true }));
+      assert.match(stale.error, /preferences changed/);
+      assert.deepEqual(await worker.evaluate(() => enhancementFixture.posts), []);
+      await popup.click('#enhancementDialog button[value="cancel"]');
+      await open();
+      await popup.waitForFunction(() => !document.querySelector('#confirmEnhancements').disabled);
+      const wrongNonce = await popup.evaluate(() => chrome.runtime.sendMessage({ action: 'turnOffEnhancements',
+        planId: lastEnhancementPlan, reviewNonce: crypto.randomUUID(), confirmed: true }));
+      assert.match(wrongNonce.error, /fresh, confirmed/);
+      await popup.evaluate(() => {
+        const control = document.querySelector('#confirmEnhancements');
+        control.click();
+        control.click();
+      });
+      await popup.waitForFunction(() => document.querySelector('#resultBody').textContent.includes('Succeeded and verified'));
+      assert.match(await popup.$eval('#resultBody', node => node.textContent), /Original creative 2001.*New creative 2002/);
+      const replay = await popup.evaluate(() => chrome.runtime.sendMessage({ action: 'turnOffEnhancements', planId: lastEnhancementPlan, reviewNonce: lastEnhancementNonce, confirmed: true }));
+      assert.match(replay.error, /fresh, confirmed/);
+      const actual = await worker.evaluate(() => enhancementFixture);
+      assert.equal(actual.posts.length, 2);
+      assert.deepEqual(actual.posts[1], ['101', { creative: { creative_id: '2002' } }]);
+      assert.deepEqual(actual.ad.tracking_specs, [{ pixel: ['88'] }]);
+      assert.equal(actual.ad.status, 'PAUSED');
+      await popup.click('#resultDialog button[value="close"]');
+      await open();
+      await popup.waitForFunction(() => document.querySelector('#enhancementPreview').textContent.includes('No supported'));
+      await popup.click('#checkEnhancements');
+      await popup.waitForSelector('#resultDialog[open]');
+      assert.equal(await worker.evaluate(() => enhancementFixture.posts.length), 2);
+
+      // Terminate the worker while a mocked association has happened on the
+      // server but the response has not reached the extension.
+      await worker.evaluate(() => {
+        enhancementFixture.ad.creative.id = '2001';
+        enhancementFixture.interrupt = true;
+      });
+      await popup.click('#resultDialog button[value="close"]');
+      await open();
+      await popup.waitForFunction(() => !document.querySelector('#confirmEnhancements').disabled);
+      interruptedPlan = await popup.evaluate(() => ({ planId: lastEnhancementPlan, reviewNonce: lastEnhancementNonce }));
+      await popup.click('#confirmEnhancements');
+      await until(() => worker.evaluate(() => enhancementFixture.posts.length === 4), 'attachment in flight');
+      server = await worker.evaluate(() => enhancementFixture);
+    }, EXTENSION, profile);
+
+    await withBrowser(async browser => {
+      const { worker: restarted } = await startExtension(browser);
+      await restarted.evaluate(() => chrome.storage.session.set({ fbAccessToken: 'browser-test-token' }));
+      const stored = await restarted.evaluate(async () => (await chrome.storage.local.get('enhancementReceipt:101'))['enhancementReceipt:101']);
+      assert.equal(stored.stage, 'attaching');
+      assert.equal(stored.outcome, 'unknown');
+      assert.equal(stored.sourceCreativeId, '2001');
+      assert.equal(stored.newCreativeId, '2002');
+      await restarted.evaluate(({ ad, replacement }) => {
+        globalThis.recoveryRequests = [];
+        globalThis.fetch = async (input, init) => {
+          const id = new URL(input).pathname.split('/').at(-1);
+          recoveryRequests.push(init.method);
+          if (init.method !== 'GET') throw Error('Recovery must not submit writes');
+          if (id === '101') return Response.json(ad);
+          if (id === '2002') return Response.json(replacement);
+          return Response.json({});
+        };
+      }, server);
+      const source = await browser.newPage();
+      await serveFixture(source, SIMPLE_FIXTURE, ADS_URL);
+      const reopened = await openPopup(browser, restarted);
+      await waitForSelection(reopened, '3 ads selected');
+      const invalidated = await reopened.evaluate(plan => chrome.runtime.sendMessage({ action: 'turnOffEnhancements', ...plan, confirmed: true }), interruptedPlan);
+      assert.match(invalidated.error, /fresh, confirmed/);
+      await reopened.click('button[data-feature="enhancements"]');
+      await reopened.waitForFunction(() => document.getElementById('enhancementPreview').textContent.includes('needs recovery'));
+      assert.equal(await reopened.$eval('#confirmEnhancements', el => el.disabled), true);
+      await reopened.click('#checkEnhancements');
+      await reopened.waitForFunction(() => document.getElementById('resultBody').textContent.includes('Succeeded and verified'));
+      assert.ok((await restarted.evaluate(() => recoveryRequests)).every(method => method === 'GET'));
+
+    }, EXTENSION, profile);
+  } finally {
+    rmSync(profile, { recursive: true, force: true });
+  }
+});
+
 await run('real popup: remediation confirms reduced duplication and protects read-only outputs', async () => {
   await withBrowser(async (browser) => {
     const { worker, id } = await startExtension(browser);
@@ -624,11 +793,8 @@ await run('real popup: remediation confirms reduced duplication and protects rea
     await serveFixture(fixture, SIMPLE_FIXTURE, ADS_URL);
     const popup = await openPopup(browser, worker);
     await waitForSelection(popup, '3 ads selected');
-    assert.equal(await popup.$eval('button[data-feature="enhancements"]', (button) => button.disabled), true);
-    for (const action of ['turnOffEnhancements', 'convertCarousels']) {
-      const response = await popup.evaluate((action) => chrome.runtime.sendMessage({ action }), action);
-      assert.match(response.error, /temporarily unavailable/);
-    }
+    const carousel = await popup.evaluate(() => chrome.runtime.sendMessage({ action: 'convertCarousels' }));
+    assert.match(carousel.error, /temporarily unavailable/);
     await popup.click('button[data-feature="carousel"]');
     await popup.waitForSelector('#placementDialog[open]');
     await popup.click('#confirmPlacements');

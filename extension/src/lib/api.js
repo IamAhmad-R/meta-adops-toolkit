@@ -125,8 +125,10 @@ async function requestWithRetry(version, endpoint, method, body) {
  * Calls the Graph API, falling back through supported versions when Meta
  * retires the one that worked before.
  */
-export async function call(endpoint, { method = 'GET', body = null, retry = true } = {}) {
+export async function call(endpoint, { method = 'GET', body = null, retry = true, version: pinnedVersion } = {}) {
   const mayRetry = method === 'GET' && retry;
+  if (pinnedVersion) return mayRetry ? requestWithRetry(pinnedVersion, endpoint, method, body) :
+    request(pinnedVersion, endpoint, method, body);
   const cached = await cachedVersion();
   const versions = cached ? [cached, ...API_VERSIONS.filter((v) => v !== cached)] : API_VERSIONS;
   if (!mayRetry) return request(versions[0], endpoint, method, body);
@@ -163,14 +165,14 @@ export async function fetchCreative(adId) {
   return { adId, name: ad.name, creative: ad.creative };
 }
 
-export async function createCreative(accountId, payload) {
-  const result = await call(`act_${accountId}/adcreatives`, { method: 'POST', body: payload, retry: false });
+export async function createCreative(accountId, payload, version) {
+  const result = await call(`act_${accountId}/adcreatives`, { method: 'POST', body: payload, retry: false, version });
   if (typeof result?.id !== 'string' || !result.id) throw unknownWrite('Meta did not return a creative ID.');
   return result.id;
 }
 
-export async function setAdCreative(adId, creativeId) {
-  const result = await call(adId, { method: 'POST', body: { creative: { creative_id: creativeId } }, retry: false });
+export async function setAdCreative(adId, creativeId, version) {
+  const result = await call(adId, { method: 'POST', body: { creative: { creative_id: creativeId } }, retry: false, version });
   if (result?.success === false) throw new ApiError('Meta reported that the creative association failed.');
   if (result?.success !== true) throw unknownWrite('Meta did not confirm the creative association.');
 }

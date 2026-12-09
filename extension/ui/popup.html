@@ -110,7 +110,7 @@
         <svg class="icon" aria-hidden="true"><use href="../icons/popup-symbols.svg#enhancements"></use></svg>
         <span class="action-copy">
           <span class="action-title">Turn off creative enhancements</span>
-          <span class="action-sub">Temporarily unavailable while delivery-status and recovery safeguards are added</span>
+          <span class="action-sub">Review paused ads and confirm supported enhancement changes</span>
         </span>
         <svg class="icon action-arrow" aria-hidden="true"><use href="../icons/popup-symbols.svg#arrow"></use></svg>
       </button>
@@ -186,6 +186,19 @@
         <button id="confirmDuplicate" class="primary" type="button" disabled>Create PAUSED ads</button>
       </div>
     </div>
+  </dialog>
+
+  <dialog id="enhancementDialog" class="sheet wide" aria-labelledby="enhancementTitle">
+    <form method="dialog">
+      <h2 id="enhancementTitle">Review creative enhancements</h2>
+      <p class="hint">Only confirmed paused ads can be changed. Meta may review the ad again after its creative changes.</p>
+      <div id="enhancementPreview" class="result-body" aria-live="polite"></div>
+      <div class="dialog-actions">
+        <button id="checkEnhancements" type="button" class="secondary">Check saved attempts</button>
+        <button value="cancel" class="secondary">Cancel</button>
+        <button id="confirmEnhancements" type="button" class="primary" disabled>Apply to reviewed paused ads</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="resultDialog" class="sheet" aria-labelledby="resultTitle">

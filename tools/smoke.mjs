@@ -118,7 +118,7 @@ try {
   };
   const mutation = { action: 'duplicateAds', sourceAdIds: ['101'], adsetIds: ['302'], accountId: '200', operationId: crypto.randomUUID() };
   assert.match((await request({ action: 'convertCarousels', adIds: ['101'], placements: ['default'] })).error, /temporarily unavailable/);
-  assert.match((await request({ action: 'turnOffEnhancements', adIds: ['101'] })).error, /temporarily unavailable/);
+  assert.match((await request({ action: 'turnOffEnhancements', adIds: ['101'] })).error, /fresh, confirmed enhancement review/);
   assert.equal(posts.length, 0);
   const disable = { action: 'setFeature', key: 'creativeOperations', enabled: false };
   const first = request(mutation);
@@ -127,6 +127,7 @@ try {
   })]);
   try {
     assert.match((await request(mutation)).error, /another operation/i);
+    assert.match((await request({ action: 'turnOffEnhancements', confirmed: true })).error, /another operation/i);
     assert.match((await request(disable, 'options')).error, /another operation/i);
     assert.equal(posts.length, 1);
     assert.equal(posts[0].status, 'PAUSED');

@@ -1,0 +1,40 @@
+# Creative enhancements final verification
+
+**Candidate:** Loadable Meta AdOps Toolkit v2.8.4 preview, Graph v27.0 for the enhancement workflow. The package is for private verification. Stable publication requires explicit approval.
+
+## Deliverable integrity
+
+- Runtime files: 110, with the manifest at the ZIP root.
+- ZIP size: 384,545 bytes.
+- SHA-256: `3f67b9c808685c34ecb91e7ba2f2b1e23cbf618bab6893ca4dc0800705f74868`.
+- ZIP CRC and byte comparison with the workspace passed. The test runner loads the extracted archive. Manifest version, keys and permissions are unchanged.
+
+## Functional contracts
+
+| Contract | Machine-verifiable coverage |
+| --- | --- |
+| Individually paused delivery only | The ad's reported, configured and effective statuses must all be `PAUSED`. `ACTIVE`, `CAMPAIGN_PAUSED`, `ADSET_PAUSED`, unrecognized, null and missing delivery states yield no writes. An active configured or reported status blocks changes. |
+| Fresh review and single submission | Chromium exercises cancel, a stale settings confirmation, incorrect popup nonce, immediate duplicate clicks and replay. Only the current reviewed plan may be consumed. Plans expire and bind to the Ads Manager source and popup session. |
+| Final delivery read | The last Graph call before each POST is an ad read. Delivery changes after either durable receipt stop that POST. The attachment body contains the creative ID alone. |
+| Creative preservation | The Graph fixture checks primary text, headline, description, URL and query/fragment, URL tags, media, ordered carousel cards, CTA, and placement and portrait customizations. It compares the whole declared creative and rejects a mismatched readback, unsupported post/feed combinations and unknown top-level configuration. |
+| Unrelated ad settings | The attachment request contains no status or metadata changes. Readback checks the ad configuration and current creative association. A changed bid is reported as partial. |
+| Partial and unknown outcomes | Fixtures cover definite create rejection, a changed replacement, rejected attachment, failed readback, lost create and attachment responses and local receipt failures. Existing creative IDs survive partial and unknown outcomes when available. |
+| Restart and interrupted communication | Chromium interrupts the mocked response after attachment, closes Chromium, then launches with the same profile. The unknown receipt and both IDs survive, the old confirmation is invalid and a new mutation is blocked. Check saved attempts reconciles using GET requests only. |
+| Other MAT-005 restrictions | Direct in-place carousel conversion remains blocked. Its read-only review and unrelated workflows run through the existing suite. |
+
+**Results:** Static validation, unit and Graph client checks, brand and tracking checks, and all **40 Chromium regression checks** passed from the extracted final ZIP. The Graph client suite passed **22 checks**. The paused review, restart and recovery scenario passed in the full packaged run.
+
+Run `npm run check`, `npm test`, `npm run test:brand` and `npm run test:browser`. For the focused browser contract, run `node tools/browser-test.mjs --creative-enhancements`. The Graph client tests run through `node tools/api-test.mjs`.
+
+## Authenticated verification and approval gate
+
+The connected local Chrome profile was reported by the owner. The Cloud work session could not access its tabs. The Playwright extension's profile-specific connection is local to its browser host. No live ad, delivery status, creative IDs or actual opt-outs were independently verified. No live Graph mutation was authorized or attempted.
+
+Use one explicitly designated, non-delivering test ad. The read-only evidence required before requesting authorization is:
+
+- Account and ad ID, current creative ID, campaign and ad-set membership, and configured, reported and effective statuses. All three ad statuses must say `PAUSED`. A pause inherited from the campaign or ad set is ineligible.
+- Every exact proposed `OPT_IN → OPT_OUT` path and value. Confirm the remaining creative fields are preserved. Disclose whether the original post will be retained. If the fields or behavior cannot be verified, stop before proposing a mutation.
+- Proposed requests for approval. Create one replacement creative with only the listed semantic changes. Read it back and compare it to the reviewed creative. Recheck the same paused ad. Attach only the returned creative ID to that ad. Read back the ad and creative and leave the ad paused.
+- Recovery procedure. Keep the ad paused and save the receipt with both IDs. **Check saved attempts** only reads Meta. If the replacement is attached but differs, verify the result in Ads Manager before deciding whether to restore the original creative manually. If the original remains linked or the response is lost, do not submit another write until the account state is reconciled. A missing creative ID requires checking the account’s creative library and activity.
+
+The specific mutation remains pending the read-only evidence above and explicit approval for that ad and those exact settings. Publication needs separate approval. The Business SDK documents the API schema. Real account access, accepted creative shapes and final Meta write behavior remain unverified. Meta exposes no atomic status check with the attachment request, so a change after the final read remains possible.

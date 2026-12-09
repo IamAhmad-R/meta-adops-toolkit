@@ -1,3 +1,4 @@
+import { ENHANCEMENT_HISTORY_PREFIX, ENHANCEMENT_RECEIPT_PREFIX } from '../src/features/enhancements.js';
 import { FEATURES, featureSettings } from '../src/core/features.js';
 import { getSyncSettings, SYNC_DEFAULTS } from '../src/config.js';
 import { ENHANCEMENTS, ENHANCEMENT_COUNT } from '../src/enhancements.js';
@@ -9,13 +10,11 @@ const LOG_KEY = 'enhancementLog';
 const DESTINATION_KEYS = [
   'pdOptimizeWebsiteDestination',
   'pdProductBrowsing',
-  'pdBrowserAddons',
 ];
 const KEYS = [
   'sidebarMode',
   ...DESTINATION_KEYS,
   'preserveSocialProof',
-  'verifyCreatives',
   'autoRefresh',
   'adsLibraryBrandTab',
   'adLibraryDownloader',
@@ -132,8 +131,11 @@ document.getElementById('clearToken').addEventListener('click', async () => {
 
 async function renderLog() {
   const box = document.getElementById('enhancementLog');
-  const bag = await chrome.storage.local.get(LOG_KEY);
-  const rows = Array.isArray(bag[LOG_KEY]) ? bag[LOG_KEY] : [];
+  const bag = await chrome.storage.local.get(null);
+  const saved = Object.entries(bag).filter(([key]) =>
+    key.startsWith(ENHANCEMENT_RECEIPT_PREFIX) || key.startsWith(ENHANCEMENT_HISTORY_PREFIX)).map(([, row]) => row);
+  const rows = [...saved, ...(Array.isArray(bag[LOG_KEY]) ? bag[LOG_KEY] : [])]
+    .sort((a, b) => String(b.at).localeCompare(String(a.at)));
   box.replaceChildren();
 
   if (!rows.length) {
@@ -164,7 +166,7 @@ async function renderLog() {
     } else {
       line2.append('no post recorded → ');
     }
-    line2.append(`new creative ${row.newCreativeId || '?'} (${row.socialProof || 'unknown'})`);
+    line2.append(`original creative ${row.sourceCreativeId || '?'} → new creative ${row.newCreativeId || '?'} · ${row.outcome || 'unknown'}`);
 
     info.append(line1, line2);
     card.appendChild(info);

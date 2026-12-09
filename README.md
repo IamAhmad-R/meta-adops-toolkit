@@ -16,7 +16,7 @@ Runs in your browser. Ads Manager tools use your existing Meta session. Research
 
 | Action | What it does |
 | --- | --- |
-| **Turn off creative enhancements** | Temporarily unavailable while per-ad delivery review and write reconciliation are added. |
+| **Turn off creative enhancements** | Review and confirm supported opt-outs on paused ads, with verified creative replacement. |
 | **Get previews, post IDs and export** | Fetches the shareable preview link, post ID, Instagram permalink, ad set and campaign name for every selected ad. Copy CSV, download CSV, open in Sheets, or **Copy post IDs** as short numeric IDs (one per line). |
 | **Review carousel placements** | Checks a 4/6/8/10-card carousel and reports eligible placement assets. Applying a replacement is temporarily unavailable. |
 | **Duplicate ads into ad sets** | Creates new ads in one or more target ad sets using the **same creative ID**, so the post and its social proof are reused. Only conversion tracking specs are carried over. Search, filter and group ad sets by campaign. |
@@ -29,7 +29,7 @@ Runs in your browser. Ads Manager tools use your existing Meta session. Research
 | **Update from GitHub** | Settings → Updates checks the latest GitHub release. **Update now** verifies the ZIP, writes changed files in the selected extension folder and verifies the installation before reloading. **Recover previous update** restores an interrupted installation. **Download ZIP** remains available when the folder picker is unavailable. |
 
 **API duplication creates real PAUSED ads**, regardless of the source's status.
-In-place creative editing is temporarily unavailable.
+Carousel replacement remains unavailable. Enhancement replacement requires confirmed paused delivery and an explicit review.
 
 ---
 
@@ -95,7 +95,11 @@ Use automated collection only where authorized. Ad Library Intelligence reads re
 
 ### Turn off creative enhancements
 
-This action remains disabled while safer delivery-status review and recovery are prepared. Existing enhancement preferences and run history remain available.
+Select ads in Ads Manager and choose **Turn off creative enhancements**. The review lists each ad, its delivery status, and the exact enabled settings it can turn off. Only ads that Meta confirms as paused are eligible. The confirmation applies to the eligible rows shown.
+
+The tool verifies the new creative before attaching it and checks the ad and creative again after attachment. It preserves available original and replacement creative IDs in Settings. Custom calls, audio, promo metadata, sourcing and other unrelated creative settings are kept. Reusing the original post requires the replacement to preserve the reviewed configuration. Ads that cannot satisfy those checks are skipped or left on the original creative.
+
+For partial or unknown results, keep the ad paused and use **Check saved attempts** on the selected ad. That action reads Meta without submitting a write. Compare the current creative with the two IDs in the receipt. If only an original ID is known, inspect the account creative library and Ads Manager activity before taking any manual action. If a verified correction is needed, restore the original creative in Ads Manager and confirm the association and settings before resuming delivery. The toolkit never automatically resubmits or rolls back an uncertain change.
 
 ### Get previews, post IDs and export
 
@@ -183,10 +187,10 @@ folder. Nothing is uploaded. It is adapted from the MIT-licensed
 
 ![Settings](docs/screenshots/settings.png)
 
-**Personalised destinations** (all on by default)
+**Personalised destinations** (both opt-out preferences are on by default)
 - Turn off “Optimise website destination”
 - Turn off “Product browsing”
-- Turn off “Browser add-ons” (the auto-added Call button)
+- Existing browser add-ons and call configuration are preserved.
 
 **General and appearance**
 - Open as an in-page sidebar instead of a popup.
@@ -196,11 +200,11 @@ folder. Nothing is uploaded. It is adapted from the MIT-licensed
 - **Parallel requests** — 1 to 4, default 2. Higher is faster but hits Meta's
   ad-account mutation limit sooner.
 - **Keep likes and comments** — reuse the ad's existing post when possible.
-- **Verify every creative** — read each new creative back (one extra call per ad).
+- **Verify every creative** is required. The tool checks the new creative and the final ad association.
 - **Hard-reload Ads Manager after a batch** is on by default for API changes.
 
 **Recent enhancement runs**
-- Last 500 runs, stored locally: ad ID, old creative ID, old post ID, new creative ID.
+- Stored locally with ad ID, original creative and post IDs, replacement creative ID, and recorded outcome.
 - **Copy post ID** recovers a post that was replaced, so it can be re-attached with
   “Use existing post”.
 
@@ -268,8 +272,7 @@ CDN to Chrome’s Downloads folder.
 - **Carousel conversion** requires a call to action; placement-customised ads may be
   rejected by Meta.
 - **Previews** are fetched 50 ads per call.
-- **Calls per ad:** enhancements 3 (+1 read-back), duplicate 1 read per source + 1 POST
-  per source × ad set, previews 1 per 50 ads.
+- Enhancements use several verification reads and at most one create and one attachment submission per eligible ad. Duplication uses one read per source and one submission per source and ad set. Previews are batched in groups of 50.
 
 ---
 

@@ -44,15 +44,14 @@
       <p class="sub">
         Choose which “Personalised destinations” features are turned off when you remove
         creative enhancements. Meta sends people to the experience most likely to convert
-        after they click your ad. All three are on by default. Turn a switch off to leave
-        that feature untouched.
+        after they click your ad. The enhancement review shows which supported destination settings will change.
       </p>
 
       <label class="switch-row">
         <input type="checkbox" id="pdOptimizeWebsiteDestination" />
         <span>
           <strong>Turn off “Optimise website destination”</strong>
-          <small>Sets <code>destination_spec.website.optimization.status</code> to <code>OPT_OUT</code> when the ad carries it.</small>
+          <small>Sets <code>destination_spec.website.optimization.status</code> to <code>OPT_OUT</code> when Meta reports it as opted in.</small>
         </span>
       </label>
 
@@ -60,15 +59,15 @@
         <input type="checkbox" id="pdProductBrowsing" />
         <span>
           <strong>Turn off “Product browsing”</strong>
-          <small>Opts out in the creative feature spec (always) and in <code>destination_spec.native_commerce_experience</code>.</small>
+          <small>Opts out of explicitly enabled product browsing in the creative feature spec and in <code>destination_spec.native_commerce_experience</code>.</small>
         </span>
       </label>
 
       <label class="switch-row">
-        <input type="checkbox" id="pdBrowserAddons" />
+        <input type="checkbox" id="pdBrowserAddons" checked disabled />
         <span>
-          <strong>Turn off “Browser add-ons”</strong>
-          <small>Drops Meta's auto-paired Call button (<code>call_ads_configuration</code>) from the asset feed.</small>
+          <strong>Preserve browser add-ons</strong>
+          <small>Existing call and browser add-ons are preserved during creative replacement.</small>
         </span>
       </label>
     </section>
@@ -185,15 +184,15 @@
         <input type="checkbox" id="preserveSocialProof" />
         <span>
           <strong>Keep likes and comments</strong>
-          <small>Rebuild the creative on the ad's existing post (<code>object_story_id</code>) instead of creating a new post. If Meta refuses the reuse, a new post is created and the ad is flagged in the results.</small>
+          <small>Rebuild the creative on the ad's existing post (<code>object_story_id</code>) instead of creating a new post. If the existing post cannot be kept safely, the tool skips the ad. No fallback post is created.</small>
         </span>
       </label>
 
       <label class="switch-row">
-        <input type="checkbox" id="verifyCreatives" />
+        <input type="checkbox" id="verifyCreatives" checked disabled />
         <span>
           <strong>Verify every creative</strong>
-          <small>Read each new creative back and list any key Meta did not keep. Adds one call per ad.</small>
+          <small>Required. Verify the replacement before attachment, then verify the ad and creative after attachment.</small>
         </span>
       </label>
 
@@ -209,7 +208,7 @@
     <section class="panel ads-manager-card" data-section="ads-manager">
       <h2>Creative enhancements</h2>
       <p class="sub">
-        <span id="enhancementCount">0</span> enhancement keys are managed on each processed ad.
+        <span id="enhancementCount">0</span> enhancement keys are recognized. Only supported settings that Meta reports as opted in can be changed.
         Product browsing in native commerce follows its switch under Personalised destinations.
         Catalog-only keys apply to catalog creatives.
       </p>
@@ -222,8 +221,8 @@
     <section class="panel" data-section="ads-manager">
       <h2>Recent enhancement runs</h2>
       <p class="sub">
-        Each run records the creative and post it replaced, so a post that lost its link can be
-        found again. Stored locally in this browser, last 500 runs.
+        Receipts keep the original and new creative IDs in this browser. For an interrupted or uncertain change,
+        select the ad in Creative Operations and use Check saved attempts. Checking sends no changes to Meta.
       </p>
       <div id="enhancementLog" class="log-list"></div>
     </section>

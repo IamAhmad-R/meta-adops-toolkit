@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { parseAdIdsFromUrl, parseManualIds, shortPostId } from "../extension/src/lib/adIds.js";
 import { convertCarousel, PLACEMENTS } from "../extension/src/features/carousel.js";
-import { buildCreativePayload } from "../extension/src/features/enhancements.js";
-import { buildPostCreativePayload } from "../extension/src/features/enhancements.js";
+import { buildEnhancementChange } from "../extension/src/features/enhancements.js";
 import { filterTrackingSpecs } from "../extension/src/features/duplicate.js";
 import { csvCell, toCsv, PREVIEW_COLUMNS } from "../extension/src/lib/csv.js";
-import { ENHANCEMENTS } from "../extension/src/enhancements.js";
 import { SYNC_DEFAULTS } from "../extension/src/config.js";
 
 let passed = 0;
@@ -202,112 +200,51 @@ const OFF = {
   pdBrowserAddons: false,
 };
 
-test("payload opts out every active enhancement key", () => {
-  const payload = buildCreativePayload(sourceCreative(), OFF);
-  const spec = payload.degrees_of_freedom_spec.creative_features_spec;
-  const activeKeys = ENHANCEMENTS.filter((row) => row.when !== "never").length;
-  assert.equal(Object.keys(spec).length, activeKeys);
-  assert.equal(spec.text_optimizations.enroll_status, "OPT_OUT");
-  assert.equal(spec.hide_price.enroll_status, "OPT_OUT"); // catalog key, product set present
-  assert.equal(spec.optimize_website_destination, undefined);
-  assert.equal(payload.contextual_multi_ads.enroll_status, "OPT_OUT");
+test("enhancement payload changes explicit supported opt-ins and preserves authored configuration", () => {
+  const source = sourceCreative();
+  source.object_story_spec = { page_id: '9001', link_data: { link: 'https://example.invalid', multi_share_optimized: true } };
+  source.degrees_of_freedom_spec.creative_features_spec.text_optimizations = { enroll_status: 'OPT_IN', customizations: { keep: 1 } };
+  const snapshot = structuredClone(source);
+  const change = buildEnhancementChange(source, OFF);
+  assert.deepEqual(source, snapshot);
+  assert.deepEqual(change.changes.map(({ label }) => label), ['text_optimizations']);
+  assert.deepEqual(change.payload.degrees_of_freedom_spec.creative_features_spec.text_optimizations,
+    { enroll_status: 'OPT_OUT', customizations: { keep: 1 } });
+  assert.deepEqual(change.payload.asset_feed_spec, source.asset_feed_spec);
+  assert.deepEqual(change.payload.object_story_spec, source.object_story_spec);
+  assert.deepEqual(change.payload.destination_spec, source.destination_spec);
+  assert.ok(change.unchanged.includes('something_else'));
+  assert.ok(change.unchanged.includes('Browser add-ons'));
+  assert.equal(change.payload.account_id, undefined);
+  assert.equal(change.payload.id, undefined);
 });
 
-test("catalog-only keys are skipped without a product set", () => {
-  const creative = sourceCreative();
-  delete creative.product_set_id;
-  const spec = buildCreativePayload(creative, OFF).degrees_of_freedom_spec.creative_features_spec;
-  assert.equal(spec.hide_price, undefined);
-  assert.equal(spec.standard_enhancements_catalog, undefined);
+test("destination opt-outs respect preferences and preserve sibling values", () => {
+  const source = sourceCreative();
+  source.object_story_spec = { page_id: '9001' };
+  source.destination_spec.website.optimization.extra = 9;
+  const { payload } = buildEnhancementChange(source, { pdOptimizeWebsiteDestination: true, pdProductBrowsing: true });
+  assert.equal(payload.destination_spec.website.optimization.status, 'OPT_OUT');
+  assert.equal(payload.destination_spec.website.optimization.extra, 9);
+  assert.equal(payload.destination_spec.native_commerce_experience.product_browsing.enroll_status, 'OPT_OUT');
+  assert.deepEqual(payload.asset_feed_spec, source.asset_feed_spec);
 });
 
-test("asset feed audio and promo metadata are cleared", () => {
-  const payload = buildCreativePayload(sourceCreative(), OFF);
-  assert.deepEqual(payload.asset_feed_spec.audios, [{ type: "opted_out" }]);
-  assert.deepEqual(payload.asset_feed_spec.promotional_metadata, {});
-  assert.deepEqual(payload.creative_sourcing_spec, {});
-});
-
-test("fbcdn thumbnails are dropped, custom thumbnails kept", () => {
-  const creative = sourceCreative();
-  creative.asset_feed_spec.videos = [
-    { video_id: "v1", thumbnail_url: "https://scontent.xx.fbcdn.net/a.jpg" },
-    { video_id: "v2", thumbnail_url: "https://cdn.example.com/mine.jpg" },
-  ];
-  const videos = buildCreativePayload(creative, OFF).asset_feed_spec.videos;
-  assert.equal(videos[0].thumbnail_url, undefined);
-  assert.equal(videos[1].thumbnail_url, "https://cdn.example.com/mine.jpg");
-});
-
-test("destination toggles are left alone when switched off", () => {
-  const payload = buildCreativePayload(sourceCreative(), OFF);
-  assert.equal(payload.destination_spec.website.optimization.status, "OPT_IN");
-  assert.equal(payload.destination_spec.native_commerce_experience.product_browsing.enroll_status, "OPT_IN");
-  assert.equal(payload.asset_feed_spec.call_ads_configuration.phone_number, "123");
-});
-
-test("personalised destination switches opt out when enabled", () => {
-  const payload = buildCreativePayload(sourceCreative(), {
-    pdOptimizeWebsiteDestination: true,
-    pdProductBrowsing: true,
-    pdBrowserAddons: true,
-  });
-  assert.equal(payload.destination_spec.website.optimization.status, "OPT_OUT");
-  assert.equal(payload.destination_spec.native_commerce_experience.product_browsing.enroll_status, "OPT_OUT");
-  assert.equal(payload.asset_feed_spec.call_ads_configuration, undefined);
-  assert.equal(payload.degrees_of_freedom_spec.creative_features_spec.product_browsing.enroll_status, "OPT_OUT");
-});
-
-test("product browsing is opted out in the creative spec even when its switch is off", () => {
-  const payload = buildCreativePayload(sourceCreative(), OFF);
-  assert.equal(
-    payload.degrees_of_freedom_spec.creative_features_spec.product_browsing.enroll_status,
-    "OPT_OUT",
-  );
-});
-
-test("product showcase opt-out is a plain OPT_OUT", () => {
-  const spec = buildCreativePayload(sourceCreative(), OFF).degrees_of_freedom_spec.creative_features_spec;
-  assert.deepEqual(spec.product_extensions, { enroll_status: "OPT_OUT" });
-});
-
-test("creative id and account id never travel into the new creative", () => {
-  const payload = buildCreativePayload(sourceCreative(), OFF);
-  assert.equal(payload.id, undefined);
-  assert.equal(payload.account_id, undefined);
-});
-
-test("unknown creative spec keys are not carried over", () => {
-  const payload = buildCreativePayload(sourceCreative(), OFF);
-  const spec = payload.degrees_of_freedom_spec.creative_features_spec;
-  assert.equal(spec.something_else, undefined);
-  assert.equal(spec.standard_enhancements, undefined);
-});
-
-// ---------------------------------------------------------------------------
-// Tracking specs + CSV
-// ---------------------------------------------------------------------------
-
-test("post reuse payload keeps the existing post and the opt-outs", () => {
-  const base = buildCreativePayload(sourceCreative(), OFF);
-  const payload = buildPostCreativePayload(
-    { effective_object_story_id: "page_1_post_1", object_story_id: null },
-    base,
-    "Spring carousel",
-  );
-  assert.equal(payload.object_story_id, "page_1_post_1");
-  assert.equal(payload.object_story_spec, undefined, "object_story_spec must not travel with object_story_id");
-  assert.equal(payload.asset_feed_spec, undefined, "asset feed cannot be combined with a reused post");
-  assert.equal(
-    payload.degrees_of_freedom_spec.creative_features_spec.product_extensions.enroll_status,
-    "OPT_OUT",
-  );
-  assert.equal(payload.contextual_multi_ads.enroll_status, "OPT_OUT");
-  assert(payload.name.length <= 100, "creative names cap at 100 chars");
-});
-
-test("no post id means no post-reuse payload", () => {
-  assert.equal(buildPostCreativePayload({}, { degrees_of_freedom_spec: {} }, "Ad"), null);
+test("post reuse is exact and unsafe post/asset combinations are rejected", () => {
+  const source = {
+    id: '1', account_id: '2', effective_object_story_id: '9001_45',
+    object_story_spec: { page_id: '9001' },
+    degrees_of_freedom_spec: { creative_features_spec: { text_optimizations: { enroll_status: 'OPT_IN' } } },
+    url_tags: 'source=kept', contextual_multi_ads: { enroll_status: 'OPT_IN' },
+  };
+  const options = { preserveSocialProof: true };
+  const { payload, expected } = buildEnhancementChange(source, options);
+  assert.equal(payload.object_story_id, '9001_45');
+  assert.equal(payload.object_story_spec, undefined);
+  assert.deepEqual(expected.object_story_spec, source.object_story_spec);
+  assert.deepEqual(payload.contextual_multi_ads, source.contextual_multi_ads);
+  assert.throws(() => buildEnhancementChange({ ...source, asset_feed_spec: { videos: [{}] } }, options), /asset feed/);
+  assert.throws(() => buildEnhancementChange({ ...source, future_configuration: {} }, options), /cannot safely reproduce/);
 });
 
 test("personalised destination switches default to on", () => {

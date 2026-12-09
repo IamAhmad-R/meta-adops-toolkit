@@ -99,7 +99,7 @@ function renderSelection() {
   els.toggleManual.hidden = els.refresh.hidden = !state.creativeEnabled;
   els.manualWrap.hidden = !state.creativeEnabled || !state.manual;
   els.actions.querySelectorAll('button[data-feature]').forEach((button) => {
-    button.disabled = button.dataset.feature === 'enhancements' || !state.creativeEnabled || count === 0 || !els.busy.hidden;
+    button.disabled = !state.creativeEnabled || count === 0 || !els.busy.hidden;
   });
 }
 
@@ -694,11 +694,112 @@ $('cancelManual').addEventListener('click', () => {
   els.manualWrap.hidden = true;
 });
 
+const enhancementDialog = $('enhancementDialog');
+const enhancementNonce = crypto.randomUUID();
+let enhancementReview;
+
+function showEnhancementResults(rows) {
+  const groups = [
+    ['Succeeded and verified', 'ok', 'succeeded'], ['Failed', 'fail', 'failed'],
+    ['Partial', 'fail', 'partial'], ['Outcome unknown', 'fail', 'unknown'],
+  ].map(([title, kind, outcome]) => ({
+    title, kind, items: rows.filter(row => row.outcome === outcome).map(row =>
+      [`Ad ${row.adId}`, `Original creative ${row.sourceCreativeId || 'unavailable'}`,
+        `New creative ${row.newCreativeId || 'unavailable'}`,
+        row.observedCreativeId && `Currently attached ${row.observedCreativeId}`, row.note].filter(Boolean).join(' · ')),
+  }));
+  showResults('Creative enhancement results', groups, rows, { allowReload: false });
+}
+
+async function openEnhancements() {
+  const selection = state.lastKey;
+  const adIds = [...state.adIds];
+  const body = $('enhancementPreview');
+  body.textContent = 'Reading delivery status and enhancement settings…';
+  $('confirmEnhancements').disabled = true;
+  enhancementReview = null;
+  enhancementDialog.showModal();
+  try {
+    const tab = await activeTab();
+    const review = { tabId: tab?.id, adIds, selection };
+    if (!enhancementDialog.open) return;
+    enhancementReview = review;
+    const result = await send('reviewEnhancements', { adIds, tabId: review.tabId, reviewNonce: enhancementNonce });
+    if (enhancementReview !== review || !enhancementDialog.open) return;
+    const list = document.createElement('ul');
+    list.className = 'result-list';
+    for (const row of result.rows) {
+      const item = document.createElement('li');
+      const heading = document.createElement('strong');
+      heading.textContent = [row.name, `Ad ${row.adId}`, `Creative ${row.sourceCreativeId || 'unavailable'}`].filter(Boolean).join(' · ');
+      const summary = document.createElement('div');
+      summary.textContent = `Configured ${row.configuredStatus || 'unavailable'} · Delivery ${row.effectiveStatus || 'unavailable'}`;
+      item.append(heading, summary);
+      if (row.preview) item.append(Object.assign(document.createElement('a'), {
+        href: row.preview, target: '_blank', rel: 'noopener noreferrer', textContent: 'Open Meta ad preview',
+      }));
+      if (row.changes?.length) {
+        const settings = document.createElement('div');
+        settings.textContent = row.changes.map(({ label, before, after }) => `${label}: ${before} → ${after}`).join(' · ');
+        item.append(settings);
+      }
+      if (row.unchanged?.length || row.error || row.newPost) {
+        const message = document.createElement('div');
+        message.textContent = [row.error, row.unchanged?.length ? `Left unchanged: ${row.unchanged.join(', ')}.` : '',
+          row.newPost && 'The replacement may use a new post and lose existing engagement.'].filter(Boolean).join(' ');
+        item.append(message);
+      }
+      list.append(item);
+    }
+    body.replaceChildren(list);
+    review.planId = result.planId;
+    const count = result.rows.filter(row => row.eligible).length;
+    $('confirmEnhancements').textContent = `Apply to ${count} reviewed paused ${count === 1 ? 'ad' : 'ads'}`;
+    $('confirmEnhancements').disabled = !review.planId || state.lastKey !== selection;
+  } catch (error) {
+    if (enhancementDialog.open) body.textContent = error.message;
+  }
+}
+
+enhancementDialog.addEventListener('close', () => {
+  if (!enhancementDialog.open) enhancementReview = null;
+});
+$('checkEnhancements').addEventListener('click', async () => {
+  const review = enhancementReview;
+  if (!review) return;
+  enhancementDialog.close();
+  setBusy('Checking saved attempts…');
+  try {
+    const rows = await send('checkEnhancementReceipts', { adIds: review.adIds, tabId: review.tabId });
+    if (rows.length) showEnhancementResults(rows);
+    else showStatus('No enhancement attempts are saved for this selection.');
+  } catch (error) { showStatus(error.message, 'error'); }
+  finally { clearBusy(); }
+});
+$('confirmEnhancements').addEventListener('click', async () => {
+  const review = enhancementReview;
+  if (!review?.planId || state.lastKey !== review.selection || !state.creativeEnabled) {
+    $('enhancementPreview').textContent = 'The selection changed. Open a fresh review.';
+    $('confirmEnhancements').disabled = true;
+    return;
+  }
+  enhancementReview = null;
+  enhancementDialog.close();
+  setBusy('Applying reviewed creative settings…');
+  try {
+    const rows = await send('turnOffEnhancements', { planId: review.planId, confirmed: true, reviewNonce: enhancementNonce });
+    showEnhancementResults(rows);
+  } catch (error) {
+    showStatus(`${error.message} Use Check saved attempts before submitting again.`, 'error');
+  } finally { clearBusy(); }
+});
+
 $('actions').addEventListener('click', (event) => {
   const button = event.target.closest('button[data-feature]');
   if (!button || button.disabled || !els.busy.hidden) return;
   const feature = button.dataset.feature;
   if (feature === 'previews') runPreviews();
+  if (feature === 'enhancements') void openEnhancements();
   if (feature === 'carousel') runCarousel();
   if (feature === 'duplicate') openDuplicateDialog();
 });

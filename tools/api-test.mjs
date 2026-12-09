@@ -9,7 +9,7 @@ globalThis.chrome = {
   storage: {
     local: {
       get: async (key) => ({ [key]: local[key] }),
-      set: async (values) => Object.assign(local, values),
+      set: async (values) => Object.assign(local, structuredClone(values)),
       remove: async (key) => delete local[key],
     },
     session: {
@@ -45,7 +45,7 @@ globalThis.fetch = async (input, init) => {
 
 const { setToken, call, fetchPreviews, createCreative, fetchCreativeState, createDuplicateAd, setAdCreative } = await import('../extension/src/lib/api.js');
 const { filterTrackingSpecs, duplicateAds, convertCarousels } = await import('../extension/src/features/duplicate.js');
-const { turnOffEnhancements } = await import('../extension/src/features/enhancements.js');
+const { reviewEnhancements, applyEnhancements, checkEnhancementReceipts } = await import('../extension/src/features/enhancements.js');
 
 let passed = 0;
 function test(name, fn) {
@@ -316,27 +316,215 @@ await test('carousel keeps the new creative ID if an association is rejected', a
   assert(requests.length === 3, 'there must be no recovery write');
 });
 
-await test('enhancement readback failure never looks verified', async () => {
+function enhancementFixture() {
   requests = [];
+  for (const key of Object.keys(local)) if (key.startsWith('enhancement')) delete local[key];
+  const fixture = {
+    ad: { id: '123', account_id: '777', adset_id: '800', campaign_id: '900', name: 'Fixture', configured_status: 'PAUSED',
+      status: 'PAUSED', effective_status: 'PAUSED', tracking_specs: [{ pixel: ['44'] }], bid_amount: 55, creative: { id: '2001' } },
+    source: { id: '2001', account_id: '777', object_story_id: '9001_88', effective_object_story_id: '9001_88',
+      url_tags: 'source=keep', object_story_spec: { page_id: '9001', link_data: { link: 'https://example.invalid' } },
+      creative_sourcing_spec: { manual: 'keep' }, contextual_multi_ads: { enroll_status: 'OPT_IN' },
+      degrees_of_freedom_spec: { creative_features_spec: { text_optimizations: { enroll_status: 'OPT_IN' } } } },
+  };
   respond = (url, init) => {
     const id = new URL(url).pathname.split('/').at(-1);
-    if (init.method === 'GET') return id === '123' ? ok({ id, name: 'Fixture', creative: creative() }) : reject('Readback unavailable.');
-    return id === 'adcreatives' ? ok({ id: '5001' }) : ok({ success: true });
+    if (init.method === 'POST') {
+      const payload = JSON.parse(init.body);
+      if (id === 'adcreatives') {
+        assert(local['enhancementReceipt:123'].stage === 'creating', 'journal must precede creation');
+        if (fixture.failCreate) throw new TypeError('lost response');
+        if (fixture.rejectCreate) return reject('Create rejected.');
+        fixture.replacement = { ...structuredClone(payload), id: '5001', account_id: '777',
+          effective_object_story_id: '9001_88', object_story_spec: structuredClone(fixture.source.object_story_spec) };
+        if (fixture.changeReplacement) fixture.replacement.url_tags = 'missing';
+        if (fixture.activateAfterCreation) fixture.ad.effective_status = 'ACTIVE';
+        return ok({ id: '5001' });
+      }
+      assert(local['enhancementReceipt:123'].newCreativeId === '5001' &&
+        local['enhancementReceipt:123'].stage === 'attaching', 'known creative ID and attachment phase must be durable');
+      assert(JSON.stringify(payload) === '{"creative":{"creative_id":"5001"}}', 'only the association can be written');
+      if (fixture.rejectAttachment) return reject('Association rejected.');
+      if (!fixture.leaveOriginal) fixture.ad.creative.id = '5001';
+      if (fixture.drift) fixture.ad.bid_amount += 1;
+      if (fixture.failAttachment) throw new TypeError('lost response');
+      return ok({ success: true });
+    }
+    if (id === '123') {
+      const phase = local['enhancementReceipt:123']?.stage;
+      if (fixture.pauseLostAt && fixture.pauseLostAt === phase) fixture.ad.effective_status = 'ACTIVE';
+      if (fixture.failRead && fixture.ad.creative.id === '5001') return reject('Readback unavailable.');
+      return ok(structuredClone(fixture.ad));
+    }
+    if (id === '2001') return ok(structuredClone(fixture.source));
+    if (id === '5001') return ok(structuredClone(fixture.replacement));
+    throw Error('Unexpected fixture endpoint');
   };
-  const [row] = await turnOffEnhancements(['123']);
-  assert(row.outcome === 'applied' && !row.verified && row.notOff === null, 'a read failure cannot prove opt-outs');
-  assert(requests.length === 4, 'no recovery request');
+  const review = () => reviewEnhancements(['123', '123'], '777', { preserveSocialProof: true });
+  const apply = async plan => (await applyEnhancements(plan.entries, '777', async () => {}))[0];
+  const posts = () => requests.filter(({ method }) => method === 'POST');
+  return { fixture, review, apply, posts };
+}
+
+await test('enhancement preview is read-only; confirmed paused replacement changes only the creative association', async () => {
+  const { fixture, review, apply, posts } = enhancementFixture();
+  const plan = await review();
+  assert(plan.rows.length === 1 && plan.rows[0].eligible && posts().length === 0, 'preview should deduplicate without writing');
+  const row = await apply(plan);
+  assert(row.outcome === 'succeeded' && row.verified && row.sourceCreativeId === '2001' && row.newCreativeId === '5001', 'verify both IDs');
+  assert(fixture.ad.bid_amount === 55 && fixture.ad.tracking_specs[0].pixel[0] === '44' && fixture.ad.status === 'PAUSED', 'unrelated ad settings remain');
+  assert(posts().length === 2, 'one create and one association');
+  assert(requests.every(({ url }) => new URL(url).pathname.startsWith('/v27.0/')), 'replacement reads and writes use the reviewed schema');
+  assert((await apply(plan)).outcome === 'failed' && posts().length === 2, 'a stale repeated plan cannot write');
 });
 
-await test('an ambiguous existing-post create does not fall back to a fresh-story create', async () => {
-  requests = [];
-  respond = (_url, init) => {
-    if (init.method === 'POST') throw new TypeError('Fixture lost connection');
-    return ok({ id: '123', name: 'Fixture', creative: { ...creative(), effective_object_story_id: '9911_10' } });
+await test('enhancement verification does not fall back to a schema that omits required fields', async () => {
+  const { review, posts } = enhancementFixture();
+  respond = () => ({ status: 400, body: { error: { code: 2635, message: 'Deprecated Ads API.' } } });
+  assert(!(await review()).rows[0].eligible && posts().length === 0 && requests.length === 1,
+    'a version rejection must leave the operation read-only');
+});
+
+await test('active, stale and newly delivering ads cannot be attached', async () => {
+  const { fixture, review, apply, posts } = enhancementFixture();
+  fixture.ad.effective_status = 'ACTIVE';
+  assert(!(await review()).rows[0].eligible && posts().length === 0, 'active ads stay read-only');
+  fixture.ad.effective_status = 'PAUSED';
+  const plan = await review();
+  fixture.ad.bid_amount += 1;
+  assert((await apply(plan)).outcome === 'failed' && posts().length === 0, 'a changed ad needs another preview');
+  const refreshed = await review();
+  fixture.activateAfterCreation = true;
+  const result = await apply(refreshed);
+  assert(result.outcome === 'partial' && result.newCreativeId === '5001' && posts().length === 1, 'delivery must be checked again before attachment');
+});
+
+await test('only individually paused delivery qualifies and the last Graph call before each write rechecks it', async () => {
+  for (const status of ['ACTIVE', 'CAMPAIGN_PAUSED', 'ADSET_PAUSED', 'FUTURE_STATUS', null, undefined]) {
+    const { fixture, review, posts } = enhancementFixture();
+    fixture.ad.effective_status = status;
+    assert(!(await review()).rows[0].eligible && !posts().length, 'ineligible effective status: ' + status);
+  }
+  for (const field of ['configured_status', 'status']) {
+    const { fixture, review } = enhancementFixture();
+    fixture.ad[field] = 'ACTIVE';
+    assert(!(await review()).rows[0].eligible, field + ' must also be paused');
+  }
+  for (const [phase, writes] of [['creating', 0], ['attaching', 1]]) {
+    const { fixture, review, apply, posts } = enhancementFixture();
+    const plan = await review();
+    fixture.pauseLostAt = phase;
+    const row = await apply(plan);
+    assert(posts().length === writes && row.outcome === (writes ? 'partial' : 'failed'), phase + ' must stop before submission');
+  }
+  const changed = enhancementFixture();
+  const plan = await changed.review();
+  const [blocked] = await applyEnhancements(plan.entries, '777', async () => {
+    if (requests.at(-1)?.method === 'GET' && local['enhancementReceipt:123']?.stage === 'attaching') {
+      throw new Error('Enhancement preferences changed.');
+    }
+  });
+  assert(blocked.outcome === 'partial' && changed.posts().length === 1,
+    'a local preference change discovered after the final ad read must withhold attachment');
+  const { review, apply } = enhancementFixture();
+  await apply(await review());
+  requests.forEach(({ url, method }, index) => {
+    if (method !== 'POST') return;
+    const previous = requests[index - 1];
+    assert(previous.method === 'GET' && new URL(previous.url).pathname.endsWith('/123'),
+      'final Graph request before POST must be a delivery read');
+    assert(!Object.hasOwn(JSON.parse(requests[index].body), 'status'), 'no status mutation');
+  });
+});
+
+await test('complete authored media, text, carousel, CTA, placements and tracking survive the replacement', async () => {
+  const { fixture, review, apply, posts } = enhancementFixture();
+  const cta = { type: 'SHOP_NOW', value: { link: 'https://example.invalid/?src=cta' } };
+  Object.assign(fixture.source, {
+    body: 'Primary text', title: 'Headline', url_tags: 'utm_source=meta&variant=2',
+    object_story_spec: { page_id: '9001', link_data: {
+      message: 'Primary text', name: 'Headline', description: 'Description', link: 'https://example.invalid/?variant=2#checkout',
+      call_to_action: cta, child_attachments: [{ name: 'First card', image_hash: 'aaa', link: 'https://example.invalid/1' },
+        { name: 'Second card', video_id: '1111', link: 'https://example.invalid/2', call_to_action: cta }],
+    } },
+    platform_customizations: { instagram: { image_hash: 'bbb' } },
+    portrait_customizations: { image_hash: 'ccc' },
+  });
+  const expected = structuredClone(fixture.source);
+  expected.id = '5001';
+  expected.degrees_of_freedom_spec.creative_features_spec.text_optimizations.enroll_status = 'OPT_OUT';
+  assert((await apply(await review())).outcome === 'succeeded', 'authored carousel must verify before and after attachment');
+  assert(JSON.stringify(fixture.replacement.object_story_spec) === JSON.stringify(expected.object_story_spec), 'exact story content');
+  for (const key of Object.keys(expected)) {
+    assert(JSON.stringify(fixture.replacement[key]) === JSON.stringify(expected[key]), 'replacement must preserve ' + key);
+  }
+  assert(posts().length === 2, 'changing enhancements on an eligible carousel is not carousel conversion');
+
+  const unsupported = enhancementFixture();
+  unsupported.fixture.source.asset_feed_spec = { bodies: [{ text: 'Cannot safely combine with a reused post.' }] };
+  assert(!(await unsupported.review()).rows[0].eligible && !unsupported.posts().length, 'block unsupported creative before writing');
+});
+
+await test('definite rejection, changed replacement and post-write drift remain distinct', async () => {
+  for (const [flag, expected, count] of [['rejectCreate', 'failed', 1], ['changeReplacement', 'partial', 1],
+    ['rejectAttachment', 'partial', 2], ['drift', 'partial', 2], ['failRead', 'unknown', 2]]) {
+    const { fixture, review, apply, posts } = enhancementFixture();
+    fixture[flag] = true;
+    const row = await apply(await review());
+    assert(row.outcome === expected && posts().length === count && !row.verified, flag + ' must preserve evidence without another submission');
+    if (count === 2) assert(row.newCreativeId === '5001', flag + ' retains new creative ID');
+  }
+});
+
+await test('unknown creation and attachment block repeat writes and recover by readback only', async () => {
+  const first = enhancementFixture();
+  first.fixture.failCreate = true;
+  const result = await first.apply(await first.review());
+  assert(result.outcome === 'unknown' && !result.newCreativeId, 'unknown creation must remain unknown');
+  assert(!(await first.review()).rows[0].eligible, 'durable receipt must block new plans');
+  await checkEnhancementReceipts(['123'], '777');
+  assert(first.posts().length === 1, 'recovery of missing ID cannot submit again');
+  const next = enhancementFixture();
+  next.fixture.failAttachment = true;
+  next.fixture.leaveOriginal = true;
+  const row = await next.apply(await next.review());
+  assert(row.outcome === 'unknown' && row.newCreativeId === '5001', 'lost attachment must preserve both IDs');
+  next.fixture.ad.creative.id = '5001'; // Meta settles later.
+  const [verified] = await checkEnhancementReceipts(['123'], '777');
+  assert(verified.outcome === 'succeeded' && next.posts().length === 2, 'exact read-only reconciliation may verify a delayed mutation');
+});
+
+await test('unavailable durable storage prevents the first enhancement write', async () => {
+  const { review, apply, posts } = enhancementFixture();
+  const plan = await review();
+  const save = chrome.storage.local.set;
+  chrome.storage.local.set = async (payload) => {
+    if (Object.hasOwn(payload, 'enhancementReceipt:123')) throw Error('Storage unavailable');
+    return save(payload);
   };
-  const [row] = await turnOffEnhancements(['123']);
-  assert(row.outcome === 'unknown' && row.attachment === 'not-attempted', 'record uncertain creation');
-  assert(requests.filter(({ method }) => method === 'POST').length === 1, 'do not create another creative');
+  try {
+    assert((await apply(plan)).outcome === 'failed' && posts().length === 0, 'no POST without a receipt');
+  } finally {
+    chrome.storage.local.set = save;
+  }
+});
+
+await test('a lost local receipt update preserves returned IDs and leaves a durable replay block', async () => {
+  const { review, apply, posts } = enhancementFixture();
+  const plan = await review();
+  const save = chrome.storage.local.set;
+  chrome.storage.local.set = async (payload) => {
+    if (payload['enhancementReceipt:123']?.stage === 'created') throw Error('Disk unavailable');
+    return save(payload);
+  };
+  try {
+    const row = await apply(plan);
+    assert(row.outcome === 'unknown' && row.newCreativeId === '5001', 'keep the ID received from Meta in the result');
+    assert(local['enhancementReceipt:123'].stage === 'creating' && posts().length === 1, 'do not attach without a durable new ID');
+    assert(!(await review()).rows[0].eligible, 'the prior durable phase blocks resubmission');
+  } finally {
+    chrome.storage.local.set = save;
+  }
 });
 
 globalThis.setTimeout = realSetTimeout;
