@@ -23,7 +23,7 @@ const creativeFields = ['id', 'account_id', ...identity, ...writable, ...unsuppo
 const adFields = [
   'id', 'account_id', 'name', 'adset_id', 'campaign_id', 'status', 'configured_status', 'effective_status',
   'tracking_specs', 'conversion_specs', 'conversion_domain', 'adlabels', 'bid_amount', 'bid_info', 'bid_type',
-  'ad_schedule_start_time', 'ad_schedule_end_time', 'adset_spec', 'audience_id', 'draft_adgroup_id',
+  'ad_schedule_start_time', 'ad_schedule_end_time', 'adset_spec', 'audience_id',
   'creative_asset_groups_spec', 'creative_audience_pairing_persona', 'creative_automation_spec',
   'display_sequence', 'engagement_audience', 'placement', 'priority', 'targeting',
 ];

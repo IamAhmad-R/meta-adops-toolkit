@@ -678,6 +678,11 @@ docs/
 
 Newest first. The following is the complete migrated session record. References in historical prose to former filenames are retained as historical facts, and are superseded by AGENTS.md's current policy. The old file is recoverable in Git at `034016bb31981924fcc252489a7a0b86d7671be1`.
 
+## 2026-12-09 (PKT) — MAT-005 Ad read compatibility follow-up
+
+- The owner reported that Graph v27 rejected `draft_adgroup_id` on the creative enhancement review with code 100. SDK declarations alone did not establish that the field was readable on a live Ad. The preview removes only this field from the common Ad query and comparison scope. Delivery status, creative snapshots, write guards and readback remain required. Errors for other fields still stop the review.
+- A mock reproduces the exact rejection against the published prerelease and passes against the corrected package. All 23 Graph client tests and the focused Chromium enhancement and recovery scenario passed. Static, unit, brand and tracking checks passed. Authenticated review of the corrected build remains pending.
+
 ## 2026-12-09 (PKT) — MAT-005 safety prerelease publication
 
 - Pushed the tested work to main and published the annotated preview tag at 2026-12-09 19:25:03 PKT. The tag points to `1d619a8ce65f95b1e7cbabf7b87d049c76ee720d`. All 110 runtime files in the ZIP matched the tagged tree. The downloaded public ZIP and sidecar match the tested pair and pass SHA-256 and archive verification. [GitHub prerelease](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/preview-creative-enhancements-20261209)

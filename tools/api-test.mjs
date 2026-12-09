@@ -378,6 +378,23 @@ await test('enhancement preview is read-only; confirmed paused replacement chang
   assert((await apply(plan)).outcome === 'failed' && posts().length === 2, 'a stale repeated plan cannot write');
 });
 
+await test('enhancement review and verification avoid the Ad field rejected by live Graph v27', async () => {
+  const { review, apply, posts } = enhancementFixture();
+  const original = respond;
+  respond = (url, init) => {
+    const request = new URL(url);
+    if (init.method === 'GET' && request.pathname.endsWith('/123') &&
+        request.searchParams.get('fields')?.split(',').includes('draft_adgroup_id')) {
+      return reject('(#100) Tried accessing nonexisting field (draft_adgroup_id)');
+    }
+    return original(url, init);
+  };
+  const plan = await review();
+  assert(plan.rows[0].eligible && plan.rows[0].effectiveStatus === 'PAUSED', 'the read-only review must show the actual delivery state');
+  assert(posts().length === 0, 'review must not submit writes');
+  assert((await apply(plan)).outcome === 'succeeded', 'the same field projection must also support preflight and readback');
+});
+
 await test('enhancement verification does not fall back to a schema that omits required fields', async () => {
   const { review, posts } = enhancementFixture();
   respond = () => ({ status: 400, body: { error: { code: 2635, message: 'Deprecated Ads API.' } } });
