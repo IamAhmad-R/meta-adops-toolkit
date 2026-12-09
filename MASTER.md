@@ -678,6 +678,11 @@ docs/
 
 Newest first. The following is the complete migrated session record. References in historical prose to former filenames are retained as historical facts, and are superseded by AGENTS.md's current policy. The old file is recoverable in Git at `034016bb31981924fcc252489a7a0b86d7671be1`.
 
+## 2026-12-09 (PKT) — MAT-005 safety prerelease publication
+
+- Pushed the tested work to main and published the annotated preview tag at 2026-12-09 19:25:03 PKT. The tag points to `1d619a8ce65f95b1e7cbabf7b87d049c76ee720d`. All 110 runtime files in the ZIP matched the tagged tree. The downloaded public ZIP and sidecar match the tested pair and pass SHA-256 and archive verification. [GitHub prerelease](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/preview-creative-enhancements-20261209)
+- GitHub's latest stable endpoint still points to v2.8.4. Authenticated Meta verification remains outstanding. No live ad mutation was performed.
+
 ## 2026-12-09 (PKT) — MAT-005 final safety verification
 
 - Distinguished individually paused ads from parent-paused, delivering, unknown and unavailable states. Added a last Graph delivery and identity read after journaling before both consequential writes. Rechecks the review scope and current preferences after that read. The confirmation is single-use, tab-bound and tied to the popup nonce, including Chrome surfaces that omit sender document IDs. A new review invalidates earlier plans even if the earlier read finishes later.
