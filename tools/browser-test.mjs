@@ -652,9 +652,11 @@ await run('Creative enhancements: confirms a paused ad, prevents replays, and re
           }
           if (id === '2001') return Response.json(original);
           if (id === '2002') return Response.json(fixture.replacement);
+          if (id === '101' && url.searchParams.get('fields') === 'preview_shareable_link') {
+            return Response.json({ preview_shareable_link: 'https://www.facebook.com/ads/preview/123' });
+          }
           if (id === '101' && url.searchParams.get('fields')?.includes('configured_status')) {
-            return Response.json(url.searchParams.get('fields').includes('preview_shareable_link')
-              ? { ...fixture.ad, preview_shareable_link: 'https://www.facebook.com/ads/preview/123' } : fixture.ad);
+            return Response.json(fixture.ad);
           }
           if (['102', '103'].includes(id) && url.searchParams.get('fields')?.includes('configured_status')) {
             return Response.json({ ...fixture.ad, id, name: 'Active fixture', status: 'ACTIVE', configured_status: 'ACTIVE', effective_status: 'ACTIVE' });

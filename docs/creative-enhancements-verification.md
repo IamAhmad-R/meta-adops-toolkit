@@ -2,7 +2,13 @@
 
 **Candidate:** Loadable Meta AdOps Toolkit v2.8.4 preview, Graph v27.0 for the enhancement workflow. The package is for private verification. Stable publication requires explicit approval.
 
-## Deliverable integrity
+## Ad read compatibility follow-up
+
+The initial preview requested Ad fields that Meta rejected in the owner's account, first `draft_adgroup_id` and then `audience_id`. The follow-up uses the v2.7.1 identity, name, status and tracking fields with the linked creative ID and the additional delivery, campaign, ad-set and update fields needed for the safety checks. Optional preview links are read separately. The change verifies the narrowed Ad snapshot and continues to verify the supported creative configuration. If only an older receipt is available and its replacement is attached, reconciliation reports partial and keeps the saved IDs and write block.
+
+The [compatibility prerelease](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/preview-creative-enhancements-compat-20261209) contains 110 runtime files. Its SHA-256 is `2298798280b29d5f38640e2608cb1e1f25e4a870dfea30f718b3308c968f702f`. The compatibility suite has 24 API checks and covers the field allowlist, optional preview errors, tracking drift and legacy receipt recovery. Authenticated review of the new build remains pending.
+
+## Original safety preview deliverable integrity
 
 - Runtime files: 110, with the manifest at the ZIP root.
 - ZIP size: 384,545 bytes.

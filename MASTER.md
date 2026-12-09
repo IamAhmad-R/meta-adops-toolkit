@@ -678,6 +678,12 @@ docs/
 
 Newest first. The following is the complete migrated session record. References in historical prose to former filenames are retained as historical facts, and are superseded by AGENTS.md's current policy. The old file is recoverable in Git at `034016bb31981924fcc252489a7a0b86d7671be1`.
 
+## 2026-12-09 (PKT) — MAT-005 restore the v2.7.1 Ad read projection
+
+- The owner's next review returned Graph code 100 for `audience_id`. Removing only `draft_adgroup_id` left other speculative Ad fields in the request. The guarded workflow now uses the v2.7.1 identity, name, status and tracking fields, requests the linked creative ID and adds the required delivery statuses, campaign/ad set IDs and update time. The optional Meta preview link is read separately so its failure cannot block review. The exact creative snapshot, individually paused eligibility, fresh confirmation and single-attempt writes remain in place.
+- The write still changes only the creative association. Readback compares the fields actually requested, including tracking, identity, membership and delivery; it cannot verify fields outside that projection. Earlier unresolved receipts retain both IDs and block resubmission. If the replacement from an older receipt is attached, reconciliation reports partial because the larger Ad settings snapshot cannot be revalidated. Carousel replacement remains restricted.
+- Graph fixtures enforce a narrow Ad field allowlist and reproduce unavailable optional preview links, tracking drift and legacy receipt recovery. [Compatibility prerelease](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/preview-creative-enhancements-compat-20261209). Authenticated review of this package remains pending.
+
 ## 2026-12-09 (PKT) — MAT-005 Ad read compatibility follow-up
 
 - The owner reported that Graph v27 rejected `draft_adgroup_id` on the creative enhancement review with code 100. SDK declarations alone did not establish that the field was readable on a live Ad. The preview removes only this field from the common Ad query and comparison scope. Delivery status, creative snapshots, write guards and readback remain required. Errors for other fields still stop the review.

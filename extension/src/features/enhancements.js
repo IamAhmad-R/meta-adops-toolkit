@@ -20,13 +20,14 @@ const writable = [
 const identity = ['effective_object_story_id', 'effective_instagram_media_id'];
 const unsupported = ['photo_album_source_object_story_id', 'messenger_sponsored_message', 'collaborative_ads_lsb_image_bank_id', 'enable_direct_install'];
 const creativeFields = ['id', 'account_id', ...identity, ...writable, ...unsupported].join(',');
+// Start with the Ad fields already used in v2.7.1. Add only delivery,
+// membership and freshness data needed for the guarded replacement.
 const adFields = [
-  'id', 'account_id', 'name', 'adset_id', 'campaign_id', 'status', 'configured_status', 'effective_status',
-  'tracking_specs', 'conversion_specs', 'conversion_domain', 'adlabels', 'bid_amount', 'bid_info', 'bid_type',
-  'ad_schedule_start_time', 'ad_schedule_end_time', 'adset_spec', 'audience_id',
-  'creative_asset_groups_spec', 'creative_audience_pairing_persona', 'creative_automation_spec',
-  'display_sequence', 'engagement_audience', 'placement', 'priority', 'targeting',
+  'id', 'account_id', 'name', 'status', 'tracking_specs',
+  'adset_id', 'campaign_id', 'configured_status', 'effective_status',
 ];
+const adReadFields = [...adFields, 'updated_time', 'creative{id}'].join(',');
+const adSnapshotVersion = 2;
 export const ENHANCEMENT_RECEIPT_PREFIX = 'enhancementReceipt:';
 const receiptKey = (id) => ENHANCEMENT_RECEIPT_PREFIX + id;
 export const ENHANCEMENT_HISTORY_PREFIX = 'enhancementHistory:';
@@ -95,14 +96,23 @@ function paused(ad) {
   return ad.status === 'PAUSED' && ad.configured_status === 'PAUSED' && ad.effective_status === 'PAUSED';
 }
 
-async function readAd(adId, accountId, preview = false) {
-  const previewField = preview ? ',preview_shareable_link' : '';
-  const ad = await call(`${adId}?fields=${adFields.join(',')},updated_time,creative{id}${previewField}`, { version: GRAPH_VERSION });
+async function readAd(adId, accountId) {
+  const ad = await call(`${adId}?fields=${adReadFields}`, { version: GRAPH_VERSION });
   if (ad.id !== adId || ad.account_id !== accountId || !numericId(ad.adset_id) ||
       !numericId(ad.campaign_id) || !numericId(ad.creative?.id)) {
     throw new Error('Could not verify the ad, account, campaign, ad set and current creative.');
   }
-  return ad;
+  return select(ad, [...adFields, 'updated_time', 'creative']);
+}
+
+async function readPreviewLink(adId) {
+  try {
+    const { preview_shareable_link: preview } = await call(`${adId}?fields=preview_shareable_link`, { version: GRAPH_VERSION, retry: false });
+    if (typeof preview !== 'string' || preview.length >= 4096) return;
+    const url = new URL(preview);
+    if (url.protocol === 'https:' && !url.username && !url.password && !url.port &&
+        /(?:^|\.)facebook\.com$/.test(url.hostname)) return url.href;
+  } catch { /* An unavailable preview link does not affect eligibility. */ }
 }
 
 async function readCreative(id, accountId) {
@@ -146,16 +156,9 @@ export async function reviewEnhancements(adIds, accountId, settings) {
     const row = { adId };
     rows.push(row);
     try {
-      const { preview_shareable_link: preview, ...ad } = await readAd(adId, accountId, true);
+      const ad = await readAd(adId, accountId);
       Object.assign(row, { name: ad.name, configuredStatus: ad.configured_status, effectiveStatus: ad.effective_status,
         sourceCreativeId: ad.creative.id });
-      if (typeof preview === 'string' && preview.length < 4096) {
-        try {
-          const url = new URL(preview);
-          if (url.protocol === 'https:' && !url.username && !url.password && !url.port &&
-              /(?:^|\.)facebook\.com$/.test(url.hostname)) row.preview = url.href;
-        } catch { /* Preview links are optional. */ }
-      }
       const receipt = await receiptFor(adId);
       if (isUnresolved(receipt)) {
         row.error = 'A previous attempt needs recovery. Use Check saved attempts.';
@@ -175,6 +178,8 @@ export async function reviewEnhancements(adIds, accountId, settings) {
         row.error = 'No supported, explicitly enabled enhancements were found.';
         continue;
       }
+      const preview = await readPreviewLink(adId);
+      if (preview) row.preview = preview;
       row.eligible = true;
       entries.push({ ad, creative, change });
     } catch (error) {
@@ -207,6 +212,10 @@ async function verifyAssociation(receipt, outcome) {
       observedCreativeId: ad.creative.id,
       note: 'Meta currently shows a different creative on the ad. Review it before making another change.',
     };
+    if (receipt.adSnapshotVersion !== adSnapshotVersion) return {
+      outcome: 'partial', observedCreativeId: ad.creative.id,
+      note: 'The saved replacement is attached. Its earlier ad settings snapshot cannot be verified with the current API fields. Review both creative IDs in Ads Manager before taking further action.',
+    };
     const creative = await readCreative(receipt.newCreativeId, receipt.accountId);
     if (!paused(ad) || receipt.adDigest !== await digest(select(ad, adFields)) ||
         receipt.creativeDigest !== await digest(comparableCreative(creative, receipt.newPost))) {
@@ -226,12 +235,12 @@ async function prepareReceipt(entry, accountId) {
     attemptId: crypto.randomUUID(), at: new Date().toISOString(), adId: entry.ad.id, name: entry.ad.name, accountId,
     sourceCreativeId: entry.creative.id, sourcePostId: entry.creative.effective_object_story_id || entry.creative.object_story_id || null,
     newCreativeId: null, newPost: entry.change.newPost, changes: entry.change.changes,
-    adDigest: await digest(select(entry.ad, adFields)), creativeDigest: await digest(entry.change.expected),
+    adSnapshotVersion, adDigest: await digest(select(entry.ad, adFields)), creativeDigest: await digest(entry.change.expected),
     verified: false, attachment: 'not-attempted', stage: 'creating', outcome: 'unknown',
   };
 }
 
-const publicReceipt = ({ adDigest, creativeDigest, ...receipt }) => receipt;
+const publicReceipt = ({ adSnapshotVersion, adDigest, creativeDigest, ...receipt }) => receipt;
 
 async function applyEntry(entry, accountId, check) {
   const adId = entry.ad.id;

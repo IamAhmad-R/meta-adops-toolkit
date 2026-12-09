@@ -328,7 +328,8 @@ function enhancementFixture() {
       degrees_of_freedom_spec: { creative_features_spec: { text_optimizations: { enroll_status: 'OPT_IN' } } } },
   };
   respond = (url, init) => {
-    const id = new URL(url).pathname.split('/').at(-1);
+    const request = new URL(url);
+    const id = request.pathname.split('/').at(-1);
     if (init.method === 'POST') {
       const payload = JSON.parse(init.body);
       if (id === 'adcreatives') {
@@ -346,15 +347,26 @@ function enhancementFixture() {
       assert(JSON.stringify(payload) === '{"creative":{"creative_id":"5001"}}', 'only the association can be written');
       if (fixture.rejectAttachment) return reject('Association rejected.');
       if (!fixture.leaveOriginal) fixture.ad.creative.id = '5001';
-      if (fixture.drift) fixture.ad.bid_amount += 1;
+      if (fixture.drift) fixture.ad.tracking_specs[0].pixel = ['99'];
       if (fixture.failAttachment) throw new TypeError('lost response');
       return ok({ success: true });
     }
     if (id === '123') {
+      const fields = request.searchParams.get('fields').split(',');
+      const unknownField = fields.find(field => ![
+        'id', 'account_id', 'name', 'status', 'tracking_specs', 'adset_id', 'campaign_id',
+        'configured_status', 'effective_status', 'updated_time', 'creative{id}', 'preview_shareable_link',
+      ].includes(field));
+      if (unknownField) return reject(`(#100) Tried accessing nonexisting field (${unknownField})`);
+      if (fields.length === 1 && fields[0] === 'preview_shareable_link') {
+        if (fixture.failPreview) return reject('(#100) Tried accessing nonexisting field (preview_shareable_link)');
+        return ok({ preview_shareable_link: 'https://www.facebook.com/ads/preview/123' });
+      }
       const phase = local['enhancementReceipt:123']?.stage;
       if (fixture.pauseLostAt && fixture.pauseLostAt === phase) fixture.ad.effective_status = 'ACTIVE';
       if (fixture.failRead && fixture.ad.creative.id === '5001') return reject('Readback unavailable.');
-      return ok(structuredClone(fixture.ad));
+      return ok(Object.fromEntries(fields.map(field => field === 'creative{id}' ? 'creative' : field)
+        .filter(field => Object.hasOwn(fixture.ad, field)).map(field => [field, structuredClone(fixture.ad[field])])));
     }
     if (id === '2001') return ok(structuredClone(fixture.source));
     if (id === '5001') return ok(structuredClone(fixture.replacement));
@@ -378,21 +390,25 @@ await test('enhancement preview is read-only; confirmed paused replacement chang
   assert((await apply(plan)).outcome === 'failed' && posts().length === 2, 'a stale repeated plan cannot write');
 });
 
-await test('enhancement review and verification avoid the Ad field rejected by live Graph v27', async () => {
-  const { review, apply, posts } = enhancementFixture();
-  const original = respond;
-  respond = (url, init) => {
-    const request = new URL(url);
-    if (init.method === 'GET' && request.pathname.endsWith('/123') &&
-        request.searchParams.get('fields')?.split(',').includes('draft_adgroup_id')) {
-      return reject('(#100) Tried accessing nonexisting field (draft_adgroup_id)');
-    }
-    return original(url, init);
-  };
+await test('enhancement review uses the compatible Ad fields and survives an unavailable optional preview link', async () => {
+  const { fixture, review, apply, posts } = enhancementFixture();
+  fixture.failPreview = true;
   const plan = await review();
-  assert(plan.rows[0].eligible && plan.rows[0].effectiveStatus === 'PAUSED', 'the read-only review must show the actual delivery state');
-  assert(posts().length === 0, 'review must not submit writes');
-  assert((await apply(plan)).outcome === 'succeeded', 'the same field projection must also support preflight and readback');
+  assert(plan.rows[0].eligible && plan.rows[0].effectiveStatus === 'PAUSED', 'the core review must show delivery status');
+  assert(!plan.rows[0].preview && posts().length === 0, 'optional preview failures must stay read-only');
+  assert((await apply(plan)).outcome === 'succeeded', 'preflight and readback must use the same compatible Ad fields');
+});
+
+await test('older incomplete enhancement receipts keep their IDs and write block when reconciled', async () => {
+  const { fixture, review, apply, posts } = enhancementFixture();
+  fixture.failRead = true;
+  assert((await apply(await review())).outcome === 'unknown', 'fixture must leave an unresolved attachment');
+  delete local['enhancementReceipt:123'].adSnapshotVersion;
+  fixture.failRead = false;
+  const [result] = await checkEnhancementReceipts(['123'], '777');
+  assert(result.outcome === 'partial' && !result.verified && result.sourceCreativeId === '2001' &&
+    result.observedCreativeId === '5001', 'an older snapshot cannot verify unrelated settings');
+  assert(!(await review()).rows[0].eligible && posts().length === 2, 'legacy recovery must never resubmit a mutation');
 });
 
 await test('enhancement verification does not fall back to a schema that omits required fields', async () => {
@@ -408,7 +424,7 @@ await test('active, stale and newly delivering ads cannot be attached', async ()
   assert(!(await review()).rows[0].eligible && posts().length === 0, 'active ads stay read-only');
   fixture.ad.effective_status = 'PAUSED';
   const plan = await review();
-  fixture.ad.bid_amount += 1;
+  fixture.ad.tracking_specs[0].pixel = ['99'];
   assert((await apply(plan)).outcome === 'failed' && posts().length === 0, 'a changed ad needs another preview');
   const refreshed = await review();
   fixture.activateAfterCreation = true;
