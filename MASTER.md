@@ -686,6 +686,8 @@ Newest first. The following is the complete migrated session record. References 
 
 - The extracted preview passed 40 Chromium regressions, including the active asset-feed confirmation and restart recovery, and 26 Graph client checks. Static, unit, brand and tracking checks passed. The ZIP has 110 runtime files and SHA-256 `87283d2520b30b60c9270d0061a0f3dc91d3ea0b1739d650d7b3b738f76a6758`.
 
+- Published the [active and paused prerelease](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/preview-creative-enhancements-active-20261209) at 20:11:18 PKT from `e6d004f134b305e7a38c50e55db61411e608ab5f`. All tagged runtime files matched the tested ZIP. The public ZIP and checksum matched the tested files. Archive integrity and manifest v2.8.4 were verified. Latest stable remains v2.8.4 and live asset-feed replacement remains unverified.
+
 ## 2026-12-09 (PKT) — MAT-005 restore the v2.7.1 Ad read projection
 
 - The owner's next review returned Graph code 100 for `audience_id`. Removing only `draft_adgroup_id` left other speculative Ad fields in the request. The guarded workflow now uses the v2.7.1 identity, name, status and tracking fields, requests the linked creative ID and adds the required delivery statuses, campaign/ad set IDs and update time. The optional Meta preview link is read separately so its failure cannot block review. The exact creative snapshot, individually paused eligibility, fresh confirmation and single-attempt writes remain in place.
