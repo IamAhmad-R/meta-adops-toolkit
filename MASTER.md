@@ -683,6 +683,12 @@ docs/
 
 Newest first. The following is the complete migrated session record. References in historical prose to former filenames are retained as historical facts, and are superseded by AGENTS.md's current policy. The old file is recoverable in Git at `034016bb31981924fcc252489a7a0b86d7671be1`.
 
+## 2026-12-29 (PKT) — v2.9.0 stable publication
+
+- The owner authorized publication to main and a stable release. It includes the work since v2.8.4, so the creative enhancement workflow for active and paused ads is now in stable. Its live replacement is still unverified; the release notes say so and advise trying one ad first.
+- The extracted ZIP passed 43 Chromium checks and all Node, brand and tracking suites. Permissions are unchanged. All 113 runtime files matched commit `fdcd32b12cf1a9359ebc9501576390a9064f10a3`. The public ZIP and checksum matched the tested files, SHA-256 `a12ed921ca94d2e31a1169eb8f57c62947f87131ef00d00684af632d8e8047fe`. [Release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.9.0)
+- A v2.8.4 install in Chromium found v2.9.0 on GitHub, installed it into a browser-private folder and verified all files. Those bytes, reopened from the same path and profile, kept the extension ID, settings, a saved preset and an IndexedDB fixture. The native folder picker was replaced in this check. No live Meta writes were made.
+
 ## 2026-12-29 (PKT) — Website brand search, carousel copy and Ads Manager video downloads
 
 - The owner reported that brand-name searches were unreliable and asked for domain search. Website now precedes Page ID and name for every brand-link action. This supersedes the earlier Page-ID-first order.
