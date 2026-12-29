@@ -1,4 +1,4 @@
-import { platforms, metaUrl, dateRange, term } from '../src/brand/platforms.js';
+import { platforms, metaDomain, metaUrl, dateRange, term } from '../src/brand/platforms.js';
 import { quickMetaIdentity, rankAdvertisers, websiteIdentity } from '../src/brand/identity.js';
 import { allMappings, editMapping, cleanMapping, relationships } from '../src/brand/store.js';
 import { discover, discoveryCacheKey } from '../src/brand/discovery.js';
@@ -188,11 +188,11 @@ function initialize(identity, tab, savedMapping, { documentId, restricted }, loa
       state.dataset.state = warning ? 'conflict' : confirmed ? 'confirmed' : 'search';
       statusGlyph.setAttribute('href', '../icons/popup-symbols.svg#' + (warning ? 'warning' : confirmed ? 'check' : 'search'));
       statusLabel.textContent = warning ? 'Review Pages' : confirmed ?
-        (resolved.state === 'profile' ? 'Profile match' : 'Page confirmed') : google ? 'Domain search' : x ? 'Manual search' : 'Keyword search';
+        (resolved.state === 'profile' ? 'Profile match' : 'Page confirmed') : google || meta && metaDomain(identity.website) ? 'Domain search' : x ? 'Manual search' : 'Keyword search';
       state.title = platform === 'snapchat' ? 'Snap Ads Gallery covers the EU and other supported jurisdictions.' :
         meta && !warning && !confirmed && identity.profiles.some(({ platform }) => platform === 'Facebook') ?
           'Website profiles are hints until matched or confirmed.' : state.textContent;
-      subtitle.textContent = google ? identity.website : confirmed ? resolved.advertiser.name || resolved.advertiser.id : x ? xSearch() : brand();
+      subtitle.textContent = google ? identity.website : meta && metaDomain(identity.website) ? metaDomain(identity.website) : confirmed ? resolved.advertiser.name || resolved.advertiser.id : x ? xSearch() : brand();
       subtitle.title = subtitle.textContent;
       label.title = `${platforms[platform].label} · ${subtitle.textContent}`;
     }

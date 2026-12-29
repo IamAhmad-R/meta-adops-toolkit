@@ -469,7 +469,7 @@ async function run(name, task) {
   if (process.argv.includes('--research-background') && !name.startsWith('Research background:')) return;
   if (process.argv.includes('--downloader') && !name.startsWith('Ads Library downloader:')) return;
   if (process.argv.includes('--downloader-position') && !name.startsWith('Ads Library downloader: card layering')) return;
-  if (process.argv.includes('--new-actions') && !/copies a carousel|saves all selected videos|brand navigation|column |budget utility/.test(name)) return;
+  if (process.argv.includes('--new-actions') && !/copies a carousel|saves all selected videos|brand navigation|column |budget utility|bare website domain|partial carousel/.test(name)) return;
   if (process.argv.includes('--updater') && !name.startsWith('settings updater:')) return;
   if (process.argv.includes('--shopify-native') && !name.startsWith('Find Brand Ads reports Shopify-native')) return;
   if (process.argv.includes('--shopify-blockers') && name !== 'Native Shopify pixel blocker replay') return;

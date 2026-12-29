@@ -683,6 +683,10 @@ docs/
 
 Newest first. The following is the complete migrated session record. References in historical prose to former filenames are retained as historical facts, and are superseded by AGENTS.md's current policy. The old file is recoverable in Git at `034016bb31981924fcc252489a7a0b86d7671be1`.
 
+## 2026-12-29 (PKT) — Domain search from brand websites
+
+- The owner asked for Meta Ad Library, opened from Find Brand Ads, to search the bare website domain instead of the brand name. This extends the website-first decision made for Ad Library brand links and also precedes a matched or confirmed Page. Shared hosts still fall back to the Page, then the name. Deep Discovery searches and its per-Page actions are unchanged. Live result quality rests on the owner’s own search screenshot. Published in v2.10.1.
+
 ## 2026-12-29 (PKT) — v2.10.0 stable publication
 
 - The owner authorized publication to main and a stable release of the budget calculator changes. The extracted ZIP passed 43 Chromium checks and all Node, brand and tracking suites. Permissions are unchanged. All 113 runtime files matched commit `cf5e64182e0bfeb0120f6622a69be5773c68df1a`. The public ZIP and checksum matched the tested files, SHA-256 `bc90f435cb9b1a4ca26133d5811a15b7ac8d52d83f569358e53b1677d17270c9`. [Release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.10.0)

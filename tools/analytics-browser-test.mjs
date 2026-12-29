@@ -254,6 +254,35 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       }
     });
   });
+  await run('Find Brand Ads opens Meta with the bare website domain', async () => {
+    await withBrowser(async (browser) => {
+      const { worker } = await startExtension(browser);
+      const website = await browser.newPage();
+      await serveFixture(website, '<!doctype html><title>Sample Store</title><meta property="og:site_name" content="Sample Store"><h1>Store</h1>',
+        'https://www.samplestore.example/collections/wall?ref=1', { navHost: 'https://www.samplestore.example/' });
+      await worker.evaluate(() => {
+        globalThis.brandRequests = [];
+        chrome.tabs.create = async (options) => { globalThis.brandRequests.push(options.url); return { id: 9000 }; };
+      });
+      await website.bringToFront();
+      const [target] = await Promise.all([
+        browser.waitForTarget((entry) => entry.url().includes('/ui/popup.html')),
+        worker.evaluate(() => chrome.action.openPopup()),
+      ]);
+      const popup = await target.asPage();
+      await popup.waitForSelector('[data-platform="meta"].brand-row');
+      const row = await popup.$eval('[data-platform="meta"].brand-row', (node) => node.textContent);
+      assert.match(row, /Domain search/);
+      assert.match(row, /samplestore\.example/);
+      assert.match(await popup.$eval('#brandDisplay', (node) => node.textContent), /^Sample ?store$/i);
+      await popup.$eval('[data-platform="meta"] .brand-open', (button) => button.click());
+      const [url] = await until(() => worker.evaluate(() => globalThis.brandRequests.length && globalThis.brandRequests), 'Meta launch');
+      const params = new URL(url).searchParams;
+      assert.equal(params.get('q'), 'samplestore.example');
+      assert.equal(params.get('search_type'), 'keyword_unordered');
+    });
+  });
+
   await run('Find Brand Ads feature setting defaults on, persists independently, and gates background actions', async () => {
     await withBrowser(async (browser) => {
       const trace = (stage) => { if (process.argv.includes('--brand-discovery')) console.log(`     Feature Management: ${stage}`); };

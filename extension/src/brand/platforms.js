@@ -1,7 +1,8 @@
+import '../lib/adsLibrary.js';
 import { LIBRARY_URL } from '../core/context.js';
 
 export const platforms = {
-  meta: { label: 'Meta (Facebook & Instagram)', filters: 'Country and ad start dates' },
+  meta: { label: 'Meta (Facebook & Instagram)', filters: 'Searches the website domain with your country and ad start dates' },
   tiktok: { label: 'TikTok', filters: 'Use country and dates in TikTok' },
   linkedin: { label: 'LinkedIn', filters: 'Use country and dates in LinkedIn' },
   google: { label: 'Google', filters: 'Uses the website domain. Set country and dates in Google' },
@@ -73,6 +74,15 @@ export function metaUrl({ query, pageId, country = 'ALL', range = {} }) {
   return url.href;
 }
 
+// The bare website domain, or '' when the host is shared by many brands.
+export const metaDomain = (website) => globalThis.AdsLibrary.landingDomain(website) || '';
+
+// Ads name their website more reliably than their brand, so the domain comes first.
+function metaWebsiteUrl({ website, ...input }) {
+  const query = metaDomain(website);
+  return metaUrl(query ? { ...input, query, pageId: '' } : input);
+}
+
 function snapchatUrl({ query, base = false }) {
   const url = new URL('https://adsgallery.snap.com/');
   if (!base && term(query)) url.searchParams.set('advertiser', term(query));
@@ -80,7 +90,7 @@ function snapchatUrl({ query, base = false }) {
 }
 
 const adapters = {
-  meta: metaUrl,
+  meta: metaWebsiteUrl,
   tiktok: ({ query, base = false }) => {
     const url = new URL('https://library.tiktok.com/ads');
     if (base || !term(query)) return url.href;

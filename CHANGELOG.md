@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.10.1
+
+- Opening Meta Ad Library from a brand website now searches the website domain instead of the brand name or Page. See the [release notes](docs/release-v2.10.1.md).
+
 ## v2.10.0
 
 - Budget calculator totals now include scheduled, in review and processing budgets as well as active ones, with a breakdown by status.

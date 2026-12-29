@@ -83,7 +83,12 @@ const provider = (name) => new URL(platformUrl(name, {
   range: { from: '2026-04-01', to: '2026-04-07' },
 }));
 assert.equal(provider('meta').searchParams.has('publisher_platforms[0]'), false);
-assert.equal(provider('meta').searchParams.get('view_all_page_id'), '7000000');
+assert.equal(provider('meta').searchParams.get('q'), 'example.com');
+assert.equal(provider('meta').searchParams.has('view_all_page_id'), false);
+const metaFor = (website, pageId) => new URL(platformUrl('meta', { query: 'Sample Store', website, pageId })).searchParams;
+assert.equal(metaFor('https://www.samplestore.com.pk/').get('q'), 'samplestore.com.pk');
+assert.equal(metaFor('etsy.com', '7000000').get('view_all_page_id'), '7000000');
+assert.equal(metaFor('etsy.com').get('q'), 'Sample Store');
 assert.equal(provider('meta').searchParams.get('country'), 'PK');
 assert.equal(provider('meta').searchParams.get('start_date[max]'), '2026-04-07');
 assert.equal(provider('tiktok').searchParams.get('adv_name'), 'Legal & Co');
