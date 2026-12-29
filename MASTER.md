@@ -683,6 +683,11 @@ docs/
 
 Newest first. The following is the complete migrated session record. References in historical prose to former filenames are retained as historical facts, and are superseded by AGENTS.md's current policy. The old file is recoverable in Git at `034016bb31981924fcc252489a7a0b86d7671be1`.
 
+## 2026-12-29 (PKT) — v2.10.1 stable publication
+
+- The owner authorized publication to main and a stable release. From the extracted ZIP, all Node, brand and tracking suites and 43 of 44 Chromium checks passed in the full run. The Find Brand Ads popup check hit a browser protocol timeout with four suites running in parallel and passed four of four reruns. Permissions are unchanged. All 113 runtime files matched commit `35b1278bec3e785e88aa2efb66e0f172809cd4c9`. The public ZIP and checksum matched the tested files, SHA-256 `5b4b6c62038ea18acabd3699b37b93709e9b38277214032f45e2c96427dcf305`. [Release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.10.1)
+- A v2.10.0 install found v2.10.1 on GitHub and installed it into a browser-private folder. Reopened from the same path and profile, it kept the extension ID, settings, a saved preset and an IndexedDB fixture. The native folder picker was replaced in this check. No live Meta requests were made.
+
 ## 2026-12-29 (PKT) — Domain search from brand websites
 
 - The owner asked for Meta Ad Library, opened from Find Brand Ads, to search the bare website domain instead of the brand name. This extends the website-first decision made for Ad Library brand links and also precedes a matched or confirmed Page. Shared hosts still fall back to the Page, then the name. Deep Discovery searches and its per-Page actions are unchanged. Live result quality rests on the owner’s own search screenshot. Published in v2.10.1.

@@ -31,14 +31,14 @@ This is a snapshot for resumption, not a substitute for checking actual Git stat
 | --- | --- |
 | Project objective | Lightweight, reliable Chrome Manifest V3 toolkit for Meta Ads Manager operations, competitor research, creative downloads, account utilities and cross-platform advertiser discovery. |
 | Repository / environment | [IamAhmad-R/meta-adops-toolkit](https://github.com/IamAhmad-R/meta-adops-toolkit); known local Windows checkout above. Cloud agents must discover their own path and capabilities. |
-| Current version | v2.10.0 is the latest stable GitHub release, published December 29, 2026. |
-| Tagged release | `cf5e64182e0bfeb0120f6622a69be5773c68df1a` ([v2.10.0 release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.10.0)). v2.9.0 remains available. |
-| Verified main baseline | `main` contains the v2.10.0 tag plus documentation. Recheck Git before resuming. |
-| Current task / status | v2.10.0 is published: the budget calculator counts active, in review, processing and scheduled budgets, shows spend and can calculate only the rows selected in Ads Manager. v2.9.0 features are included. Carousel replacement remains blocked. |
+| Current version | v2.10.1 is the latest stable GitHub release, published December 29, 2026. |
+| Tagged release | `35b1278bec3e785e88aa2efb66e0f172809cd4c9` ([v2.10.1 release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.10.1)). v2.10.0 remains available. |
+| Verified main baseline | `main` contains the v2.10.1 tag plus documentation. Recheck Git before resuming. |
+| Current task / status | v2.10.1 is published: Meta Ad Library opened from a brand website searches the bare domain. The v2.10.0 budget calculator and v2.9.0 features are included. Carousel replacement remains blocked. |
 | Completed work | Enhancement review and confirmation, reviewed delivery checks, one-use plans, durable creative receipts, association readback and read-only recovery. The candidate accepts active and paused ads with recognized delivery. |
 | Next action | Collect the owner’s live results for budget statuses, spend and selected-only scope, and for the v2.9.0 items: column preset reload, column capture where Meta’s button reads “Columns”, the folder picker with real videos, and the enhancement review. Any agent-run live mutation needs separate authorization. |
 | User decisions | Non-technical user; simple English. Preserve features, compact approved design and lightweight architecture. No more charts/redesign without new scope. Two continuity files only. Direct non-forced main integration after authorization; no unnecessary PR. |
-| Verification | v2.10.0 ZIP SHA-256 `bc90f435cb9b1a4ca26133d5811a15b7ac8d52d83f569358e53b1677d17270c9`. The extracted ZIP passed 43 Chromium checks and all Node suites. The public assets matched, and a v2.9.0 install updated to it with data retained. |
+| Verification | v2.10.1 ZIP SHA-256 `5b4b6c62038ea18acabd3699b37b93709e9b38277214032f45e2c96427dcf305`. All Node suites and 43 of 44 Chromium checks passed from the extracted ZIP in the full run. The Find Brand Ads popup check timed out once under parallel load, then passed four of four reruns. The public assets matched, and a v2.10.0 install updated to it with data retained. |
 | Outstanding issues / deferred work | Live enhancement replacement, extended live Ad Library pagination and the live checks above remain unverified. Dense treemap labels use the tooltip and inspector. |
 | Important commands / paths | Repo root: `extension/` is loadable unpacked, no production build. Use `npm ci` only when dev dependencies needed; `npm run check`, `npm test`, `npm run test:brand`, `npm run test:browser` as relevant. MASTER.md contains exact module map, fixtures and packaging rules. |
 | Pending approvals | Any live Meta test mutation and future stable publication require separate authorization. |
