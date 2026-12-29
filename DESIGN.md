@@ -50,7 +50,7 @@ Use the Purse-inspired care for alignment, hierarchy, contrast and surface finis
 - Advertiser rankings keep one mint series with **#2D8767** in light and **#60BEA0** in dark. The ranking scale remains unchanged.
 - The selected popup tab uses the shared focus color for its underline, with the existing accent tint. Secondary button outlines can use **#87897D** in light theme and **#818379** in dark theme on scoped controls. Fields and focus indicators keep their stronger tokens.
 - Gallery media uses contained rendering with a shared media frame, a three-line copy excerpt and a consistent action footer. Full copy, launch metadata and destination stay in Creative details. Top Ads keeps the quick age controls and age fields side by side when there is room.
-- Budget summaries identify Daily and Lifetime, with the Combined amount in its own row. Lavender represents ABO and mint represents CBO in both period-specific share bars. Amounts are configured budgets.
+- Budget summaries identify Daily and Lifetime, with the Total in its own row, then spent and left. Lavender represents ABO and mint represents CBO in both period-specific share bars. Budgets are configured amounts; spend comes from Insights.
 
 ### Chart intelligence
 

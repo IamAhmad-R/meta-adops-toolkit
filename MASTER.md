@@ -94,7 +94,7 @@ Use the Purse-inspired care for alignment, hierarchy, contrast and surface finis
 - Advertiser rankings keep one mint series with **#2D8767** in light and **#60BEA0** in dark. The ranking scale remains unchanged.
 - The selected popup tab uses the shared focus color for its underline, with the existing accent tint. Secondary button outlines can use **#87897D** in light theme and **#818379** in dark theme on scoped controls. Fields and focus indicators keep their stronger tokens.
 - Gallery media uses contained rendering with a shared media frame, a three-line copy excerpt and a consistent action footer. Full copy, launch metadata and destination stay in Creative details. Top Ads keeps the quick age controls and age fields side by side when there is room.
-- Budget summaries identify Daily and Lifetime, with the Combined amount in its own row. Lavender represents ABO and mint represents CBO in both period-specific share bars. Amounts are configured budgets.
+- Budget summaries identify Daily and Lifetime, with the Total in its own row, then spent and left. Lavender represents ABO and mint represents CBO in both period-specific share bars. Budgets are configured amounts; spend comes from Insights.
 
 ### Chart intelligence
 
@@ -387,7 +387,7 @@ Card lookup uses an element-identity rejection cache for each synchronous mutati
 
 ### 2.6 Ads Manager account utilities
 
-The Ads Manager sidebar and popup launch `ui/account-tools.html` with a verified source tab. **Active Budget Calculator** pins the account ID, reads account metadata and paginates the campaign and ad set edges with Graph GETs, and totals verified configured budgets in Meta currency units. ABO and CBO, daily and lifetime, and partial or unclassified results remain distinct.
+The Ads Manager sidebar and popup launch `ui/account-tools.html` with a verified source tab. **Active Budget Calculator** pins the account ID, reads account metadata and paginates the campaign and ad set edges with Graph GETs, and totals verified configured budgets in Meta currency units. ABO and CBO, daily and lifetime, and partial or unclassified results remain distinct. Totals cover active, in review, processing and scheduled budgets, with Insights spend and an optional scope of the rows selected in Ads Manager.
 
 **Column Preset Manager** shares a versioned local preset library between Settings and the inline Ads Manager toolbar. It migrates legacy saved lists and retains a backup. Its reporting URL engine preserves ordered metric variants and destination filters, verifies rendered columns, and keeps tab-scoped undo in Chrome session storage. Account discovery reads the visible Meta picker. Custom metrics and conversions require destination account and reporting-level evidence. See [account utilities](docs/account-utilities.md).
 
@@ -682,6 +682,13 @@ docs/
 # Chronological development history
 
 Newest first. The following is the complete migrated session record. References in historical prose to former filenames are retained as historical facts, and are superseded by AGENTS.md's current policy. The old file is recoverable in Git at `034016bb31981924fcc252489a7a0b86d7671be1`.
+
+## 2026-12-29 (PKT) — Budget statuses, spend and selection
+
+- The owner asked the calculator to include scheduled, in review and processing budgets, show spend out of the total, and calculate only selected campaigns or ad sets. This supersedes the active-only total and the rule that the page shows configured amounts without spend.
+- Review exists on ads, not on campaigns or ad sets. Ads in `PENDING_REVIEW` or `IN_PROCESS` are read first, then active ads only for those ad sets, so large accounts avoid a full ad read. Scheduled takes priority over processing, then review, then active.
+- Daily budgets compare with `today` and lifetime budgets with `maximum`, filtered to the counted campaign or ad set IDs. A missing row in a complete report is zero; a failed report is unavailable.
+- Selection comes from the tab URL and the reporting level. A CBO budget cannot be divided, so a selected ad set counts the whole campaign budget with a note. Fixture-tested only; live status, spend and selection are unverified. Uncommitted and unreleased.
 
 ## 2026-12-29 (PKT) — v2.9.0 stable publication
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.10.0
+
+- Budget calculator totals now include scheduled, in review and processing budgets as well as active ones, with a breakdown by status.
+- Added spend against each budget: today for daily budgets and all time for lifetime budgets, with the amount left.
+- Added calculation for only the campaigns or ad sets selected in Ads Manager.
+- See the [release notes](docs/release-v2.10.0.md).
+
 ## v2.9.0
 
 - Clicking a brand name in Ad Library searches the website its ad links to. The Page ID, then the brand name, remain as fallbacks.

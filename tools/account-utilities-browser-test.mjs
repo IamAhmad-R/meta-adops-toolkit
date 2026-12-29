@@ -37,8 +37,15 @@ export async function accountUtilitiesBrowserTests({ run, withBrowser, startExte
             { ...active, id: '203', campaign_id: '102', name: 'Brand exact' },
             { ...active, id: '204', campaign_id: '102', name: 'Brand broad', daily_spend_cap: '4500' },
             { ...active, id: '205', campaign_id: '103', name: 'Holiday audience' },
+            { ...active, id: '206', campaign_id: '101', name: 'UK launch', daily_budget: '2000', start_time: '2099-01-01T00:00:00Z' },
+            { ...active, id: '207', campaign_id: '101', name: 'New hooks', daily_budget: '1000' },
             ] });
           }
+          if (url.pathname.endsWith('/ads')) return json({ data: url.searchParams.get('effective_status').includes('PENDING_REVIEW') ?
+            [{ id: '301', adset_id: '207', effective_status: 'PENDING_REVIEW' }] : [] });
+          if (url.pathname.endsWith('/insights')) return json({ data: url.searchParams.get('date_preset') === 'maximum' ?
+            [{ campaign_id: '103', spend: '120.00' }] : url.searchParams.get('level') === 'campaign' ?
+              [{ campaign_id: '102', spend: '40.00' }] : [{ adset_id: '201', spend: '25.00' }] });
           return json({ error: { message: 'Unexpected Graph endpoint' } });
         };
       });
@@ -75,10 +82,30 @@ export async function accountUtilitiesBrowserTests({ run, withBrowser, startExte
       await page.waitForFunction(() => document.getElementById('tool').textContent.includes('Northstar Demo Account'));
       await expectIdle(page);
       const budget = await page.$eval('#tool', (node) => node.textContent);
-      assert.match(budget, /Combined daily\s*USD\s*260\.00/);
-      assert.match(budget, /Combined lifetime\s*USD\s*480\.00/);
-      assert.match(budget, /ABO 38\.46% \/ CBO 61\.54%/);
-      assert.match(await page.$eval('.campaign-results thead', (head) => head.textContent), /Daily budgetLifetime budget/);
+      assert.match(budget, /Total daily\s*USD\s*290\.00Spent today\s*USD\s*65\.00Left today\s*USD\s*225\.00/);
+      assert.match(budget, /Total lifetime\s*USD\s*480\.00Spent so far\s*USD\s*120\.00/);
+      assert.match(budget, /ABO 44\.83% \/ CBO 55\.17%/);
+      assert.match(await page.$eval('.campaign-results thead', (head) => head.textContent), /Daily budgetSpent todayLifetime budgetSpent so far/);
+      assert.match(budget, /Northstar Demo Account · Whole account/);
+      assert.deepEqual(await page.$$eval('.budget-states tbody tr', (rows) => rows.map((row) => [row.cells[0].textContent, row.cells[1].textContent.replace(/\s/g, ' ')])),
+        [['Active', 'USD 260.00'], ['In review', 'USD 10.00'], ['Processing', 'USD 0.00'], ['Scheduled', 'USD 20.00']]);
+      if (process.env.AMH_BUDGET_SHOT) await page.screenshot({ path: process.env.AMH_BUDGET_SHOT, fullPage: true });
+      // Tick one campaign in Ads Manager, then switch the scope.
+      await source.evaluate(() => history.replaceState(null, '', location.href + '&selected_campaign_ids=102'));
+      const scope = (value) => page.evaluate((next) => {
+        const select = [...document.querySelectorAll('select')].find((entry) => entry.textContent.includes('Whole account'));
+        select.value = next;
+        select.dispatchEvent(new Event('change'));
+      }, value);
+      await scope('selected');
+      await page.waitForFunction(() => /1 selected campaign only[\s\S]*Total daily\s*USD\s*160\.00Spent today\s*USD\s*40\.00/.test(document.getElementById('tool').textContent));
+      await source.evaluate(() => history.replaceState(null, '', location.href.replace('&selected_campaign_ids=102', '')));
+      await scope('selected');
+      await page.waitForFunction(() => document.getElementById('notice').textContent.includes('Nothing is selected'));
+      await scope('all');
+      await page.waitForFunction(() => document.getElementById('tool').textContent.includes('Whole account ·') ||
+        document.querySelectorAll('.campaign-results tbody tr').length === 3);
+      await expectIdle(page);
       await page.type('input[type="search"]', '102');
       assert.equal(await page.$$eval('.campaign-results tbody tr', (rows) => rows.length), 1);
       assert.match(await page.$eval('.campaign-results tbody', (body) => body.textContent), /Brand search/);

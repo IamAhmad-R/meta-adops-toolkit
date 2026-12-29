@@ -247,3 +247,6 @@
 /* V5.4 budget panels use the same analytical surfaces as research. */
 .account-main :is(.surface,.account-panel) { border-color: transparent; border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); }
 .account-title :is(h1,h2) { font-weight: 600; }
+.budget-used { block-size: 0.6rem; overflow: hidden; border-radius: 20px; background: var(--border); }
+.budget-used span { display: block; block-size: 100%; background: var(--accent); }
+.budget-metric:is([data-budget-kind="spent"], [data-budget-kind="left"]) dd { font-weight: 720; }

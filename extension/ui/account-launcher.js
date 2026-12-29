@@ -3,7 +3,7 @@ import { actionRow, element as el } from './research-panel.js';
 
 export function addAccountActions(tab, settings) {
   const tools = [
-    ['budget', 'activeBudgetCalculator', 'Active Budget Calculator', 'Compare active daily and lifetime budgets by ownership'],
+    ['budget', 'activeBudgetCalculator', 'Active Budget Calculator', 'Budget and spend for the account or your selected campaigns and ad sets'],
     ['presets', 'columnPresetManager', 'Column Preset Manager', 'Build and organize Ads Manager reporting presets'],
   ];
   const section = document.getElementById('accountWorkspace');

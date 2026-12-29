@@ -1,6 +1,6 @@
-// Reads the ad selection out of an Ads Manager URL.
+// Reads the selection out of an Ads Manager URL.
 
-export function parseAdIdsFromUrl(url) {
+export function parseAdIdsFromUrl(url, param = 'selected_ad_ids') {
   if (!url || typeof url !== 'string') return { adIds: [], isHash: false };
   const queryIndex = url.indexOf('?');
   if (queryIndex === -1) return { adIds: [], isHash: false };
@@ -12,10 +12,10 @@ export function parseAdIdsFromUrl(url) {
     return { adIds: [], isHash: false, error: 'This URL could not be read.' };
   }
 
-  let raw = params.get('selected_ad_ids');
+  let raw = params.get(param);
   if (!raw) {
     for (const [key, value] of params.entries()) {
-      if (key === '$selected_ad_ids' || key === 'selected_ad_ids') {
+      if (key === `$${param}`) {
         raw = value;
         break;
       }
@@ -35,6 +35,18 @@ export function parseAdIdsFromUrl(url) {
 
   const adIds = [...new Set(trimmed.split(',').map((id) => id.trim()).filter(Boolean))];
   return { adIds, isHash: false };
+}
+
+// The rows ticked at the open level. A campaign chosen on the way to the ad set
+// tab still narrows that tab, so it applies until ad sets are ticked.
+export function parseBudgetSelection(url, level) {
+  for (const kind of level === 'campaigns' ? ['campaign'] : ['adset', 'campaign']) {
+    const { adIds, isHash } = parseAdIdsFromUrl(url, `selected_${kind}_ids`);
+    if (isHash) return { kind, ids: [], isHash };
+    const ids = adIds.filter((id) => /^\d{1,30}$/.test(id));
+    if (ids.length) return { kind, ids, isHash };
+  }
+  return null;
 }
 
 export function parseManualIds(text) {

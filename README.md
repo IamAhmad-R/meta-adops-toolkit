@@ -77,7 +77,7 @@ Open **Top Ads** to rank reported-active creatives by elapsed days since their M
 
 ## Ads Manager account utilities
 
-- **Calculate Active Budgets** reads the current account's configured budgets without an ad selection. Compare ABO and CBO daily budgets, review lifetime budgets and exclusions, and export the campaign breakdown.
+- **Calculate Active Budgets** reads the whole account, or just the campaigns or ad sets ticked in Ads Manager. It shows the total budget, spend and amount left, split by ABO/CBO and by active, in review, processing and scheduled. Review exclusions and export the campaign breakdown.
 - **Column Preset Manager** puts **Capture current column view** and saved views above the built-in presets beside Meta’s Columns control. Use the Reporting Desk to build presets, search the account’s metric catalog, or review captured columns. Apply compatible columns in the same tab and use **Undo** to restore the previous view.
 - **Custom metrics** show a **Custom** badge with a formula when Meta exposes one. If a matching destination metric lacks a verified URL identifier, use **Select in Meta’s picker**, review the selection, and save it in Meta.
 - **Reporting Desk** scrolls independently of the report and closes when you click outside. You can hide its floating button in Column Preset Manager and still open the desk from the toolbar.

@@ -218,7 +218,7 @@ async function enhancementSource(tabId, sender, expectedUrl) {
 // ---------------------------------------------------------------------------
 
 const handlers = {
-  async calculateActiveBudgets({ tabId, accountId, requestId }) {
+  async calculateActiveBudgets({ tabId, accountId, requestId, selection }) {
     const deadline = Date.now() + 120000;
     const check = async () => {
       if (Date.now() >= deadline) throw new Error('Budget calculation timed out. Refresh the calculation to retry.');
@@ -226,7 +226,7 @@ const handlers = {
       const tab = await chrome.tabs.get(tabId).catch(() => null);
       if (managerAccount(tab?.url)?.accountId !== accountId) throw new Error('The source Ads Manager account changed or closed.');
     };
-    return fetchBudgetSummary(accountId, { check, progress(stage) {
+    return fetchBudgetSummary(accountId, { check, selection, progress(stage) {
       if (typeof requestId === 'string' && /^[a-f0-9-]{36}$/i.test(requestId)) {
         chrome.runtime.sendMessage({ action: 'accountToolProgress', requestId, stage }).catch(() => {});
       }
@@ -491,6 +491,10 @@ function validate(message) {
   if (action === 'calculateActiveBudgets' && (!Number.isSafeInteger(message.tabId) || message.tabId < 1 ||
       typeof message.accountId !== 'string' || !/^\d{1,30}$/.test(message.accountId))) {
     throw new Error('Select a valid Ads Manager account.');
+  }
+  if (action === 'calculateActiveBudgets' && message.selection && (!['campaign', 'adset'].includes(message.selection.kind) ||
+      !ids(message.selection.ids) || !message.selection.ids.every((id) => /^\d{1,30}$/.test(id)))) {
+    throw new Error('Select valid campaigns or ad sets.');
   }
   if (['adNames', 'previews', 'accountId', 'previewCarousels'].includes(action) &&
       !ids(message.adIds)) throw new Error('Invalid ad selection.');
