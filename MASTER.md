@@ -683,12 +683,17 @@ docs/
 
 Newest first. The following is the complete migrated session record. References in historical prose to former filenames are retained as historical facts, and are superseded by AGENTS.md's current policy. The old file is recoverable in Git at `034016bb31981924fcc252489a7a0b86d7671be1`.
 
+## 2026-12-29 (PKT) — v2.10.0 stable publication
+
+- The owner authorized publication to main and a stable release of the budget calculator changes. The extracted ZIP passed 43 Chromium checks and all Node, brand and tracking suites. Permissions are unchanged. All 113 runtime files matched commit `cf5e64182e0bfeb0120f6622a69be5773c68df1a`. The public ZIP and checksum matched the tested files, SHA-256 `bc90f435cb9b1a4ca26133d5811a15b7ac8d52d83f569358e53b1677d17270c9`. [Release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.10.0)
+- A copy of the owner’s v2.9.0 install, which already held the unreleased calculator files, found v2.10.0 on GitHub and installed it into a browser-private folder. Reopened from the same path and profile, it kept the extension ID, settings, a saved preset and an IndexedDB fixture. The native folder picker was replaced in this check. No live Meta requests were made.
+
 ## 2026-12-29 (PKT) — Budget statuses, spend and selection
 
 - The owner asked the calculator to include scheduled, in review and processing budgets, show spend out of the total, and calculate only selected campaigns or ad sets. This supersedes the active-only total and the rule that the page shows configured amounts without spend.
 - Review exists on ads, not on campaigns or ad sets. Ads in `PENDING_REVIEW` or `IN_PROCESS` are read first, then active ads only for those ad sets, so large accounts avoid a full ad read. Scheduled takes priority over processing, then review, then active.
 - Daily budgets compare with `today` and lifetime budgets with `maximum`, filtered to the counted campaign or ad set IDs. A missing row in a complete report is zero; a failed report is unavailable.
-- Selection comes from the tab URL and the reporting level. A CBO budget cannot be divided, so a selected ad set counts the whole campaign budget with a note. Fixture-tested only; live status, spend and selection are unverified. Uncommitted and unreleased.
+- Selection comes from the tab URL and the reporting level. A CBO budget cannot be divided, so a selected ad set counts the whole campaign budget with a note. Fixture-tested only; live status, spend and selection are unverified. Published in v2.10.0.
 
 ## 2026-12-29 (PKT) — v2.9.0 stable publication
 
