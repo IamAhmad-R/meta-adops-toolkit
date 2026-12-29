@@ -18,8 +18,11 @@ function find(root, selector, pattern) {
   return matches.length === 1 ? matches[0] : null;
 }
 
+// Some accounts label this control "Columns" without the active preset name.
+const columnsControl = () => find(document, '#insights_table_column_preset_dropdown,' + BUTTON, /^columns(?:\s*:.*)?$/i);
+
 export function toolbarAnchors() {
-  const columns = find(document, '#insights_table_column_preset_dropdown,' + BUTTON, /^columns(?:\s*:.*)?$/i);
+  const columns = columnsControl();
   const breakdown = find(document, BUTTON, /^breakdown(?:\s*:.*)?$/i);
   if (!columns || !breakdown) return null;
   const ancestry = (node) => {
@@ -87,7 +90,7 @@ export const customizeIsOpen = () => Boolean(columnsDialog());
 async function openDialog(guard) {
   const current = columnsDialog();
   if (current) return { dialog: current, opened: false };
-  const columns = find(document, BUTTON, /^columns\s*:/i);
+  const columns = columnsControl();
   if (!columns || disabled(columns)) throw new Error('Meta’s Columns control is unavailable.');
   guard();
   columns.click();

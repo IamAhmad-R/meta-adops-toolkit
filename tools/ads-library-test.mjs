@@ -1,6 +1,8 @@
 // Ads Library brand-link routing: URL parsing and library target building.
 await import('../extension/src/lib/adsLibrary.js');
-const { pageIdFromUrl, brandLibraryUrl, isBrandLink, cleanBrandName, advertiserRecords } = globalThis.AdsLibrary;
+const { pageIdFromUrl, brandLibraryUrl, isBrandLink, cleanBrandName, advertiserRecords, landingDomain, cardDomain } = globalThis.AdsLibrary;
+
+import { JSDOM } from 'jsdom';
 
 let passed = 0;
 function test(name, fn) {
@@ -139,6 +141,33 @@ test('brand names can contain dots but not CTA phrasing or long text', () => {
   assert(cleanBrandName('Shop now') === null);
   assert(cleanBrandName('Visit Instagram profile') === null);
   assert(cleanBrandName('x'.repeat(61)) === null);
+});
+
+test('searches the advertised website before the Page ID or name', () => {
+  const input = { linkUrl: 'https://www.facebook.com/magnesium/', brandName: 'Magnesium', candidateIds: ['123456789'],
+    pageUrl: 'https://www.facebook.com/ads/library/?country=PK' };
+  const url = new URL(brandLibraryUrl({ ...input, domain: 'https://www.brand.com.pk/product?utm_source=meta' }));
+  assert(url.searchParams.get('q') === 'brand.com.pk' && !url.searchParams.has('view_all_page_id'), url.href);
+  assert(url.searchParams.get('country') === 'PK', 'country retained');
+  assert(new URL(brandLibraryUrl({ ...input, domain: 'https://wa.me/123' })).searchParams.get('view_all_page_id') === '123456789', 'shared host falls back');
+  assert(brandLibraryUrl({ domain: 'brand.com' }) === null, 'a website alone does not make a link a brand link');
+});
+
+test('landing domains decode Meta redirects and reject shared or unsafe hosts', () => {
+  assert(landingDomain('https://l.facebook.com/l.php?u=' + encodeURIComponent('https://shop.brand.com/x')) === 'shop.brand.com', 'redirect');
+  assert(landingDomain('https://m.com/') === 'm.com', 'short domain kept');
+  for (const value of ['https://l.facebook.com/l.php', 'https://play.google.com/store', 'https://bit.ly/x', 'javascript:alert(1)',
+    'https://user:pass@brand.com/', 'https://127.0.0.1/', '', null]) assert(landingDomain(value) === null, String(value));
+});
+
+test('a brand link uses only the website from its own card', () => {
+  const { document } = new JSDOM(`<main><a id="header" href="https://www.facebook.com/header/">Header</a>
+    <div><span>Library ID: 111111</span><a id="one" href="https://www.facebook.com/one/">One</a>
+      <a href="https://one.example/a">Shop now</a><a href="https://one.example/b">B</a><a href="https://blog.example/">Blog</a></div>
+    <div><span>Library ID: 222222</span><a id="two" href="https://www.facebook.com/two/">Two</a></div></main>`).window;
+  assert(cardDomain(document.getElementById('one')) === 'one.example', 'own card');
+  assert(cardDomain(document.getElementById('two')) === null, 'never the neighbouring card');
+  assert(cardDomain(document.getElementById('header')) === null, 'outside cards');
 });
 
 console.log(`\n${passed} Ads Library checks passed`);

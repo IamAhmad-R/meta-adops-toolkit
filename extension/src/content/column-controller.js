@@ -9,6 +9,12 @@ function setMirror(value) {
   else localStorage.setItem(COLUMN_STORAGE, value);
 }
 
+// Some accounts ignore an in-page address change. Loading the same address makes Meta read it.
+function reloadAt(url) {
+  history.replaceState(history.state, '', url);
+  location.reload();
+}
+
 function moveWithinPage(url) {
   if (location.href === url) return;
   history.replaceState(history.state, '', url);
@@ -79,7 +85,8 @@ export function createColumnController(report) {
     const summary = { status: verified ? 'verified' : 'review', ...result, skipped: record.skipped,
       message: verified ? `${record.name} applied and verified.` : !intact ? 'Ads Manager changed reporting state while opening the preset. Use Undo to restore it.' : result.verified ?
         `${record.name} opened with ${result.observed.length} verified columns. Review the omitted columns.` :
-        `${record.name} needs review. Meta’s selected columns did not match the requested layout.`, canUndo: true };
+        `${record.name} needs review. ${result.observed.length ? `Meta shows: ${result.observed.slice(0, 12).join(', ')}${result.observed.length > 12 ? '…' : ''}.` :
+          'Meta’s columns could not be read.'}`, canUndo: true };
     report(summary);
     return summary;
   }
@@ -137,7 +144,16 @@ export function createColumnController(report) {
         throw new Error('Ads Manager blocked the in-page reporting update.');
       }
       const result = await check(ready, guard);
-      return finalize(record, guard, result);
+      // Unconfirmed breakdown options are not fixed by loading the page again.
+      const onlyOptions = result.missing.length > 0 && result.missing.length === result.configurationUnverified.length;
+      if (result.verified || onlyOptions) return finalize(record, guard, result);
+      guard();
+      await session({ ...record, reloaded: true, startedAt: Date.now() });
+      guard();
+      reloadAt(after);
+      const summary = { status: 'reloading', message: `Reloading Ads Manager to open ${record.name}…` };
+      report(summary);
+      return summary;
     });
   }
 
@@ -166,7 +182,11 @@ export function createColumnController(report) {
       await session(null);
       return;
     }
-    await run(context, async (guard) => finalize(record, guard, await check(record.ready, guard)));
+    await run(context, async (guard) => {
+      // Ads Manager renders its toolbar and table well after the document loads.
+      await untilDom(() => document.getElementById('adops-column-presets') && renderedHeaders().length, guard, 30000);
+      return finalize(record, guard, await check(record.ready, guard));
+    });
   }
 
   async function undo(context) {
@@ -180,8 +200,9 @@ export function createColumnController(report) {
       if (record.mirror) {
         try { if (localStorage.getItem(COLUMN_STORAGE) === record.mirror.after) setMirror(record.mirror.before); } catch { /* Cross-tab changes take priority. */ }
       }
-      moveWithinPage(record.before);
+      if (!record.reloaded) moveWithinPage(record.before);
       await session(null);
+      if (record.reloaded) reloadAt(record.before);
       return { status: 'restored', message: 'Previous reporting view restored.' };
     });
   }

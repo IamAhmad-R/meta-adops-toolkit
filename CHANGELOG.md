@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.9.0
+
+- Clicking a brand name in Ad Library searches the website its ad links to. The Page ID, then the brand name, remain as fallbacks.
+- Added a Copy button to Ad Library carousel cards. It copies all cards as one PNG image.
+- Added Download videos to Creative Tools. All files save into one remembered folder without a dialog per file. Names start with the purchases in the date window selected in Ads Manager, followed by the ad name.
+- Column presets now reload Ads Manager when it ignores the in-page column change, then verify the result. An unverified preset lists the columns Meta shows.
+- Fixed column capture and metric discovery on accounts where Meta labels its control “Columns” without a preset name.
+- Matched the Column Presets button to the lime floating button.
+- Includes the earlier previews: collection progress in Ad Library, Destination Treemap refinements, and reviewed creative enhancement opt-outs for active and paused ads.
+- See the [release notes](docs/release-v2.9.0.md).
+
 ## v2.8.4
 
 - Added a default interactive Destination Treemap and retained Ranking mode in Landing Pages.

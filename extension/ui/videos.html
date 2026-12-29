@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Save videos | Meta AdOps Toolkit</title>
+  <link rel="icon" type="image/png" href="../icons/icon32.png">
+  <script src="appearance-init.js"></script>
+  <link rel="stylesheet" href="design-system.css">
+  <link rel="stylesheet" href="account-tools.css">
+</head>
+<body>
+  <header class="account-app-header">
+    <div class="account-frame account-app-bar">
+      <div class="account-brand">
+        <img src="../icons/icon32.png" alt="" width="28" height="28">
+        <span>Meta AdOps Toolkit</span>
+      </div>
+    </div>
+  </header>
+  <main class="account-frame account-main">
+    <header class="account-title">
+      <h1>Save videos</h1>
+      <p id="summary" class="muted"></p>
+    </header>
+    <div class="account-feedback"><p id="status" class="notice" role="status">Reading the selected ads…</p></div>
+    <div class="account-stack">
+      <section class="surface">
+        <div class="account-toolbar">
+          <button type="button" id="save" class="account-primary" disabled>Choose folder and save all</button>
+          <button type="button" id="change" hidden>Use another folder</button>
+        </div>
+        <p id="hint" class="muted">Choose a folder once and every video is saved there without more questions. Chrome does not allow the main Downloads folder, so make a folder inside it, such as “Ad videos”.</p>
+      </section>
+      <div class="account-tools table-wrap" id="results" hidden>
+        <table>
+          <thead><tr><th>File</th><th>Status</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+  <script type="module" src="videos.js"></script>
+</body>
+</html>

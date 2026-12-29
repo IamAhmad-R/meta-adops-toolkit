@@ -104,7 +104,8 @@ function zt(t,e){const n=t.ownerDocument,r=[],o=new Set;let s=!1;for(const d of 
   button:hover { background: var(--download-hover); }
   button:focus-visible { outline: 2px solid var(--download-accent); outline-offset: 2px; }
 `,Jt=`${downloadControlStyle}
-  .wrap { position: relative; }
+  .wrap { position: relative; display: flex; flex-direction: row-reverse; gap: 6px; }
+  button[hidden] { display: none; }
   button[data-state="done"] { color: var(--download-success); }
   button[data-state="error"] { color: var(--download-danger); }
   button[data-state="partial"] { color: var(--download-warning); }
@@ -126,7 +127,7 @@ function zt(t,e){const n=t.ownerDocument,r=[],o=new Set;let s=!1;for(const d of 
 `,qt=`${downloadControlStyle}
   .gear { display: grid; place-items: center; width: 17px; height: 17px; }
   .gear svg { width: 17px; height: 17px; }
-`,Qt='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19h14"/></svg>',Vt='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 7"/></svg>',Xt='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5 3.5 19h17z"/><path d="M12 10v4"/><circle cx="12" cy="17" r="0.6" fill="currentColor" stroke="none"/></svg>',Wt='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h6"/><path d="M14 7h6"/><circle cx="12" cy="7" r="2"/><path d="M4 17h3"/><path d="M11 17h9"/><circle cx="8" cy="17" r="2"/></svg>';function at(t){const e=t.querySelector("button");if(!e)throw new Error("Inline button failed to render");return e}function Yt(t){return t==="done"?Vt:t==="error"||t==="partial"?Xt:Qt}
+`,Qt='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19h14"/></svg>',copyIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/></svg>',Vt='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 7"/></svg>',Xt='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5 3.5 19h17z"/><path d="M12 10v4"/><circle cx="12" cy="17" r="0.6" fill="currentColor" stroke="none"/></svg>',Wt='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h6"/><path d="M14 7h6"/><circle cx="12" cy="7" r="2"/><path d="M4 17h3"/><path d="M11 17h9"/><circle cx="8" cy="17" r="2"/></svg>';function at(t){const e=t.querySelector("button");if(!e)throw new Error("Inline button failed to render");return e}function Yt(t){return t==="done"?Vt:t==="error"||t==="partial"?Xt:Qt}
 function Gt(doc, actions) {
   const view = doc.defaultView;
   const mounted = new Map();
@@ -148,7 +149,7 @@ function Gt(doc, actions) {
     host.setAttribute("data-adlib-inline", "download");
     host.style.cssText = "display:block; position:absolute; top:5px; right:46px; z-index:1; line-height:0;";
     const shadow = host.attachShadow({ mode: "open" });
-    shadow.innerHTML = `<style>${Jt}</style><div class="wrap"><button type="button" part="button" data-state="idle" aria-label="Download this ad" title="Download this ad"><span class="icon"></span></button></div>`;
+    shadow.innerHTML = `<style>${Jt}</style><div class="wrap"><button type="button" part="button" data-state="idle" aria-label="Download this ad" title="Download this ad"><span class="icon"></span></button><button type="button" part="copy" data-copy data-state="idle" hidden><span class="icon"></span></button></div>`;
     const button = at(shadow);
     const icon = shadow.querySelector(".icon");
     const labels = {
@@ -193,11 +194,46 @@ function Gt(doc, actions) {
       }
     }, true);
 
+    const copy = shadow.querySelector("[data-copy]");
+    const setCopyState = (state, label) => {
+      copy.dataset.state = state;
+      copy.setAttribute("aria-label", label);
+      copy.title = label;
+      copy.firstElementChild.innerHTML = state === "busy" ? '<span class="spinner"></span>' : state === "idle" ? copyIcon : Yt(state);
+    };
+    const copyLabel = "Copy carousel as one image";
+    setCopyState("idle", copyLabel);
+    copy.addEventListener("click", async event => {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      if (copy.dataset.state === "busy") return;
+      if (host.parentElement !== card || !card.getClientRects().length || downloaderCardId(card) !== libraryId) {
+        scheduleSweep();
+        return;
+      }
+      setCopyState("busy", "Copying carousel. Keep this tab open.");
+      try {
+        const payload = actions.buildPayload(card, libraryId);
+        if (!payload) throw new Error("The media for this ad has not loaded yet. Scroll the card into view and try again.");
+        await actions.onCopy(payload);
+        setCopyState("done", "Carousel copied as one image");
+        view.setTimeout(() => { if (copy.dataset.state === "done") setCopyState("idle", copyLabel); }, 7000);
+      } catch (error) {
+        setCopyState("error", `Copy failed, retry. ${String(error?.message ?? error).slice(0, 240)}`);
+      }
+    }, true);
+    // Media can load after the control mounts, so sweeps repeat this check.
+    const refreshCopy = () => {
+      if (copy.hidden && actions.isCarousel(card, libraryId)) copy.hidden = false;
+    };
+
     const release = anchorDownloaderControl(card);
     card.appendChild(host);
     api.setState("idle");
+    refreshCopy();
     return {
-      host, libraryId, button,
+      host, libraryId, button, refreshCopy,
       remove() {
         host.remove();
         release();
@@ -240,7 +276,10 @@ function Gt(doc, actions) {
       return;
     }
     for (const [card, control] of mounted) {
-      if (cards.get(card) === control.libraryId && control.host.parentElement === card) continue;
+      if (cards.get(card) === control.libraryId && control.host.parentElement === card) {
+        control.refreshCopy();
+        continue;
+      }
       control.remove();
       mounted.delete(card);
     }
@@ -277,4 +316,40 @@ function Gt(doc, actions) {
     }
   };
 }
-const ct=window,g={maps:T(),structured:[]};let dt=st({}),O=null;function Kt(t){return new Promise(e=>window.setTimeout(e,t))}function P(t){return new Promise(e=>{try{chrome.runtime.sendMessage(t,n=>{chrome.runtime.lastError,e(n??null)})}catch{e(null)}})}function Zt(t){return t.includes("video_hd_url")||t.includes("video_sd_url")||t.includes("original_image_url")&&t.includes("resized_image_url")||t.includes("ad_archive_id")&&t.includes("start_date")}function lt(t){try{Ot(g,Pt(t).parsed)}catch{}}function te(t){if(t.source!==window)return;const e=t.data;if(!e||e.__adlib!=="payload"||typeof e.text!="string"||e.text.length===0)return;const n=e.text.length>8388608?e.text.slice(0,8388608):e.text;Zt(n)&&lt(Et(n))}function X(){try{const t=document.documentElement?.outerHTML??"";if(!t||t.length>16*1024*1024)return;lt(Dt(t))}catch{}}async function ut(){const t=await P({type:"settings:get"});t?.ok&&t.data?.defaults&&(dt=st(t.data.defaults),O?.refreshSettings())}function ee(){const t=dt,e=t.videoQuality==="hd"?"HD video, SD fallback":"SD video",n=t.imageQuality==="hd"?"original images":"displayed images",r=t.carouselOutput==="stitched"?"stitched carousels":t.carouselOutput==="both"?"stitched and separate cards":"separate carousel cards";return`${e} · ${n} · ${r}`}function ne(t,e,n){const r=T(),o=a=>{if(!a)return;const c=j(a);c&&(g.maps.hd[c]&&(r.hd[c]=g.maps.hd[c]),g.maps.sd[c]&&(r.sd[c]=g.maps.sd[c]),g.maps.durations[c]!==void 0&&(r.durations[c]=g.maps.durations[c]))},s=a=>{if(!a)return;const c=L(a);g.maps.imageHd[c]&&(r.imageHd[c]=g.maps.imageHd[c])};for(const a of t.cards)a.kind==="video"?o(a.url):s(a.url);for(const a of e?.cards??[])a.kind==="video"?(o(a.hd),o(a.sd)):(s(a.sd),s(a.hd));const i=g.maps.adDates[n];return i&&(r.adDates[n]=i),r}function re(t,e){let n=g.structured.find(s=>s.libraryId===e)??null;n||(X(),n=g.structured.find(s=>s.libraryId===e)??null),n&&n.cards.length===0&&(n=null);const r=zt(t,e);if(!r&&!n)return null;const o={kind:n&&n.cards.length>1?"carousel":n?.cards[0]?.kind??"video",url:"https://www.facebook.com/ads/library/",libraryId:e,top:0,cards:[],dateText:(t.innerText||t.textContent||"").slice(0,2e3)};return{libraryId:e,brand:Bt(document),pageUrl:location.href,pageTitle:document.title,userAgent:navigator.userAgent,dom:r??o,ad:n,maps:ne(r??o,n,e)}}function oe(t,e){(async()=>{const n=await P({type:"ad:download",payload:t}),r=n?.data?.jobId;if(!n?.ok||!r){e.setState("error","Retry",n?.error??"Could not start the download.");return}e.setState("queued","Queued");const o=Date.now()+6*6e4;for(;Date.now()<o;){await Kt(1e3);const s=await P({type:"job:get",jobId:r}),i=s?.data?.job;if(!s?.ok||!i){e.setState("error","Retry","The download status is unavailable.");return}if(i.status==="completed"){e.setState("done","Saved");return}const savedAny=(i.downloads||[]).some(r=>r.state==="complete"||(r.bytes??0)>0)||(i.stitches||[]).some(r=>r.state==="complete");if(i.status==="completed-with-errors"){e.setState("partial","Ad saved partially",i.error??"Some files failed.");return}if(i.status==="failed"||i.status==="cancelled"){if(savedAny){e.setState("partial","Ad saved partially",i.error??"Some files were saved, but the job did not finish.")}else{e.setState("error","Retry",i.error??"The download did not finish.")}return}e.setState("busy","Saving…")}e.setState("error","Retry","The download took too long. Open Creative Downloads in settings.")})()}function se(){P({type:"ad:open-settings"})}function ie(){window.addEventListener("message",te,!1),X(),ut();try{O=Gt(document,{buildPayload:re,onDownload:oe,onOpenSettings:se,settingsSummary:ee})}catch{O=null}window.setTimeout(()=>{X(),O?.sweep()},1500);try{chrome.storage.onChanged.addListener((t,e)=>{e==="local"&&t["adlib.settings.v1"]&&ut()})}catch{}}ct.__adlibContentV1||(ct.__adlibContentV1=!0,chrome.storage.sync.get({adLibraryDownloader:true},function(t){t&&t.adLibraryDownloader&&ie()}))})();
+const ct=window,g={maps:T(),structured:[]};let dt=st({}),O=null;function Kt(t){return new Promise(e=>window.setTimeout(e,t))}function P(t){return new Promise(e=>{try{chrome.runtime.sendMessage(t,n=>{chrome.runtime.lastError,e(n??null)})}catch{e(null)}})}function Zt(t){return t.includes("video_hd_url")||t.includes("video_sd_url")||t.includes("original_image_url")&&t.includes("resized_image_url")||t.includes("ad_archive_id")&&t.includes("start_date")}function lt(t){try{Ot(g,Pt(t).parsed)}catch{}}function te(t){if(t.source!==window)return;const e=t.data;if(!e||e.__adlib!=="payload"||typeof e.text!="string"||e.text.length===0)return;const n=e.text.length>8388608?e.text.slice(0,8388608):e.text;Zt(n)&&lt(Et(n))}function X(){try{const t=document.documentElement?.outerHTML??"";if(!t||t.length>16*1024*1024)return;lt(Dt(t))}catch{}}async function ut(){const t=await P({type:"settings:get"});t?.ok&&t.data?.defaults&&(dt=st(t.data.defaults),O?.refreshSettings())}function ee(){const t=dt,e=t.videoQuality==="hd"?"HD video, SD fallback":"SD video",n=t.imageQuality==="hd"?"original images":"displayed images",r=t.carouselOutput==="stitched"?"stitched carousels":t.carouselOutput==="both"?"stitched and separate cards":"separate carousel cards";return`${e} · ${n} · ${r}`}function ne(t,e,n){const r=T(),o=a=>{if(!a)return;const c=j(a);c&&(g.maps.hd[c]&&(r.hd[c]=g.maps.hd[c]),g.maps.sd[c]&&(r.sd[c]=g.maps.sd[c]),g.maps.durations[c]!==void 0&&(r.durations[c]=g.maps.durations[c]))},s=a=>{if(!a)return;const c=L(a);g.maps.imageHd[c]&&(r.imageHd[c]=g.maps.imageHd[c])};for(const a of t.cards)a.kind==="video"?o(a.url):s(a.url);for(const a of e?.cards??[])a.kind==="video"?(o(a.hd),o(a.sd)):(s(a.sd),s(a.hd));const i=g.maps.adDates[n];return i&&(r.adDates[n]=i),r}function re(t,e){let n=g.structured.find(s=>s.libraryId===e)??null;n||(X(),n=g.structured.find(s=>s.libraryId===e)??null),n&&n.cards.length===0&&(n=null);const r=zt(t,e);if(!r&&!n)return null;const o={kind:n&&n.cards.length>1?"carousel":n?.cards[0]?.kind??"video",url:"https://www.facebook.com/ads/library/",libraryId:e,top:0,cards:[],dateText:(t.innerText||t.textContent||"").slice(0,2e3)};return{libraryId:e,brand:Bt(document),pageUrl:location.href,pageTitle:document.title,userAgent:navigator.userAgent,dom:r??o,ad:n,maps:ne(r??o,n,e)}}function oe(t,e){(async()=>{const n=await P({type:"ad:download",payload:t}),r=n?.data?.jobId;if(!n?.ok||!r){e.setState("error","Retry",n?.error??"Could not start the download.");return}e.setState("queued","Queued");const o=Date.now()+6*6e4;for(;Date.now()<o;){await Kt(1e3);const s=await P({type:"job:get",jobId:r}),i=s?.data?.job;if(!s?.ok||!i){e.setState("error","Retry","The download status is unavailable.");return}if(i.status==="completed"){e.setState("done","Saved");return}const savedAny=(i.downloads||[]).some(r=>r.state==="complete"||(r.bytes??0)>0)||(i.stitches||[]).some(r=>r.state==="complete");if(i.status==="completed-with-errors"){e.setState("partial","Ad saved partially",i.error??"Some files failed.");return}if(i.status==="failed"||i.status==="cancelled"){if(savedAny){e.setState("partial","Ad saved partially",i.error??"Some files were saved, but the job did not finish.")}else{e.setState("error","Retry",i.error??"The download did not finish.")}return}e.setState("busy","Saving…")}e.setState("error","Retry","The download took too long. Open Creative Downloads in settings.")})()}// Matches the worker's carousel rule without parsing the page again.
+function isCarouselCard(card, libraryId) {
+  const ad = g.structured.find(item => item.libraryId === libraryId);
+  if (ad && /CAROUSEL/i.test(ad.format ?? "")) return ad.cards.length > 1;
+  if (ad && /multiple versions/i.test(card.textContent ?? "")) return false;
+  const media = Array.from(card.querySelectorAll("video, img")).filter(item => Ht(item) && Y(it(item)));
+  return new Set(media.map(item => $t(item.tagName, it(item)))).size > 1;
+}
+
+async function carouselPng(payload) {
+  const reply = await P({ type: "ad:copy", payload });
+  if (!reply?.ok || !reply.data?.dataUrl) throw new Error(reply?.error ?? "The carousel could not be prepared.");
+  const [header, data] = reply.data.dataUrl.split(",");
+  const bytes = Uint8Array.from(atob(data), character => character.charCodeAt(0));
+  const bitmap = await createImageBitmap(new Blob([bytes], { type: header.slice(5).split(";")[0] }));
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  canvas.getContext("2d").drawImage(bitmap, 0, 0);
+  bitmap.close();
+  // Browsers accept PNG, not WebP, as a clipboard image.
+  return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("The carousel image could not be encoded.")), "image/png"));
+}
+
+async function copyCarousel(payload) {
+  let cause = null;
+  const png = carouselPng(payload).catch(error => { cause = error; throw error; });
+  png.catch(() => {});
+  try {
+    // Start the write during the click. Chrome waits for the image promise.
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+  } catch (error) {
+    throw cause ?? new Error(document.hasFocus() ? `Chrome blocked the copy: ${error.message}` : "Keep this tab in front until the copy finishes.");
+  }
+}
+
+function se(){P({type:"ad:open-settings"})}function ie(){window.addEventListener("message",te,!1),X(),ut();try{O=Gt(document,{buildPayload:re,onDownload:oe,onCopy:copyCarousel,isCarousel:isCarouselCard,onOpenSettings:se,settingsSummary:ee})}catch{O=null}window.setTimeout(()=>{X(),O?.sweep()},1500);try{chrome.storage.onChanged.addListener((t,e)=>{e==="local"&&t["adlib.settings.v1"]&&ut()})}catch{}}ct.__adlibContentV1||(ct.__adlibContentV1=!0,chrome.storage.sync.get({adLibraryDownloader:true},function(t){t&&t.adLibraryDownloader&&ie()}))})();

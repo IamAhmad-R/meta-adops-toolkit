@@ -60,6 +60,7 @@ const ADLIB_PARTIAL_FIXTURE = `<!doctype html>
 const WAIT_MS = 8000;
 
 let passed = 0;
+let shardIndex = 0;
 const failures = [];
 
 function delay(ms) {
@@ -468,6 +469,7 @@ async function run(name, task) {
   if (process.argv.includes('--research-background') && !name.startsWith('Research background:')) return;
   if (process.argv.includes('--downloader') && !name.startsWith('Ads Library downloader:')) return;
   if (process.argv.includes('--downloader-position') && !name.startsWith('Ads Library downloader: card layering')) return;
+  if (process.argv.includes('--new-actions') && !/copies a carousel|saves all selected videos|brand navigation|column /.test(name)) return;
   if (process.argv.includes('--updater') && !name.startsWith('settings updater:')) return;
   if (process.argv.includes('--shopify-native') && !name.startsWith('Find Brand Ads reports Shopify-native')) return;
   if (process.argv.includes('--shopify-blockers') && name !== 'Native Shopify pixel blocker replay') return;
@@ -487,6 +489,9 @@ async function run(name, task) {
   if (process.argv.includes('--research-shadow') && name !== 'Research response shadow experiment') return;
   if (process.argv.some((arg) => ['--research-phase2-benchmark', '--research-growing-benchmark', '--research-boundary-benchmark'].includes(arg)) &&
       name !== 'Phase 2 research benchmark') return;
+  // --shard=1/3 runs every third check, so separate processes can split the suite.
+  const shard = process.argv.find((arg) => /^--shard=\d+\/\d+$/.test(arg))?.slice(8).split('/').map(Number);
+  if (shard && shardIndex++ % shard[1] !== shard[0] - 1) return;
   try {
     await task();
     passed += 1;
@@ -785,6 +790,91 @@ await run('Creative enhancements: reviews an active asset-feed ad, prevents repl
   } finally {
     rmSync(profile, { recursive: true, force: true });
   }
+});
+
+await run('real popup: saves all selected videos to one folder without a dialog per file', async () => {
+  await withBrowser(async (browser) => {
+    const { worker, id } = await startExtension(browser);
+    await installMock(worker);
+    await worker.evaluate(() => {
+      const names = { 101: 'Hook A / UGC', 102: 'Static', 103: 'Hook C', 104: 'Twin', 105: 'Twin' };
+      globalThis.videoReport = null;
+      globalThis.fetch = async (input) => {
+        const url = new URL(input);
+        if (url.searchParams.get('ids')) return Response.json(Object.fromEntries(Object.entries(names).map(([adId, name]) =>
+          [adId, { id: adId, name, account_id: '200', creative: adId === '102' ? { id: '1' } : { id: '1', video_id: '9' + adId } }])));
+        if (url.pathname.endsWith('/insights')) {
+          globalThis.videoReport = url.searchParams.get('date_preset');
+          return Response.json({ data: [{ ad_id: '101', actions: [{ action_type: 'omni_purchase', value: '7' }] }] });
+        }
+        return Response.json(url.pathname.endsWith('/9103') ? { id: '9103' } : { source: `https://video.fbcdn.net${url.pathname.slice(-5)}.mp4` });
+      };
+    });
+    const options = await openOptions(browser, id);
+    await setCheckbox(options, 'sidebarMode', false);
+    await options.close();
+    const fixture = await browser.newPage();
+    await serveFixture(fixture, SIMPLE_FIXTURE, ADS_URL + '&date=2026-12-01_2026-12-08%2Clast_7d');
+    const popup = await openPopup(browser, worker);
+    await waitForSelection(popup, '3 ads selected');
+    const opened = browser.waitForTarget((target) => target.url().includes('/ui/videos.html#videoJob:'));
+    await popup.click('button[data-feature="videos"]');
+    await (await (await opened).page()).close();
+
+    // The native picker cannot be driven here; a private browser folder replaces it.
+    const page = await browser.newPage();
+    await page.evaluateOnNewDocument(() => {
+      window.pickerCalls = 0;
+      window.showDirectoryPicker = async () => {
+        window.pickerCalls++;
+        return (await navigator.storage.getDirectory()).getDirectoryHandle('Ad videos', { create: true });
+      };
+      const native = window.fetch;
+      window.videoFetches = {};
+      window.fetch = async (input, init) => {
+        if (!String(input).startsWith('https://video.fbcdn.net/')) return native(input, init);
+        const count = window.videoFetches[input] = (window.videoFetches[input] || 0) + 1;
+        const broken = String(input).endsWith('/9105.mp4') && count === 1;
+        const response = new Response(new ReadableStream({ start(controller) {
+          controller.enqueue(new TextEncoder().encode(String(input)));
+          if (broken) setTimeout(() => controller.error(new Error('Connection lost')), 50); else controller.close();
+        } }));
+        Object.defineProperty(response, 'url', { value: String(input) });
+        return response;
+      };
+    });
+    const open = async (key) => {
+      await worker.evaluate((name) => chrome.storage.session.set({ [name]: { adIds: ['101', '102', '103', '104', '105'], period: 'last_7d' } }), key);
+      await page.goto(`chrome-extension://${id}/ui/videos.html#${key}`);
+      await page.reload();
+    };
+    const status = (text) => page.waitForFunction((value) => document.getElementById('status').textContent.includes(value), {}, text);
+    const files = () => page.evaluate(async () => {
+      const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('Ad videos');
+      const result = {};
+      for await (const [name, handle] of directory.entries()) result[name] = await (await handle.getFile()).text();
+      return result;
+    });
+    await open('videoJob:first');
+    await status('3 videos ready to save');
+    assert.equal(await worker.evaluate(() => globalThis.videoReport), 'last_7d');
+    assert.match(await page.$eval('#summary', (node) => node.textContent), /5 ads selected · purchases: last 7 days/);
+    await page.click('#save');
+    await status('2 saved to “Ad videos”, 2 failed, 1 without a video');
+    assert.deepEqual(Object.keys(await files()).sort(), ['0 purchases - Twin.mp4', '7 purchases - Hook A UGC.mp4']);
+    await page.click('#save');
+    await status('3 saved');
+    if (process.env.AMH_VIDEO_SHOT) await page.screenshot({ path: process.env.AMH_VIDEO_SHOT });
+    assert.deepEqual(await files(), { '0 purchases - Twin.mp4': 'https://video.fbcdn.net/9104.mp4',
+      '0 purchases - Twin (1).mp4': 'https://video.fbcdn.net/9105.mp4', '7 purchases - Hook A UGC.mp4': 'https://video.fbcdn.net/9101.mp4' });
+    assert.match(await page.$eval('#rows', (node) => node.textContent), /Hook C.*Meta did not share this video file/);
+    // The folder is remembered: the next batch saves without a picker or a click.
+    await open('videoJob:second');
+    await status('saved to “Ad videos”');
+    assert.equal(await page.evaluate(() => window.pickerCalls), 0);
+    await page.reload();
+    await status('This list has expired');
+  });
 });
 
 await run('real popup: remediation confirms reduced duplication and protects read-only outputs', async () => {
@@ -1151,6 +1241,49 @@ await run('Ads Library downloader: card layering, recycled IDs, and image/video/
       const card = document.querySelector('#card-0');
       return !card.querySelector(sel) && !card.style.position && !card.style.isolation;
     }, {}, control);
+  });
+});
+
+await run('Ads Library downloader: copies a carousel to the clipboard as one PNG', async () => {
+  await withBrowser(async (browser) => {
+    const { worker } = await startExtension(browser);
+    await worker.evaluate(() => chrome.offscreen.createDocument({ url: 'vendor/adlibrary/offscreen.html',
+      reasons: [chrome.offscreen.Reason.BLOBS], justification: 'Serve synthetic carousel cards.' }));
+    const target = await browser.waitForTarget((item) => item.url().endsWith('vendor/adlibrary/offscreen.html'));
+    const offscreen = await target.asPage();
+    await offscreen.evaluate((svg) => {
+      window.failCards = false;
+      window.fetch = async (url) => Object.defineProperty(new Response(window.failCards ? '' : svg,
+        { status: window.failCards ? 403 : 200, headers: { 'content-type': 'image/svg+xml' } }), 'url', { value: url });
+    }, ADLIB_SVG);
+    const page = await browser.newPage();
+    const html = `<!doctype html><meta charset="utf-8"><title>Copy fixture</title>
+      <style>article { width: 380px; min-height: 350px } img { width: 180px; height: 180px }</style>
+      <article id="carousel"><span>Library ID: 1234567890003</span><img src="${ADLIB_PARTIAL_A}"><img src="${ADLIB_PARTIAL_B}"></article>
+      <article id="single"><span>Library ID: 1234567890001</span><img src="${ADLIB_SVG_URL}"></article>`;
+    await serveFixture(page, html, ADLIB_URL, { navHost: 'https://www.facebook.com/',
+      assets: Object.fromEntries([ADLIB_SVG_URL, ADLIB_PARTIAL_A, ADLIB_PARTIAL_B]
+        .map((url) => [url, { contentType: 'image/svg+xml', body: ADLIB_SVG }])) });
+    await browser.defaultBrowserContext().overridePermissions('https://www.facebook.com', ['clipboard-read']);
+    await page.bringToFront();
+    const copy = (card) => page.evaluateHandle((id) => document.querySelector(`#${id} [data-adlib-inline="download"]`)
+      ?.shadowRoot.querySelector('[data-copy]'), card);
+    await until(async () => (await copy('carousel')).evaluate((button) => button && !button.hidden), 'carousel copy control');
+    assert.equal(await (await copy('single')).evaluate((button) => button.hidden), true, 'single creatives have no copy control');
+    const click = async (state) => {
+      const button = await copy('carousel');
+      await button.asElement().click();
+      return until(() => button.evaluate((item, wanted) => item.dataset.state === wanted && item.title, state), `copy state ${state}`, 15000);
+    };
+    await click('done');
+    const image = await page.evaluate(async () => {
+      const [item] = await navigator.clipboard.read();
+      const bitmap = await createImageBitmap(await item.getType('image/png'));
+      return { types: item.types, width: bitmap.width, height: bitmap.height };
+    });
+    assert.deepEqual(image, { types: ['image/png'], width: 600, height: 300 });
+    await offscreen.evaluate(() => { window.failCards = true; });
+    assert.match(await click('error'), /HTTP 403/);
   });
 });
 

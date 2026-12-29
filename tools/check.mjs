@@ -109,7 +109,7 @@ if (active.length !== 82) problems.push(`expected 82 active enhancement keys, fo
 
 // 5. element ids referenced from UI scripts must exist in their page
 const dynamicIds = new Set(['placementError']);
-for (const script of ['ui/popup.js', 'ui/options.js']) {
+for (const script of ['ui/popup.js', 'ui/options.js', 'ui/videos.js']) {
   const scriptPath = join(EXT, script);
   const pagePath = scriptPath.replace(/\.js$/, '.html');
   const scriptText = readFileSync(scriptPath, 'utf8');

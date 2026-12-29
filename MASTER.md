@@ -317,8 +317,10 @@ guard and mounts nothing; **reload the Ads Library tab** after changing it.
 
 ### 2.3 Ads Library brand routing
 
-The brand link opens in a background tab. An explicit Page ID on the clicked
-link takes precedence. Otherwise the content script uses an exact profile or
+The brand link opens in a background tab. The website linked from the same ad card
+takes precedence and is searched as a keyword. `cardDomain()` never reads past an
+ancestor with a second Library ID, and shared hosts are rejected. Without a website,
+an explicit Page ID on the clicked link is used. Otherwise the content script uses an exact profile or
 advertiser name match backed by fields in the same parsed JSON record. Both
 embedded data and result responses preserve this record boundary. Conflicting
 identities fall back to a full-name Ad Library search. The resolver does not
@@ -353,6 +355,8 @@ Deliberate patches:
    Red means no file was verified saved.
 6. The updater ZIP reader normalizes `Compress-Archive` backslashes to `/`.
 7. The inline control is positioned against its rendered, per-card box, with a local stacking context below native sticky search, filters and navigation. The settings launcher remains a separate fixed control. Reject wrapper boxes that cannot anchor an overlay. A mutation/interval pass reconciles removed hosts and changed Library IDs, and click-time ID validation closes the interval where Meta has already repurposed the card. Unmount restores the inline properties the control owns.
+
+8. Carousel cards expose a Copy control. `ad:copy` reuses the stitcher without a job or history entry. The content script starts the clipboard write during the click, then converts the inline WebP to PNG.
 
 The downloader keeps its own local-storage keys:
 
@@ -643,6 +647,7 @@ extension/
       enhancements.js             enhancement list
       carousel.js                 carousel conversion
       duplicate.js                PAUSED duplication
+      videos.js                   selected-ad video list and purchase filenames (saved by ui/videos.js)
     lib/
       api.js                      Graph client
       adsLibrary.js               brand URL helpers
@@ -677,6 +682,16 @@ docs/
 # Chronological development history
 
 Newest first. The following is the complete migrated session record. References in historical prose to former filenames are retained as historical facts, and are superseded by AGENTS.md's current policy. The old file is recoverable in Git at `034016bb31981924fcc252489a7a0b86d7671be1`.
+
+## 2026-12-29 (PKT) — Website brand search, carousel copy and Ads Manager video downloads
+
+- The owner reported that brand-name searches were unreliable and asked for domain search. Website now precedes Page ID and name for every brand-link action. This supersedes the earlier Page-ID-first order.
+- Added carousel Copy beside Download and the read-only Download videos action. Purchases use `omni_purchase` with unified attribution. A failed report is named `purchases unavailable`, never zero.
+- Purchases use the window already selected in Ads Manager, per the owner. An owner-supplied URL (`date=2023-11-29_2026-12-30,maximum`, viewed 2026-12-29) showed that the end day is exclusive. Named presets are sent as presets and other dates as an inclusive range. A URL without dates uses lifetime. The result title states the window.
+- Fixtures cover card isolation, shared hosts, clipboard PNG readback, partial video results and GET-only requests. Live Meta behavior is unverified: domain result quality, clipboard permission on facebook.com, video file access and purchase parity. `--shard=1/3` splits the browser suite across processes.
+- An owner screenshot showed Meta’s control labeled only `Columns`. Toolbar placement accepted it but the picker reader required `Columns: <preset>`, so capture stopped before opening the picker. Both now share one matcher. The Column Presets trigger uses the lime primary token at the owner’s request. The fixture covers the bare label; live capture on the reported account is unverified.
+- The owner confirmed that live video downloads work, but Chrome’s “Ask where to save each file” setting overrides `saveAs: false` and opened a dialog per file. Videos now stream from `ui/videos.html` into one folder picked once; its handle is kept in IndexedDB. Browsers without the folder picker use Chrome downloads. Filenames start with the purchase count so name sorting ranks ads.
+- The owner reported that Just spend failed verification. In-page preset switching (`replaceState` plus `popstate`) was never verified live, while loading a `columns` URL was. An unverified in-page change now reloads once at the same URL and resumes from the session record; Undo of such a view also reloads. The likely cause is that Meta ignores the synthetic event; this is unconfirmed. Unverified results now list the columns Meta shows.
 
 ## 2026-12-09 (PKT) — MAT-005 active/paused eligibility and asset-feed compatibility
 

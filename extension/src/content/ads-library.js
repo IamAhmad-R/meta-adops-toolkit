@@ -1,10 +1,11 @@
 // Meta Ads Library: brand-name links normally open the brand's Page. When this
-// feature is on, new-tab intents (middle click, Ctrl/Cmd click and the native
-// right-click "Open link in new tab") open the brand's Ads Library instead.
+// feature is on, clicks and new-tab intents (middle click, Ctrl/Cmd click and the
+// native right-click "Open link in new tab") search Ads Library for the website
+// the ad links to, then fall back to the brand's Page ID or name.
 (() => {
   if (globalThis.__amhAdsLibraryLoaded || !/^\/ads\/library\/?$/.test(location.pathname)) return;
   globalThis.__amhAdsLibraryLoaded = true;
-  const { isBrandLink, brandLibraryUrl, explicitPageId, cleanBrandName, advertiserRecords } = globalThis.AdsLibrary;
+  const { isBrandLink, brandLibraryUrl, explicitPageId, cleanBrandName, advertiserRecords, cardDomain } = globalThis.AdsLibrary;
 
   let enabled = false;
   let rewritten = [];
@@ -117,12 +118,13 @@
       candidateIds: id ? [id] : [],
       pageUrl: location.href,
       brandName: name,
+      domain: cardDomain(link),
     });
   }
 
   async function resolveTarget(link) {
     const first = targetFor(link);
-    if (!first) return null;
+    if (!first || cardDomain(link)) return first;
     try {
       if (new URL(first).searchParams.get('view_all_page_id')) return first;
     } catch { /* fall through */ }
@@ -213,6 +215,7 @@
       candidateIds: [explicitPageId(url)].filter(Boolean),
       pageUrl: location.href,
       brandName: brandNameOf(link),
+      domain: cardDomain(link),
     }).catch(() => {});
     // The native context menu reads this href, so "Open link in new tab"
     // lands in the brand library. pointerdown restores it for normal clicks.

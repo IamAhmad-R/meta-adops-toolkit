@@ -18,6 +18,9 @@ Vendored with only these changes:
    mounting. It defaults to on; reload the Ads Library tab after changing it.
 5. The inline download and settings controls use the toolkit’s graphite and teal
    palette and a reduced-motion-aware loading indicator.
+6. Carousel cards have a Copy control. The `ad:copy` message stitches the cards
+   without a download job, returns the WebP inline, and the content script writes
+   it to the clipboard as PNG.
 
 The downloader keeps its own `adlib.*` local-storage keys and does not share
 state with the Ads Manager workflows. All Graph API code remains in this

@@ -106,6 +106,37 @@ export async function columnManagerBrowserTests({ run, withBrowser, startExtensi
     });
   });
 
+  await run('column presets reload Ads Manager when it ignores the in-page change', async () => {
+    await withBrowser(async (browser) => {
+      await startExtension(browser);
+      const page = await browser.newPage();
+      await page.evaluateOnNewDocument(() => window.addEventListener('popstate', (event) => event.stopImmediatePropagation(), true));
+      await serveFixture(page, fixture, base);
+      const choose = async () => {
+        await (await page.waitForSelector('#adops-column-presets >>> .trigger')).press('Enter');
+        await page.waitForSelector('#adops-column-presets >>> .preset');
+        await page.$eval('#adops-column-presets', (host) => [...host.shadowRoot.querySelectorAll('.preset')]
+          .find((button) => button.querySelector('strong').textContent === 'Just spend').click());
+      };
+      const started = await page.evaluate(() => performance.timeOrigin);
+      const headers = () => page.$$eval('thead th', (cells) => cells.map((cell) => cell.textContent));
+      // waitForNavigation also resolves for the in-page change, so compare documents.
+      const newDocument = (origin) => page.waitForFunction((previous) => performance.timeOrigin !== previous &&
+        document.readyState === 'complete', { timeout: 20000 }, origin);
+      await choose();
+      await newDocument(started);
+      await page.waitForFunction(() => document.querySelector('#adops-column-presets')?.shadowRoot.querySelector('.notice')?.textContent.includes('applied and verified'));
+      assert.deepEqual(await headers(), ['Campaign', 'Amount spent']);
+      assert.deepEqual(new URL(page.url()).searchParams.getAll('filter_set'), ['one', 'two']);
+      const applied = await page.evaluate(() => performance.timeOrigin);
+      await page.$eval('#adops-column-presets', (host) => [...host.shadowRoot.querySelectorAll('.notice button')]
+        .find((button) => button.textContent === 'Undo').click());
+      await newDocument(applied);
+      assert.equal(page.url(), base);
+      assert.deepEqual(await headers(), ['Campaign', 'Delivery', 'Impressions']);
+    });
+  });
+
   await run('settings discover account metrics and synchronize edited presets with the toolbar', async () => {
     await withBrowser(async (browser) => {
       const { id, worker } = await startExtension(browser);
@@ -286,12 +317,18 @@ export async function columnManagerBrowserTests({ run, withBrowser, startExtensi
       }
       await page.click('#create');
       await page.waitForFunction(() => !document.querySelector('#adops-column-presets').shadowRoot.querySelector('.reporting-desk').matches(':popover-open'));
+      const colors = await page.$eval('#adops-column-presets', (host) => ['.trigger', '.desk-launch']
+        .map((selector) => getComputedStyle(host.shadowRoot.querySelector(selector)).backgroundColor));
+      assert.equal(colors[0], colors[1], 'toolbar and floating buttons share one green');
+      if (process.env.AMH_TRIGGER_SHOT) await page.screenshot({ path: process.env.AMH_TRIGGER_SHOT });
       const trigger = await page.waitForSelector('#adops-column-presets >>> .trigger');
       await trigger.press('Enter');
       const quick = await page.waitForSelector('#adops-column-presets >>> .capture-quick');
       assert.deepEqual(await page.$eval('#adops-column-presets >>> .rows', (element) => [
         element.firstElementChild.textContent, element.querySelector('h2').textContent,
       ]), ['Capture current column view', 'Saved views']);
+      // Some accounts show no preset name on Meta's control.
+      await page.$eval('#insights_table_column_preset_dropdown', (button) => { button.textContent = 'Columns'; });
       await quick.press('Enter');
       const capture = await page.waitForFunction(() => {
         const status = document.querySelector('#adops-column-presets')?.shadowRoot.querySelector('.desk-status').textContent;

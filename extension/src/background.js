@@ -7,6 +7,7 @@ import { cleanPreset, editLibrary, saveDiscovery } from './features/preset-libra
 import { FEATURE_DEFAULTS } from './core/features.js';
 import { setToken, tokenFromUrl, hasToken, fetchPreviews, fetchAdNames, fetchAd, listAdsets } from './lib/api.js';
 import { previewCarousels, duplicateAds as duplicateAdBatch } from './features/duplicate.js';
+import { isPurchasePeriod, prepareAdVideos } from './features/videos.js';
 import { getSyncSettings } from './config.js';
 import { popupUrl, registerBrandTabs } from './brand/tabs.js';
 import { registerPixelScans } from './brand/pixel-scan.js';
@@ -110,7 +111,7 @@ chrome.runtime.onStartup.addListener(setupBrandMenu);
 // extension update. Reload those tabs once per build so the current selectors
 // run; the build marker lives in session storage to avoid reloading on every
 // service-worker wake.
-const ADS_LIBRARY_BUILD = '2.8.3';
+const ADS_LIBRARY_BUILD = '2.9.0';
 
 async function ensureAdsLibraryTabsFresh() {
   try {
@@ -341,7 +342,7 @@ const handlers = {
     return true;
   },
 
-  async brandContext({ linkUrl, candidateIds, brandName }, sender) {
+  async brandContext({ linkUrl, candidateIds, brandName, domain }, sender) {
     if (typeof linkUrl !== 'string' || linkUrl.length > 4096 || !(await getSyncSettings()).adsLibraryBrandTab) return false;
     const key = sidebarKey('brandContext', sender.tab.id);
     await chrome.storage.session.set({
@@ -350,6 +351,7 @@ const handlers = {
         candidateIds: Array.isArray(candidateIds) ? candidateIds.slice(0, 20).filter((id) => typeof id === 'string' && /^\d{5,30}$/.test(id)) : [],
         pageUrl: sender.url,
         brandName: typeof brandName === 'string' ? brandName.slice(0, 80) : null,
+        domain: globalThis.AdsLibrary.landingDomain(domain),
         tabId: sender.tab?.id,
         at: Date.now(),
       },
@@ -363,6 +365,10 @@ const handlers = {
 
   async previews({ adIds }) {
     return fetchPreviews(adIds);
+  },
+
+  async prepareVideos({ adIds, period }) {
+    return prepareAdVideos(adIds, period);
   },
 
   async accountId({ adIds }) {
@@ -440,7 +446,7 @@ const handlers = {
   },
 };
 
-const creativeActions = new Set(['previews', 'accountId', 'adsets', 'reviewEnhancements', 'turnOffEnhancements', 'checkEnhancementReceipts', 'convertCarousels', 'previewCarousels', 'duplicateAds']);
+const creativeActions = new Set(['previews', 'prepareVideos', 'accountId', 'adsets', 'reviewEnhancements', 'turnOffEnhancements', 'checkEnhancementReceipts', 'convertCarousels', 'previewCarousels', 'duplicateAds']);
 const libraryActions = new Set(['openBrandLibrary', 'brandContext', 'researchSourceCommand']);
 
 function isExtensionPage(sender, page) {
@@ -468,6 +474,7 @@ function authorize(action, sender) {
   if (action === 'sidebarState') return sender.frameId === 0 && Boolean(sender.tab?.id) && siteContext(sender.url) !== 'other';
   if (action === 'uiTab') return Boolean(sender.tab && isExtensionPage(sender, 'popup'));
   if (action === 'setFeature') return isExtensionPage(sender, 'options');
+  if (action === 'prepareVideos') return isExtensionPage(sender, 'videos');
   return isExtensionPage(sender, 'popup');
 }
 
@@ -476,10 +483,11 @@ const ids = (values) => Array.isArray(values) && values.length > 0 && values.len
 
 function validate(message) {
   const { action } = message;
-  if (['reviewEnhancements', 'checkEnhancementReceipts'].includes(action) &&
+  if (['reviewEnhancements', 'checkEnhancementReceipts', 'prepareVideos'].includes(action) &&
       (!ids(message.adIds) || !message.adIds.every(id => /^\d{1,30}$/.test(id)))) {
     throw new Error('Select valid numeric ad IDs.');
   }
+  if (action === 'prepareVideos' && !isPurchasePeriod(message.period)) throw new Error('Select a valid purchase period.');
   if (action === 'calculateActiveBudgets' && (!Number.isSafeInteger(message.tabId) || message.tabId < 1 ||
       typeof message.accountId !== 'string' || !/^\d{1,30}$/.test(message.accountId))) {
     throw new Error('Select a valid Ads Manager account.');

@@ -4,6 +4,7 @@ import { featureSettings } from '../src/core/features.js';
 import { toCsv, PREVIEW_COLUMNS, downloadCsv, copyText } from '../src/lib/csv.js';
 import { parseAdIdsFromUrl, parseManualIds, shortPostId } from '../src/lib/adIds.js';
 import { PLACEMENTS } from '../src/features/carousel.js';
+import { periodFromUrl } from '../src/features/videos.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -367,6 +368,22 @@ async function runPreviews() {
     clearBusy();
     showStatus(error.message, 'error');
   }
+}
+
+// ---------------------------------------------------------------------------
+// Feature: video downloads
+// ---------------------------------------------------------------------------
+
+async function runVideos() {
+  try {
+    const tab = await activeTab();
+    // Without a date in the URL, count every purchase; the page states the window.
+    const period = periodFromUrl(tab?.url) || 'maximum';
+    const key = `videoJob:${crypto.randomUUID()}`;
+    await chrome.storage.session.set({ [key]: { adIds: [...state.adIds], period } });
+    // A popup closes when a folder picker opens, so saving runs in its own tab.
+    await chrome.tabs.create({ url: chrome.runtime.getURL(`ui/videos.html#${key}`) });
+  } catch (error) { showStatus(error.message, 'error'); }
 }
 
 // ---------------------------------------------------------------------------
@@ -800,6 +817,7 @@ $('actions').addEventListener('click', (event) => {
   const feature = button.dataset.feature;
   if (feature === 'previews') runPreviews();
   if (feature === 'enhancements') void openEnhancements();
+  if (feature === 'videos') void runVideos();
   if (feature === 'carousel') runCarousel();
   if (feature === 'duplicate') openDuplicateDialog();
 });

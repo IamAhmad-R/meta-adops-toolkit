@@ -83,7 +83,49 @@
     return name;
   }
 
-  function brandLibraryUrl({ linkUrl, candidateIds = [], pageUrl, brandName } = {}) {
+  // Hosts shared by many advertisers do not identify a brand.
+  const sharedHosts = ['facebook.com', 'fb.com', 'fb.me', 'fb.watch', 'instagram.com', 'fbcdn.net', 'fbsbx.com', 'messenger.com',
+    'm.me', 'meta.com', 'threads.net', 'threads.com', 'whatsapp.com', 'wa.me', 't.me', 'telegram.me', 'google.com', 'goo.gl',
+    'forms.gle', 'youtube.com', 'youtu.be', 'tiktok.com', 'x.com', 'twitter.com', 'linkedin.com', 'apple.com', 'amazon.com',
+    'amzn.to', 'etsy.com', 'ebay.com', 'bit.ly', 'tinyurl.com', 'linktr.ee', 'beacons.ai', 'typeform.com', 'calendly.com',
+    'onelink.me', 'app.link'];
+
+  function landingDomain(value) {
+    if (typeof value !== 'string' || !value || value.length > 4096) return null;
+    try {
+      const url = new URL(value.includes('://') ? value : `https://${value}`);
+      if (['l.facebook.com', 'lm.facebook.com', 'l.instagram.com'].includes(url.hostname)) {
+        const target = url.searchParams.get('u');
+        return target?.includes('://') ? landingDomain(target) : null;
+      }
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
+      const host = url.hostname.toLowerCase().replace(/^(?:www|m)\.(?=[^.]+\.)/, '').replace(/\.$/, '');
+      if (host.length > 80 || !/^(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]+$/.test(host)) return null;
+      return sharedHosts.some((shared) => host === shared || host.endsWith(`.${shared}`)) ? null : host;
+    } catch {
+      return null;
+    }
+  }
+
+  // Finds the website advertised by the one ad card that contains this link.
+  function cardDomain(link) {
+    for (let node = link?.parentElement, depth = 0; node && depth < 20; node = node.parentElement, depth += 1) {
+      const text = node.textContent || '';
+      if (text.length > 80000) return null;
+      const ids = new Set([...text.matchAll(/Library\s*ID\s*:\s*(\d{3,30})/gi)].map((match) => match[1]));
+      if (ids.size > 1) return null;
+      if (!ids.size) continue;
+      const counts = new Map();
+      for (const anchor of node.querySelectorAll('a[href]')) {
+        const host = landingDomain(anchor.href);
+        if (host) counts.set(host, (counts.get(host) || 0) + 1);
+      }
+      if (counts.size) return [...counts].reduce((best, entry) => entry[1] > best[1] ? entry : best)[0];
+    }
+    return null;
+  }
+
+  function brandLibraryUrl({ linkUrl, candidateIds = [], pageUrl, brandName, domain } = {}) {
     const candidates = new Set(candidateIds.map(candidateId).filter(Boolean));
     const id = explicitPageId(linkUrl) || (candidates.size === 1 ? [...candidates][0] : null);
     const name = cleanBrandName(brandName);
@@ -97,7 +139,12 @@
     url.searchParams.set('ad_type', 'all');
     url.searchParams.set('country', country);
     url.searchParams.set('media_type', 'all');
-    if (id) {
+    const website = landingDomain(domain);
+    if (website) {
+      // The advertised website finds the brand's ads across all of its Pages.
+      url.searchParams.set('q', website);
+      url.searchParams.set('search_type', 'keyword_unordered');
+    } else if (id) {
       url.searchParams.set('view_all_page_id', id);
       url.searchParams.set('search_type', 'page');
     } else {
@@ -145,5 +192,6 @@
     }
   }
 
-  globalThis.AdsLibrary = { pageIdFromUrl, explicitPageId, brandLibraryUrl, isPageLink, isBrandLink, cleanBrandName, advertiserRecords };
+  globalThis.AdsLibrary = { pageIdFromUrl, explicitPageId, brandLibraryUrl, isPageLink, isBrandLink, cleanBrandName, advertiserRecords,
+    landingDomain, cardDomain };
 })();

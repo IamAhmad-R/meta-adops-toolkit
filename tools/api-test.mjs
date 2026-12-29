@@ -593,4 +593,48 @@ await test('a lost local receipt update preserves returned IDs and leaves a dura
 });
 
 globalThis.setTimeout = realSetTimeout;
+await test('video downloads use ad names and never report an unknown purchase count as zero', async () => {
+  const { prepareAdVideos, videoFilename, creativeVideoIds, purchaseCount, periodFromUrl } = await import('../extension/src/features/videos.js');
+  assert(videoFilename('UGC: hook/1?.', 1) === '1 purchase - UGC hook 1.mp4', videoFilename('UGC: hook/1?.', 1));
+  assert(videoFilename(' .. ', 0, 1) === '0 purchases - Unnamed ad (video 2).mp4', 'empty name');
+  assert(videoFilename('x'.repeat(300), null).length < 170, 'long name');
+  assert(purchaseCount([{ action_type: 'purchase', value: '3' }, { action_type: 'omni_purchase', value: '5' }]) === 5, 'Ads Manager metric first');
+  assert(creativeVideoIds({ video_id: '9', object_story_spec: { video_data: { video_id: '8' } } }).join() === '8', 'one copy of a video');
+  assert(creativeVideoIds({ asset_feed_spec: { videos: [{ video_id: '1' }, { video_id: '1' }, { video_id: '2' }] } }).join() === '1,2', 'asset feed');
+  const base = 'https://adsmanager.facebook.com/adsmanager/manage/ads?act=1&date=';
+  assert(periodFromUrl(base + '2026-12-01_2026-12-08%2Clast_7d') === 'last_7d', 'named preset');
+  assert(periodFromUrl(base + '2023-11-29_2026-12-30%2Cmaximum&insights_date=2023-11-29_2026-12-30%2Cmaximum') === 'maximum', 'lifetime');
+  assert(periodFromUrl(base + '2026-12-01_2026-12-08') === '2026-12-01_2026-12-07', 'custom end day is exclusive');
+  assert(periodFromUrl(base + '2026-12-08_2026-12-01') === null && periodFromUrl(base) === null, 'unusable dates');
+
+  await setToken('token-video');
+  requests = [];
+  const ad = (id, account, creative) => ({ id, name: 'Ad ' + id, account_id: account, creative });
+  const ads = { 11: ad('11', '1', { video_id: '91' }), 12: ad('12', '1', { video_id: '92' }), 13: ad('13', '2', { video_id: '93' }),
+    14: ad('14', '1', {}), 16: ad('16', '1', { video_id: '96' }), 17: ad('17', '1', { video_id: '97' }) };
+  respond = (url) => {
+    const { pathname, searchParams } = new URL(url);
+    if (searchParams.has('ids')) return { status: 200, body: ads };
+    if (pathname.endsWith('/act_1/insights')) return { status: 200, body: { data: [{ ad_id: '11', actions: [{ action_type: 'omni_purchase', value: '12' }] }] } };
+    if (pathname.endsWith('/insights')) return { status: 400, body: { error: { code: 100, message: 'No report' } } };
+    if (pathname.endsWith('/96')) return { status: 200, body: { id: '96' } };
+    return { status: 200, body: { source: pathname.endsWith('/97') ? 'https://evil.example/v.mp4' : 'https://video.fbcdn.net' + pathname + '.mp4' } };
+  };
+  const rows = await prepareAdVideos(['11', '12', '13', '14', '15', '16', '17'], 'last_7d');
+  const byAd = Object.fromEntries(rows.map((row) => [row.adId, row]));
+  assert(rows.length === 7 && rows.filter(({ url }) => url).length === 3, 'every ad is reported and only valid files are ready');
+  assert(rows[0].filename === '12 purchases - Ad 11.mp4', rows[0].filename);
+  assert(byAd[12].filename === '0 purchases - Ad 12.mp4', byAd[12].filename);
+  assert(byAd[13].filename === 'purchases unavailable - Ad 13.mp4', byAd[13].filename);
+  assert(['11', '12', '13', '14', '15', '16', '17'].map((id) => byAd[id].outcome).join() ===
+    'ready,ready,ready,no-video,failed,failed,failed', JSON.stringify(rows));
+  const report = new URL(requests.find(({ url }) => url.includes('act_1/insights')).url).searchParams;
+  assert(report.get('date_preset') === 'last_7d', 'selected period');
+  await prepareAdVideos(['11'], '2026-12-01_2026-12-07');
+  const custom = new URL(requests.filter(({ url }) => url.includes('act_1/insights')).at(-1).url).searchParams;
+  assert(custom.get('time_range') === '{"since":"2026-12-01","until":"2026-12-07"}' && !custom.has('date_preset'), 'custom range');
+  assert(JSON.parse(report.get('filtering'))[0].value.join() === '11,12,16,17', 'only video ads from this account');
+  assert(requests.every(({ method }) => method === 'GET'), 'read only');
+});
+
 console.log(`\n${passed} API checks passed`);

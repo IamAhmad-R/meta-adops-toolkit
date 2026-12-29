@@ -1,6 +1,6 @@
 # Creative enhancements final verification
 
-**Candidate:** Loadable Meta AdOps Toolkit v2.8.4 preview, Graph v27.0 for the enhancement workflow. The package is for private verification. Stable publication requires explicit approval.
+**Candidate:** Loadable Meta AdOps Toolkit v2.8.4 preview, Graph v27.0 for the enhancement workflow. The package is for private verification. Stable publication requires explicit approval. The owner approved the v2.9.0 stable release on December 29, 2026; live replacement remains unverified.
 
 ## Active, paused and asset-feed candidate
 

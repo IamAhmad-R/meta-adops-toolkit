@@ -18,6 +18,7 @@ Runs in your browser. Ads Manager tools use your existing Meta session. Research
 | --- | --- |
 | **Turn off creative enhancements** | Review and confirm supported opt-outs on paused ads, with verified creative replacement. |
 | **Get previews, post IDs and export** | Fetches the shareable preview link, post ID, Instagram permalink, ad set and campaign name for every selected ad. Copy CSV, download CSV, open in Sheets, or **Copy post IDs** as short numeric IDs (one per line). |
+| **Download videos** | Saves every video of the selected ads into one folder you choose once, as `12 purchases - Ad name.mp4`, so sorting by name sorts by purchases. No save dialog per file. Purchases use the date window already selected in Ads Manager. |
 | **Review carousel placements** | Checks a 4/6/8/10-card carousel and reports eligible placement assets. Applying a replacement is temporarily unavailable. |
 | **Duplicate ads into ad sets** | Creates new ads in one or more target ad sets using the **same creative ID**, so the post and its social proof are reused. Only conversion tracking specs are carried over. Search, filter and group ad sets by campaign. |
 | **Ads Library brand → brand ads** | In Meta Ads Library search results, clicking a brand name — or opening it in a new tab via middle-click, Ctrl/Cmd-click, or right-click — goes to that brand’s Ads Library instead of its Facebook Page, without switching away from the results. Opens the advertiser by Page ID when it can be verified. If the identity is ambiguous, it searches Ad Library for the clicked advertiser’s full name. Toggle in Settings. |
@@ -140,13 +141,17 @@ default).
 In Meta Ads Library search results, a brand name normally links to the brand's
 Facebook Page. With this on:
 
-- **Click**, **middle-click**, or **Ctrl/Cmd-click** a brand name opens its Ads
-  Library in a background tab; the search results tab stays in front.
+- **Click**, **middle-click**, or **Ctrl/Cmd-click** a brand name searches Ads
+  Library for the website its ad links to, in a background tab; the search results tab stays in front.
 - **Right-click → Open brand Ads Library in new tab** is added to the context menu.
   The native **Open link in new tab** is also pointed at the brand library while
   the menu is open.
 
-The helper uses an explicit `view_all_page_id` / `page_id` when Ads Library exposes
+The website comes from the external links on the same ad card. `www.` is removed and
+other subdomains are kept. Ads without a website, and links to shared hosts such as
+WhatsApp, app stores, marketplaces or link shorteners, use the Page ID or name instead.
+
+For that fallback, the helper uses an explicit `view_all_page_id` / `page_id` when Ads Library exposes
 one, and also reads the page’s embedded `page_id` → `page_name` pairs (for example
 `hoop → 103150215814496`, `TATA 1mg Wellness → 650993244762601`). A numeric
 **profile** URL such as `facebook.com/61575209741577/` is not trusted — that profile
@@ -165,6 +170,8 @@ control. One click saves the media through Chrome:
 - **Video:** HD + SD fallback, or SD only.
 - **Image:** original or displayed rendition.
 - **Carousel:** one stitched horizontal WebP (default), separate card files, or both.
+- **Copy carousel:** the second button on carousel cards copies all cards as one PNG.
+  Video cards use their first frame. Keep the tab in front until it finishes.
 - **Output:** `Downloads/AdLibrary/ad-<LibraryID>/` with numbered files. Chrome adds
   ` (1)`, ` (2)` if a file already exists; nothing is overwritten.
 - The button shows loading dots, then a success or retry state. If some files
@@ -247,9 +254,9 @@ to `graph.facebook.com`.
 | `activeTab`, `scripting` | read public website identity fields and optional bounded tag evidence in the authorized tab when Find Brand Ads opens |
 | `tabs` | read the current tab URL (ad selection) and reload the page |
 | `webRequest` | observe the Ads Manager Graph request that carries the token |
-| `clipboardWrite` | copy previews and post IDs from the sidebar iframe with the legacy command, because the host page’s Permissions-Policy blocks the async Clipboard API there |
+| `clipboardWrite` | copy a stitched Ad Library carousel image; copy previews and post IDs from the sidebar iframe with the legacy command, because the host page’s Permissions-Policy blocks the async Clipboard API there |
 | `contextMenus` | adds the **Open brand Ads Library in new tab** item on Meta Ads Library links |
-| `downloads` | saves Ads Library videos, images and stitched carousels through Chrome’s Downloads folder |
+| `downloads` | saves Ads Library media and the videos of selected Ads Manager ads through Chrome’s Downloads folder |
 | `offscreen` | composes stitched carousel WebPs and creates local blob URLs without a visible page |
 | `host_permissions` | `*.facebook.com` (page + token), `graph.facebook.com` (API), Meta CDN/Instagram media hosts for downloads, and GitHub API/release hosts for the updater |
 
@@ -260,6 +267,8 @@ CDN to Chrome’s Downloads folder.
 ---
 
 ## Limits and good to know
+
+- **Video downloads** need Meta to share the video file. Videos owned by a Page you cannot manage may fail; the result list names each one. If purchases cannot be read, the filename says `purchases unavailable`.
 
 - **Ad copies are created as PAUSED API entities.** See the [draft capability review](docs/decisions/ad-set-drafts.md).
 - **Batch size:** 25–50 ads per run is a practical start. Meta's ad-account mutation rate
