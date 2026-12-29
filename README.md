@@ -21,7 +21,7 @@ Runs in your browser. Ads Manager tools use your existing Meta session. Research
 | **Download videos** | Saves every video of the selected ads into one folder you choose once, as `12 purchases - Ad name.mp4`, so sorting by name sorts by purchases. No save dialog per file. Purchases use the date window already selected in Ads Manager. |
 | **Review carousel placements** | Checks a 4/6/8/10-card carousel and reports eligible placement assets. Applying a replacement is temporarily unavailable. |
 | **Duplicate ads into ad sets** | Creates new ads in one or more target ad sets using the **same creative ID**, so the post and its social proof are reused. Only conversion tracking specs are carried over. Search, filter and group ad sets by campaign. |
-| **Ads Library brand → brand ads** | In Meta Ads Library search results, clicking a brand name — or opening it in a new tab via middle-click, Ctrl/Cmd-click, or right-click — goes to that brand’s Ads Library instead of its Facebook Page, without switching away from the results. Opens the advertiser by Page ID when it can be verified. If the identity is ambiguous, it searches Ad Library for the clicked advertiser’s full name. Toggle in Settings. |
+| **Ads Library brand → brand ads** | In Meta Ads Library search results, clicking a brand name — or opening it in a new tab via middle-click, Ctrl/Cmd-click, or right-click — goes to that brand’s Ads Library instead of its Facebook Page, without switching away from the results. Opens the advertiser by Page ID when it can be verified. Otherwise it searches for the website the ad links to, then the advertiser’s full name. Toggle in Settings. |
 | **Ads Library media downloads** | Adds a compact Download control to every image, video and carousel card in Meta Ads Library. Saves original/displayed images, HD/SD videos and stitched WebP carousels under `Downloads/AdLibrary/ad-&lt;LibraryID&gt;/`. Quality and carousel output are configured in Settings. |
 | **Ad Library Intelligence** | Analyze 100, 500 or 1,000 unique ads per saved sample. Review collection coverage, creative formats, reported launches, ad longevity and advertiser rankings. Use chart controls to open filtered results or browse the dedicated Creative Gallery. |
 | **Find Brand Ads** | From a brand website, open Meta (Facebook and Instagram), TikTok, LinkedIn, Google, Snapchat or X. Confirmed tags appear first, with Copy ID beside the identifier and one badge count per platform. Tracking Details includes recognized Shopify configuration for Meta, TikTok, Snapchat and Google, including Merchant Center destinations. Run bounded Meta discovery and save confirmed Page mappings locally. See [Find Brand Ads](docs/find-brand-ads.md). |
@@ -141,22 +141,22 @@ default).
 In Meta Ads Library search results, a brand name normally links to the brand's
 Facebook Page. With this on:
 
-- **Click**, **middle-click**, or **Ctrl/Cmd-click** a brand name searches Ads
-  Library for the website its ad links to, in a background tab; the search results tab stays in front.
+- **Click**, **middle-click**, or **Ctrl/Cmd-click** a brand name opens that
+  Page’s ads in Ads Library, in a background tab; the search results tab stays in front.
 - **Right-click → Open brand Ads Library in new tab** is added to the context menu.
   The native **Open link in new tab** is also pointed at the brand library while
   the menu is open.
 
-The website comes from the external links on the same ad card. `www.` is removed and
-other subdomains are kept. Ads without a website, and links to shared hosts such as
-WhatsApp, app stores, marketplaces or link shorteners, use the Page ID or name instead.
+If the Page cannot be verified, the helper searches for the website linked from the same ad
+card. `www.` is removed and other subdomains are kept. Ads without a website, and links to
+shared hosts such as WhatsApp, app stores, marketplaces or link shorteners, use the name.
 
-For that fallback, the helper uses an explicit `view_all_page_id` / `page_id` when Ads Library exposes
+To verify the Page, the helper uses an explicit `view_all_page_id` / `page_id` when Ads Library exposes
 one, and also reads the page’s embedded `page_id` → `page_name` pairs (for example
 `hoop → 103150215814496`, `TATA 1mg Wellness → 650993244762601`). A numeric
 **profile** URL such as `facebook.com/61575209741577/` is not trusted — that profile
 ID can be different from the ID Ads Library filters on. If no exact ID is found, it
-falls back to an exact brand-name Ads Library search instead of the Page. It also
+falls back to the website, then an exact brand-name Ads Library search. It also
 decodes `l.facebook.com/l.php` redirects first and keeps the current search country.
 The feature runs only on `facebook.com/ads/library`.
 

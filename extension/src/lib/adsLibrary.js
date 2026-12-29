@@ -140,13 +140,13 @@
     url.searchParams.set('country', country);
     url.searchParams.set('media_type', 'all');
     const website = landingDomain(domain);
-    if (website) {
-      // The advertised website finds the brand's ads across all of its Pages.
-      url.searchParams.set('q', website);
-      url.searchParams.set('search_type', 'keyword_unordered');
-    } else if (id) {
+    if (id) {
       url.searchParams.set('view_all_page_id', id);
       url.searchParams.set('search_type', 'page');
+    } else if (website) {
+      // Without a verified Page, the advertised website identifies the brand better than its name.
+      url.searchParams.set('q', website);
+      url.searchParams.set('search_type', 'keyword_unordered');
     } else {
       // Many brand links expose only a slug; an exact-name search is the closest
       // available brand view. Never fall back to the Page itself.

@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.10.2
+
+- Clicking a brand name in Ad Library opens that Page’s ads when the Page is verified. The ad’s website, then the brand name, are the fallbacks. See the [release notes](docs/release-v2.10.2.md).
+
 ## v2.10.1
 
 - Opening Meta Ad Library from a brand website now searches the website domain instead of the brand name or Page. See the [release notes](docs/release-v2.10.1.md).

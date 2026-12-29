@@ -1169,7 +1169,7 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
           {"page_id":"777777","page_name":"Ambiguous page"},
           {"page_name":"Ambiguous page","page_id":"888888"}
         ]}</script>
-        <article><span>Library ID: 700000000001</span><a id="website" href="/fixture-website/?page_id=123456">Website brand</a>
+        <article><span>Library ID: 700000000001</span><a id="website" href="/fixture-website/">Website brand</a><a id="known" href="/nutrifactor.congo/">Nutrifactor Congo</a>
           <a href="https://l.facebook.com/l.php?u=https%3A%2F%2Fwww.brand.example%2Fsale">Shop now</a></article>
         <article><span>Library ID: 700000000002</span></article>
         <a id="brand" href="/fixture-brand/?page_id=123456">Fixture brand</a>
@@ -1209,6 +1209,11 @@ export async function analyticsBrowserTests({ run, withBrowser, startExtension, 
       const website = await until(() => worker.evaluate(() => globalThis.brandFixtureTabs[4]), 'website search tab');
       assert.equal(new URL(website.url).searchParams.get('q'), 'brand.example');
       assert.equal(new URL(website.url).searchParams.has('view_all_page_id'), false);
+      await tab.evaluate(() => document.getElementById('known')
+        .dispatchEvent(new MouseEvent('click', { button: 0, bubbles: true, cancelable: true })));
+      const known = await until(() => worker.evaluate(() => globalThis.brandFixtureTabs[5]), 'verified Page tab');
+      assert.equal(new URL(known.url).searchParams.get('view_all_page_id'), '699772549882285');
+      assert.equal(new URL(known.url).searchParams.has('q'), false);
       await tab.evaluate((url) => fetch(url).then((response) => response.text()), lazyResults);
       await until(() => tab.evaluate(() => {
         const link = document.getElementById('careers');

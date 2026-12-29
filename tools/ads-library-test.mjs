@@ -143,13 +143,17 @@ test('brand names can contain dots but not CTA phrasing or long text', () => {
   assert(cleanBrandName('x'.repeat(61)) === null);
 });
 
-test('searches the advertised website before the Page ID or name', () => {
+test('opens a verified Page, then searches the advertised website, then the name', () => {
   const input = { linkUrl: 'https://www.facebook.com/magnesium/', brandName: 'Magnesium', candidateIds: ['123456789'],
     pageUrl: 'https://www.facebook.com/ads/library/?country=PK' };
-  const url = new URL(brandLibraryUrl({ ...input, domain: 'https://www.brand.com.pk/product?utm_source=meta' }));
+  const domain = 'https://www.brand.com.pk/product?utm_source=meta';
+  const page = new URL(brandLibraryUrl({ ...input, domain }));
+  assert(page.searchParams.get('view_all_page_id') === '123456789' && !page.searchParams.has('q'), page.href);
+  const url = new URL(brandLibraryUrl({ ...input, candidateIds: [], domain }));
   assert(url.searchParams.get('q') === 'brand.com.pk' && !url.searchParams.has('view_all_page_id'), url.href);
   assert(url.searchParams.get('country') === 'PK', 'country retained');
-  assert(new URL(brandLibraryUrl({ ...input, domain: 'https://wa.me/123' })).searchParams.get('view_all_page_id') === '123456789', 'shared host falls back');
+  assert(new URL(brandLibraryUrl({ ...input, candidateIds: ['123456789', '987654321'], domain })).searchParams.get('q') === 'brand.com.pk', 'ambiguous Page');
+  assert(new URL(brandLibraryUrl({ ...input, candidateIds: [], domain: 'https://wa.me/123' })).searchParams.get('q') === 'Magnesium', 'shared host falls back');
   assert(brandLibraryUrl({ domain: 'brand.com' }) === null, 'a website alone does not make a link a brand link');
 });
 

@@ -1,7 +1,7 @@
 // Meta Ads Library: brand-name links normally open the brand's Page. When this
 // feature is on, clicks and new-tab intents (middle click, Ctrl/Cmd click and the
-// native right-click "Open link in new tab") search Ads Library for the website
-// the ad links to, then fall back to the brand's Page ID or name.
+// native right-click "Open link in new tab") open that Page's ads when its ID is
+// verified, then fall back to the website the ad links to, or the brand name.
 (() => {
   if (globalThis.__amhAdsLibraryLoaded || !/^\/ads\/library\/?$/.test(location.pathname)) return;
   globalThis.__amhAdsLibraryLoaded = true;
@@ -124,7 +124,7 @@
 
   async function resolveTarget(link) {
     const first = targetFor(link);
-    if (!first || cardDomain(link)) return first;
+    if (!first) return first;
     try {
       if (new URL(first).searchParams.get('view_all_page_id')) return first;
     } catch { /* fall through */ }

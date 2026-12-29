@@ -317,13 +317,13 @@ guard and mounts nothing; **reload the Ads Library tab** after changing it.
 
 ### 2.3 Ads Library brand routing
 
-The brand link opens in a background tab. The website linked from the same ad card
-takes precedence and is searched as a keyword. `cardDomain()` never reads past an
-ancestor with a second Library ID, and shared hosts are rejected. Without a website,
-an explicit Page ID on the clicked link is used. Otherwise the content script uses an exact profile or
+The brand link opens in a background tab. An explicit Page ID on the clicked link
+takes precedence. Otherwise the content script uses an exact profile or
 advertiser name match backed by fields in the same parsed JSON record. Both
 embedded data and result responses preserve this record boundary. Conflicting
-identities fall back to a full-name Ad Library search. The resolver does not
+identities fall back to a keyword search for the website linked from the same ad card,
+then the full name. `cardDomain()` never reads past an ancestor with a second Library ID,
+and shared hosts are rejected. A click waits 500 ms for a late Page ID first. The resolver does not
 infer identity from similar names or nearby cards.
 
 The vendored downloader controls are mounted inside ad cards. `brandLinkFrom()`
@@ -682,6 +682,10 @@ docs/
 # Chronological development history
 
 Newest first. The following is the complete migrated session record. References in historical prose to former filenames are retained as historical facts, and are superseded by AGENTS.md's current policy. The old file is recoverable in Git at `034016bb31981924fcc252489a7a0b86d7671be1`.
+
+## 2026-12-29 (PKT) — Page-first brand clicks in Ad Library
+
+- After seeing that a domain search can include other Pages promoting the same site, the owner chose verified Page ID, then ad website, then name for brand clicks inside Ad Library. This supersedes the website-first order from v2.9.0. Find Brand Ads on a brand website stays domain-first. Published in v2.10.2.
 
 ## 2026-12-29 (PKT) — v2.10.1 stable publication
 
