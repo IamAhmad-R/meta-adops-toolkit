@@ -127,7 +127,7 @@ async function withBrowser(task, extension = EXTENSION, existingProfile) {
     await browser.close().catch(() => {});
     if (!existingProfile) {
       if (process.env.AMH_KEEP_PROFILE) console.log(`     profile kept: ${profile}`);
-      else rmSync(profile, { recursive: true, force: true });
+      else rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     }
   }
 }

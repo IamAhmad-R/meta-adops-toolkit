@@ -683,6 +683,11 @@ docs/
 
 Newest first. The following is the complete migrated session record. References in historical prose to former filenames are retained as historical facts, and are superseded by AGENTS.md's current policy. The old file is recoverable in Git at `034016bb31981924fcc252489a7a0b86d7671be1`.
 
+## 2026-12-29 (PKT) — v2.10.2 stable publication
+
+- The owner authorized publication to main and a stable release. All Node, brand and tracking suites passed from the extracted ZIP. In the full Chromium run 38 of 44 checks passed and six failed with `EPERM` while deleting the temporary profile. That cleanup runs in a `finally` block, so its error could mask a real failure. The harness now retries the deletion, and all six passed on rerun. Permissions are unchanged. All 113 runtime files matched commit `346f579fd094b96824a6d400f0d91d7127498923`. The public ZIP and checksum matched the tested files, SHA-256 `ddc0a31d6d03a7abcbb8197ee92fd445726e2355f543796b861bc278f0f6d46d`. [Release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.10.2)
+- A v2.10.1 install found v2.10.2 on GitHub and installed it into a browser-private folder. Reopened from the same path and profile, it kept the extension ID, settings, a saved preset and an IndexedDB fixture. The native folder picker was replaced in this check. No live Meta requests were made.
+
 ## 2026-12-29 (PKT) — Page-first brand clicks in Ad Library
 
 - After seeing that a domain search can include other Pages promoting the same site, the owner chose verified Page ID, then ad website, then name for brand clicks inside Ad Library. This supersedes the website-first order from v2.9.0. Find Brand Ads on a brand website stays domain-first. Published in v2.10.2.
