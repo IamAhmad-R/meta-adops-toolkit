@@ -2,8 +2,16 @@
 `||a==="\r"||a==="	"){s+=1;continue}break}}return null}function q(t,e){const n=It(t,e);if(n===null)return null;const r=Ct(t,n);if(!r)return null;const o=E(r);try{const s=JSON.parse(o);return Array.isArray(s)?s:null}catch{return null}}function ot(t){const e=new Map,n=/ad_archive_id\\{0,2}"\s*:\s*\\{0,2}"(\d+)\\{0,2}"/g,r=Array.from(t.matchAll(n));for(let o=0;o<r.length;o+=1){const s=r[o];if(!s?.[1]||s.index===void 0)continue;const a=r[o+1]?.index??Math.min(t.length,s.index+8e4),c=t.slice(s.index,a),d=q(c,"cards");let l=x(d);if(l.length===0&&(l=x(q(c,"videos"))),l.length===0&&(l=x(q(c,"images"))),l.length===0)continue;const m=_(Number(c.match(/start_date\\{0,2}"\s*:\s*(\d+)/)?.[1]??"")||null),M=_(Number(c.match(/end_date\\{0,2}"\s*:\s*(\d+)/)?.[1]??"")||null),A=c.match(/is_active\\{0,2}"\s*:\s*(true|false)/)?.[1];k(e,{libraryId:s[1],startMs:m,endMs:M,isActive:A===void 0?null:A==="true",pageName:null,format:c.match(/display_format\\{0,2}"\s*:\s*\\{0,2}"([A-Z_]+)"/)?.[1]??null,cards:l})}return Array.from(e.values())}function Q(t,e){const n=xt(t),r=St(t);r.length>0&&U(r,e);const o=wt(t);return o.length>0&&z(o,e),D(At(t),e),n}function Tt(t,e){let n=[];const r=J(t);if(r!==null)n=Q(r,e);else{const o=tt(t);o.length>0&&U(o,e);const s=et(t);s.length>0&&z(s,e),n=ot(t)}return D(nt(t),e),n}function Et(t){const e=T();e.responseCount=1;const n=Tt(t,e);return{maps:e,structured:n}}function Dt(t){const e=T(),n=new Map,r=rt(t);for(const a of Mt(r))for(const c of Q(a,e))k(n,c);const o=J(r);if(o!==null)for(const a of Q(o,e))k(n,a);for(const a of ot(r))k(n,a);const s=tt(r);s.length>0&&U(s,e);const i=et(r);return i.length>0&&z(i,e),D(nt(r),e),e.ssrPairs=s.length,{maps:e,structured:Array.from(n.values())}}function Ot(t,e){for(const[r,o]of Object.entries(e.maps.hd))t.maps.hd[r]||(t.maps.hd[r]=o);for(const[r,o]of Object.entries(e.maps.sd))t.maps.sd[r]||(t.maps.sd[r]=o);for(const[r,o]of Object.entries(e.maps.durations))t.maps.durations[r]===void 0&&(t.maps.durations[r]=o);for(const[r,o]of Object.entries(e.maps.imageHd))t.maps.imageHd[r]||(t.maps.imageHd[r]=o);D(e.maps.adDates,t.maps),t.maps.pairsCaptured+=e.maps.pairsCaptured,t.maps.imagePairsCaptured+=e.maps.imagePairsCaptured,t.maps.responseCount+=e.maps.responseCount,t.maps.ssrPairs=Math.max(t.maps.ssrPairs,e.maps.ssrPairs);const n=new Map(t.structured.map(r=>[r.libraryId,r]));for(const r of e.structured)k(n,r);t.structured=Array.from(n.values())}function Pt(t){let e=0;const n=r=>r===null?null:Y(r)?r:(e+=1,null);for(const[r,o]of Object.entries(t.maps.hd)){const s=n(o);s?t.maps.hd[r]=s:delete t.maps.hd[r]}for(const[r,o]of Object.entries(t.maps.sd)){const s=n(o);s?t.maps.sd[r]=s:delete t.maps.sd[r]}for(const[r,o]of Object.entries(t.maps.imageHd)){const s=n(o);s?t.maps.imageHd[r]=s:delete t.maps.imageHd[r]}for(const r of t.structured){for(const o of r.cards)o.hd=n(o.hd),o.sd=n(o.sd);r.cards=r.cards.filter(o=>o.hd!==null||o.sd!==null)}return{parsed:t,dropped:e}}function V(t,e,n){return typeof t=="string"&&e.includes(t)?t:n}const Nt=["individual","stitched","both"];function st(t){const e=t&&typeof t=="object"?t:{};return{videoQuality:V(e.videoQuality,["hd","sd"],N.videoQuality),imageQuality:V(e.imageQuality,["hd","sd"],N.imageQuality),carouselOutput:V(e.carouselOutput,Nt,N.carouselOutput)}}const Rt=/Library\s*ID\s*:\s*(\d{3,25})/gi,jt=/[?&]id=(\d{3,25})(?:&|$)/;function it(t){if(t.tagName.toLowerCase()==="video"){const n=t,r=t.querySelector("source");return n.currentSrc||n.src||t.getAttribute("data-src")||r?.src||""}const e=t;return e.currentSrc||e.src||t.getAttribute("data-src")||""}function Lt(t){let e=t;for(let n=0;n<5&&e;n+=1){if(e.getAttribute("aria-hidden")==="true")return!0;e=e.parentElement}return!1}function Ht(t){if(Lt(t)||t.closest('header, [role="banner"], nav, [role="navigation"]'))return!1;if(t.tagName.toLowerCase()==="video")return!!it(t);const e=t;return!(e.naturalWidth<200||e.naturalHeight<200||(e.getAttribute("alt")??"").toLowerCase().includes("profile picture"))}function $t(t,e){try{return`${t}:${new URL(e).pathname}`}catch{return`${t}:${e}`}}// Keep a distinct, rendered containing block for each card. A wrapper with
 // display:contents has no box and must not anchor an absolute overlay.
 function downloaderCardId(root) {
-  const text = root.textContent ?? "";
+  let text = root.textContent ?? "";
   if (text.length > 60000) return null;
+  // textContent joins neighbours, so an ID followed by "14 Jan" would gain the
+  // digits of the date. Separate the text nodes before reading the ID.
+  if (/Library\s*ID\s*:\s*\d/i.test(text)) {
+    const walker = root.ownerDocument.createTreeWalker(root, 4);
+    const parts = [];
+    while (walker.nextNode()) parts.push(walker.currentNode.data);
+    text = parts.join("\n");
+  }
   const textIds = new Set(Array.from(text.matchAll(Rt), match => match[1]));
   if (textIds.size) return textIds.size === 1 ? textIds.values().next().value : null;
   const linkIds = new Set();
@@ -106,6 +114,14 @@ function zt(t,e){const n=t.ownerDocument,r=[],o=new Set;let s=!1;for(const d of 
 `,Jt=`${downloadControlStyle}
   .wrap { position: relative; display: flex; flex-direction: row-reverse; gap: 6px; }
   button[hidden] { display: none; }
+  .pick {
+    display: grid; place-items: center; width: 30px; height: 30px;
+    border: 1px solid var(--download-border); border-radius: 9px;
+    background: var(--download-surface); cursor: pointer;
+  }
+  .pick:hover { background: var(--download-hover); }
+  .pick:focus-within { outline: 2px solid var(--download-accent); outline-offset: 2px; }
+  .pick input { width: 16px; height: 16px; margin: 0; outline: none; accent-color: var(--download-accent); cursor: pointer; }
   button[data-state="done"] { color: var(--download-success); }
   button[data-state="error"] { color: var(--download-danger); }
   button[data-state="partial"] { color: var(--download-warning); }
@@ -127,6 +143,25 @@ function zt(t,e){const n=t.ownerDocument,r=[],o=new Set;let s=!1;for(const d of 
 `,qt=`${downloadControlStyle}
   .gear { display: grid; place-items: center; width: 17px; height: 17px; }
   .gear svg { width: 17px; height: 17px; }
+  .dock { display: flex; flex-direction: row-reverse; align-items: flex-end; gap: 6px; }
+  .bulk {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+    max-width: calc(100vw - 90px); min-height: 30px; padding: 3px 4px 3px 10px;
+    border: 1px solid var(--download-border); border-radius: 9px;
+    background: var(--download-surface); color: var(--download-text);
+    font: 12px / 1.4 system-ui, sans-serif;
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--download-text) 18%, transparent);
+  }
+  .bulk[hidden], .bulk [hidden] { display: none; }
+  .bulk label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .bulk input { width: 16px; height: 16px; margin: 0; accent-color: var(--download-accent); cursor: pointer; }
+  .bulk button { width: auto; height: 24px; padding: 0 10px; border-radius: 6px; font: 600 12px / 1 system-ui, sans-serif; box-shadow: none; }
+  .ring { width: 12px; height: 12px; border: 2px solid var(--download-border); border-top-color: transparent; border-radius: 50%; animation: download-ring .8s linear infinite; }
+  @keyframes download-ring { to { transform: rotate(1turn); } }
+  @media (prefers-reduced-motion: reduce) { .ring { animation: none; } }
+  .bulk select { height: 24px; padding: 0 4px; border: 1px solid var(--download-border); border-radius: 6px; background: var(--download-surface); color: inherit; font: inherit; cursor: pointer; }
+  .bulk select:focus-visible { outline: 2px solid var(--download-accent); outline-offset: 2px; }
+  .bulk button:disabled { opacity: .5; cursor: default; }
 `,Qt='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19h14"/></svg>',copyIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/></svg>',Vt='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 7"/></svg>',Xt='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5 3.5 19h17z"/><path d="M12 10v4"/><circle cx="12" cy="17" r="0.6" fill="currentColor" stroke="none"/></svg>',Wt='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h6"/><path d="M14 7h6"/><circle cx="12" cy="7" r="2"/><path d="M4 17h3"/><path d="M11 17h9"/><circle cx="8" cy="17" r="2"/></svg>';function at(t){const e=t.querySelector("button");if(!e)throw new Error("Inline button failed to render");return e}function Yt(t){return t==="done"?Vt:t==="error"||t==="partial"?Xt:Qt}
 function Gt(doc, actions) {
   const view = doc.defaultView;
@@ -135,6 +170,169 @@ function Gt(doc, actions) {
   let settingsButton;
   let timer;
   let stopped = false;
+  // Library ID -> { payload, videos, rank }. The payload snapshot keeps an ad
+  // downloadable after Meta removes or recycles its card.
+  const selected = new Map();
+  let ranks = new Map();
+  let search = searchKey();
+  let bulk;
+  let loading = null;
+  let sending = false;
+  let notice = null;
+
+  // Identifies the brand, keyword and filters. Opening one ad only changes "id".
+  function searchKey() {
+    const params = new URLSearchParams(view.location.search);
+    params.delete("id");
+    params.sort();
+    return params.toString();
+  }
+
+  function select(card, libraryId) {
+    selected.set(libraryId, { payload: actions.buildPayload(card, libraryId, true), videos: actions.countVideos(card, libraryId), rank: ranks.get(libraryId) ?? null });
+  }
+
+  // Meta's own figure is rounded, for example "~400 results".
+  function reportedTotal() {
+    for (const heading of doc.querySelectorAll('[role="heading"], h1, h2, h3')) {
+      const match = (heading.textContent ?? "").trim().match(/^([~≈]?)\s*(\d[\d,.\s]*)\s+results?$/i);
+      if (match) return { count: Number(match[2].replace(/\D/g, "")), text: match[1] + match[2].trim() };
+    }
+    return null;
+  }
+
+  // Ad Library adds ads only while its page scrolls, so Select all scrolls to the
+  // end and selects each ad once. Ads unticked during the run stay unticked.
+  async function loadAll() {
+    const run = loading = { stop: false };
+    const scroller = doc.scrollingElement;
+    const start = scroller.scrollTop;
+    const started = search;
+    const seen = new Set();
+    let height = 0;
+    let count = 0;
+    let idleSince = view.performance.now();
+    let nudged = false;
+    let ended = false;
+    notice = null;
+    actions.scan();
+    while (!stopped && !run.stop) {
+      sweep();
+      if (run.stop) break;
+      for (const [card, control] of mounted) {
+        if (seen.has(control.libraryId) || !control.isCurrent()) continue;
+        seen.add(control.libraryId);
+        if (!selected.has(control.libraryId)) select(card, control.libraryId);
+      }
+      refreshBulk();
+      const now = view.performance.now();
+      // Meta does not load more ads in a hidden tab, so that time is not idle.
+      if (doc.hidden || scroller.scrollHeight > height + 4 || seen.size > count) idleSince = now;
+      height = scroller.scrollHeight;
+      count = seen.size;
+      const atEnd = scroller.scrollTop + scroller.clientHeight >= height - 8;
+      if (!atEnd && !nudged) idleSince = now;
+      if (now - idleSince > (count >= (reportedTotal()?.count ?? Infinity) ? 3000 : 10000)) {
+        ended = true;
+        break;
+      }
+      nudged = atEnd;
+      // A small step back at the end wakes loaders that only react to scrolling.
+      scroller.scrollBy({ top: atEnd ? -400 : Math.max(400, scroller.clientHeight * 0.85), behavior: "instant" });
+      await new Promise(resolve => view.setTimeout(resolve, 300));
+    }
+    if (stopped || loading !== run) return;
+    loading = null;
+    if (search === started) scroller.scrollTo({ top: start, behavior: "instant" });
+    const total = reportedTotal();
+    if (selected.size) {
+      notice = {
+        text: ended ? `All ${count} loaded` : `Stopped at ${count} loaded`,
+        title: ended && total && total.count !== count
+          ? `Meta shows ${total.text} results, which is a rounded estimate. It stopped sending more ads after ${count}.` : ""
+      };
+    }
+    refreshBulk();
+  }
+
+  function toggleAll(checked) {
+    notice = null;
+    if (checked) {
+      void loadAll();
+      return;
+    }
+    if (loading) loading.stop = true;
+    selected.clear();
+    refreshBulk();
+  }
+
+  function refreshBulk() {
+    if (!bulk) return;
+    const ads = new Map();
+    for (const [card, control] of mounted) {
+      const id = control.libraryId;
+      control.check.checked = selected.has(id);
+      ads.set(id, Math.max(ads.get(id) ?? 0, actions.countVideos(card, id)));
+    }
+    const loaded = [...ads.keys()];
+    const picked = loaded.filter(id => selected.has(id)).length;
+    for (const [id, item] of selected) ads.set(id, Math.max(ads.get(id) ?? 0, item.videos));
+    let videos = 0;
+    let pickedVideos = 0;
+    for (const [id, count] of ads) {
+      videos += count;
+      if (selected.has(id)) pickedVideos += count;
+    }
+    const text = (node, value) => { if (node.textContent !== value) node.textContent = value; };
+    bulk.bar.hidden = ads.size === 0;
+    bulk.all.checked = loaded.length > 0 && picked === loaded.length;
+    bulk.all.indeterminate = selected.size > 0 && !bulk.all.checked;
+    text(bulk.count, `${selected.size} of ${ads.size} ads selected · ${pickedVideos} of ${videos} videos`);
+    bulk.clear.hidden = selected.size === 0;
+    bulk.spinner.hidden = !loading && !sending;
+    if (loading) {
+      const total = reportedTotal();
+      text(bulk.status, `Loading ads… ${loaded.length}${total ? ` of ${total.text}` : ""}`);
+      bulk.status.title = "Keep this tab in front until all ads are loaded.";
+      text(bulk.go, "Stop");
+      bulk.go.title = "Stop loading and keep the ads selected so far";
+      bulk.go.disabled = false;
+    } else {
+      text(bulk.status, sending ? "Preparing files…" : notice?.text ?? "");
+      bulk.status.title = notice?.title ?? "";
+      text(bulk.go, selected.size ? `Download ${selected.size}` : "Download");
+      bulk.go.title = "Save the selected ads to one folder";
+      bulk.go.disabled = sending || selected.size === 0;
+    }
+    bulk.status.hidden = !bulk.status.textContent;
+  }
+
+  async function downloadSelected() {
+    if (loading) {
+      loading.stop = true;
+      return;
+    }
+    if (sending || !selected.size) return;
+    sending = true;
+    notice = null;
+    refreshBulk();
+    try {
+      actions.scan();
+      sweep();
+      for (const [card, control] of mounted) {
+        const item = selected.get(control.libraryId);
+        if (item && control.isCurrent()) item.payload = actions.buildPayload(card, control.libraryId, true) ?? item.payload;
+      }
+      const ads = [...selected].map(([libraryId, item]) => ({ libraryId, rank: item.rank, payload: item.payload }))
+        .sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity));
+      await actions.onBulk(ads, bulk.quality.value);
+      notice = { text: "Saving in the new tab" };
+    } catch (error) {
+      notice = { text: "Could not start", title: String(error?.message ?? error).slice(0, 240) };
+    }
+    sending = false;
+    refreshBulk();
+  }
 
   function settingsSummary() {
     try {
@@ -147,9 +345,9 @@ function Gt(doc, actions) {
   function mount(card, libraryId) {
     const host = doc.createElement("div");
     host.setAttribute("data-adlib-inline", "download");
-    host.style.cssText = "display:block; position:absolute; top:5px; right:46px; z-index:1; line-height:0;";
+    host.style.cssText = "display:block; position:absolute; top:36px; right:8px; z-index:1; line-height:0;";
     const shadow = host.attachShadow({ mode: "open" });
-    shadow.innerHTML = `<style>${Jt}</style><div class="wrap"><button type="button" part="button" data-state="idle" aria-label="Download this ad" title="Download this ad"><span class="icon"></span></button><button type="button" part="copy" data-copy data-state="idle" hidden><span class="icon"></span></button></div>`;
+    shadow.innerHTML = `<style>${Jt}</style><div class="wrap"><button type="button" part="button" data-state="idle" aria-label="Download this ad" title="Download this ad"><span class="icon"></span></button><button type="button" part="copy" data-copy data-state="idle" hidden><span class="icon"></span></button><label class="pick" title="Select for bulk download"><input type="checkbox" aria-label="Select ad ${libraryId} for bulk download"></label></div>`;
     const button = at(shadow);
     const icon = shadow.querySelector(".icon");
     const labels = {
@@ -228,12 +426,29 @@ function Gt(doc, actions) {
       if (copy.hidden && actions.isCarousel(card, libraryId)) copy.hidden = false;
     };
 
+    const isCurrent = () => host.parentElement === card && card.getClientRects().length > 0 && downloaderCardId(card) === libraryId;
+    const check = shadow.querySelector(".pick input");
+    check.checked = selected.has(libraryId);
+    // Keep the click away from the card's own links without blocking the checkbox.
+    shadow.querySelector(".pick").addEventListener("click", event => event.stopPropagation());
+    check.addEventListener("change", () => {
+      if (!isCurrent()) {
+        check.checked = !check.checked;
+        scheduleSweep();
+        return;
+      }
+      notice = null;
+      if (check.checked) select(card, libraryId);
+      else selected.delete(libraryId);
+      refreshBulk();
+    });
+
     const release = anchorDownloaderControl(card);
     card.appendChild(host);
     api.setState("idle");
     refreshCopy();
     return {
-      host, libraryId, button, refreshCopy,
+      host, check, isCurrent, libraryId, button, refreshCopy,
       remove() {
         host.remove();
         release();
@@ -247,7 +462,20 @@ function Gt(doc, actions) {
     settingsHost.setAttribute("data-adlib-inline", "settings");
     settingsHost.style.cssText = "position:fixed; right:18px; bottom:18px; z-index:2147483001; line-height:0;";
     const shadow = settingsHost.attachShadow({ mode: "open" });
-    shadow.innerHTML = `<style>${qt}</style><button type="button" part="button" aria-label="Creative Download settings" title="Creative Download settings"><span class="gear">${Wt}</span></button>`;
+    shadow.innerHTML = `<style>${qt}</style><div class="dock"><button type="button" part="button" aria-label="Creative Download settings" title="Creative Download settings"><span class="gear">${Wt}</span></button><div class="bulk" role="group" aria-label="Bulk download" hidden><label title="Load and select every ad in this search"><input type="checkbox" data-select-all>Select all</label><span data-count></span><button type="button" data-clear title="Untick all selected ads" hidden>Clear</button><span class="ring" aria-hidden="true" hidden></span><span data-status role="status" hidden></span><select data-quality aria-label="Download quality" title="Fast saves SD videos and smaller images. HD saves the largest files."><option value="sd">Fast (SD)</option><option value="hd">HD</option></select><button type="button" data-bulk-download disabled>Download</button></div></div>`;
+    bulk = {
+      bar: shadow.querySelector(".bulk"),
+      all: shadow.querySelector("[data-select-all]"),
+      count: shadow.querySelector("[data-count]"),
+      status: shadow.querySelector("[data-status]"),
+      spinner: shadow.querySelector(".ring"),
+      quality: shadow.querySelector("[data-quality]"),
+      clear: shadow.querySelector("[data-clear]"),
+      go: shadow.querySelector("[data-bulk-download]")
+    };
+    bulk.all.addEventListener("change", () => toggleAll(bulk.all.checked));
+    bulk.clear.addEventListener("click", () => toggleAll(false));
+    bulk.go.addEventListener("click", downloadSelected);
     settingsButton = at(shadow);
     settingsButton.addEventListener("click", event => {
       event.preventDefault();
@@ -269,6 +497,13 @@ function Gt(doc, actions) {
     if (stopped) return;
     view.clearTimeout(timer);
     timer = undefined;
+    // A new brand, keyword or filter starts with nothing selected.
+    if (searchKey() !== search) {
+      search = searchKey();
+      if (loading) loading.stop = true;
+      selected.clear();
+      notice = null;
+    }
     let cards;
     try {
       cards = Ft(doc);
@@ -291,8 +526,18 @@ function Gt(doc, actions) {
         // A native card may be removed or replaced while the page updates.
       }
     }
+    // Cards appear in the page in Ad Library order, so position is the rank.
+    ranks = new Map([...new Set(cards.values())].map((id, index) => [id, index + 1]));
+    for (const [card, control] of mounted) {
+      const item = selected.get(control.libraryId);
+      if (!item) continue;
+      // Media can finish loading after an ad was selected.
+      if (item.payload === null) select(card, control.libraryId);
+      else item.rank = ranks.get(control.libraryId) ?? item.rank;
+    }
     mountSettings();
     refreshSettings();
+    refreshBulk();
   }
 
   function scheduleSweep() {
@@ -316,13 +561,28 @@ function Gt(doc, actions) {
     }
   };
 }
-const ct=window,g={maps:T(),structured:[]};let dt=st({}),O=null;function Kt(t){return new Promise(e=>window.setTimeout(e,t))}function P(t){return new Promise(e=>{try{chrome.runtime.sendMessage(t,n=>{chrome.runtime.lastError,e(n??null)})}catch{e(null)}})}function Zt(t){return t.includes("video_hd_url")||t.includes("video_sd_url")||t.includes("original_image_url")&&t.includes("resized_image_url")||t.includes("ad_archive_id")&&t.includes("start_date")}function lt(t){try{Ot(g,Pt(t).parsed)}catch{}}function te(t){if(t.source!==window)return;const e=t.data;if(!e||e.__adlib!=="payload"||typeof e.text!="string"||e.text.length===0)return;const n=e.text.length>8388608?e.text.slice(0,8388608):e.text;Zt(n)&&lt(Et(n))}function X(){try{const t=document.documentElement?.outerHTML??"";if(!t||t.length>16*1024*1024)return;lt(Dt(t))}catch{}}async function ut(){const t=await P({type:"settings:get"});t?.ok&&t.data?.defaults&&(dt=st(t.data.defaults),O?.refreshSettings())}function ee(){const t=dt,e=t.videoQuality==="hd"?"HD video, SD fallback":"SD video",n=t.imageQuality==="hd"?"original images":"displayed images",r=t.carouselOutput==="stitched"?"stitched carousels":t.carouselOutput==="both"?"stitched and separate cards":"separate carousel cards";return`${e} · ${n} · ${r}`}function ne(t,e,n){const r=T(),o=a=>{if(!a)return;const c=j(a);c&&(g.maps.hd[c]&&(r.hd[c]=g.maps.hd[c]),g.maps.sd[c]&&(r.sd[c]=g.maps.sd[c]),g.maps.durations[c]!==void 0&&(r.durations[c]=g.maps.durations[c]))},s=a=>{if(!a)return;const c=L(a);g.maps.imageHd[c]&&(r.imageHd[c]=g.maps.imageHd[c])};for(const a of t.cards)a.kind==="video"?o(a.url):s(a.url);for(const a of e?.cards??[])a.kind==="video"?(o(a.hd),o(a.sd)):(s(a.sd),s(a.hd));const i=g.maps.adDates[n];return i&&(r.adDates[n]=i),r}function re(t,e){let n=g.structured.find(s=>s.libraryId===e)??null;n||(X(),n=g.structured.find(s=>s.libraryId===e)??null),n&&n.cards.length===0&&(n=null);const r=zt(t,e);if(!r&&!n)return null;const o={kind:n&&n.cards.length>1?"carousel":n?.cards[0]?.kind??"video",url:"https://www.facebook.com/ads/library/",libraryId:e,top:0,cards:[],dateText:(t.innerText||t.textContent||"").slice(0,2e3)};return{libraryId:e,brand:Bt(document),pageUrl:location.href,pageTitle:document.title,userAgent:navigator.userAgent,dom:r??o,ad:n,maps:ne(r??o,n,e)}}function oe(t,e){(async()=>{const n=await P({type:"ad:download",payload:t}),r=n?.data?.jobId;if(!n?.ok||!r){e.setState("error","Retry",n?.error??"Could not start the download.");return}e.setState("queued","Queued");const o=Date.now()+6*6e4;for(;Date.now()<o;){await Kt(1e3);const s=await P({type:"job:get",jobId:r}),i=s?.data?.job;if(!s?.ok||!i){e.setState("error","Retry","The download status is unavailable.");return}if(i.status==="completed"){e.setState("done","Saved");return}const savedAny=(i.downloads||[]).some(r=>r.state==="complete"||(r.bytes??0)>0)||(i.stitches||[]).some(r=>r.state==="complete");if(i.status==="completed-with-errors"){e.setState("partial","Ad saved partially",i.error??"Some files failed.");return}if(i.status==="failed"||i.status==="cancelled"){if(savedAny){e.setState("partial","Ad saved partially",i.error??"Some files were saved, but the job did not finish.")}else{e.setState("error","Retry",i.error??"The download did not finish.")}return}e.setState("busy","Saving…")}e.setState("error","Retry","The download took too long. Open Creative Downloads in settings.")})()}// Matches the worker's carousel rule without parsing the page again.
+const ct=window,g={maps:T(),structured:[]};let dt=st({}),O=null;function Kt(t){return new Promise(e=>window.setTimeout(e,t))}function P(t){return new Promise(e=>{try{chrome.runtime.sendMessage(t,n=>{chrome.runtime.lastError,e(n??null)})}catch{e(null)}})}function Zt(t){return t.includes("video_hd_url")||t.includes("video_sd_url")||t.includes("original_image_url")&&t.includes("resized_image_url")||t.includes("ad_archive_id")&&t.includes("start_date")}function lt(t){try{Ot(g,Pt(t).parsed)}catch{}}function te(t){if(t.source!==window)return;const e=t.data;if(!e||e.__adlib!=="payload"||typeof e.text!="string"||e.text.length===0)return;const n=e.text.length>8388608?e.text.slice(0,8388608):e.text;Zt(n)&&lt(Et(n))}function X(){try{const t=document.documentElement?.outerHTML??"";if(!t||t.length>16*1024*1024)return;lt(Dt(t))}catch{}}async function ut(){const t=await P({type:"settings:get"});t?.ok&&t.data?.defaults&&(dt=st(t.data.defaults),O?.refreshSettings())}function ee(){const t=dt,e=t.videoQuality==="hd"?"HD video, SD fallback":"SD video",n=t.imageQuality==="hd"?"original images":"displayed images",r=t.carouselOutput==="stitched"?"stitched carousels":t.carouselOutput==="both"?"stitched and separate cards":"separate carousel cards";return`${e} · ${n} · ${r}`}function ne(t,e,n){const r=T(),o=a=>{if(!a)return;const c=j(a);c&&(g.maps.hd[c]&&(r.hd[c]=g.maps.hd[c]),g.maps.sd[c]&&(r.sd[c]=g.maps.sd[c]),g.maps.durations[c]!==void 0&&(r.durations[c]=g.maps.durations[c]))},s=a=>{if(!a)return;const c=L(a);g.maps.imageHd[c]&&(r.imageHd[c]=g.maps.imageHd[c])};for(const a of t.cards)a.kind==="video"?o(a.url):s(a.url);for(const a of e?.cards??[])a.kind==="video"?(o(a.hd),o(a.sd)):(s(a.sd),s(a.hd));const i=g.maps.adDates[n];return i&&(r.adDates[n]=i),r}function re(t,e,skipScan){let n=g.structured.find(s=>s.libraryId===e)??null;n||(skipScan||X(),n=g.structured.find(s=>s.libraryId===e)??null),n&&n.cards.length===0&&(n=null);const r=zt(t,e);if(!r&&!n)return null;const o={kind:n&&n.cards.length>1?"carousel":n?.cards[0]?.kind??"video",url:"https://www.facebook.com/ads/library/",libraryId:e,top:0,cards:[],dateText:(t.innerText||t.textContent||"").slice(0,2e3)};return{libraryId:e,brand:Bt(document),pageUrl:location.href,pageTitle:document.title,userAgent:navigator.userAgent,dom:r??o,ad:n,maps:ne(r??o,n,e)}}function oe(t,e){(async()=>{const n=await P({type:"ad:download",payload:t}),r=n?.data?.jobId;if(!n?.ok||!r){e.setState("error","Retry",n?.error??"Could not start the download.");return}e.setState("queued","Queued");const o=Date.now()+6*6e4;for(;Date.now()<o;){await Kt(1e3);const s=await P({type:"job:get",jobId:r}),i=s?.data?.job;if(!s?.ok||!i){e.setState("error","Retry","The download status is unavailable.");return}if(i.status==="completed"){e.setState("done","Saved");return}const savedAny=(i.downloads||[]).some(r=>r.state==="complete"||(r.bytes??0)>0)||(i.stitches||[]).some(r=>r.state==="complete");if(i.status==="completed-with-errors"){e.setState("partial","Ad saved partially",i.error??"Some files failed.");return}if(i.status==="failed"||i.status==="cancelled"){if(savedAny){e.setState("partial","Ad saved partially",i.error??"Some files were saved, but the job did not finish.")}else{e.setState("error","Retry",i.error??"The download did not finish.")}return}e.setState("busy","Saving…")}e.setState("error","Retry","The download took too long. Open Creative Downloads in settings.")})()}// Matches the worker's carousel rule without parsing the page again.
 function isCarouselCard(card, libraryId) {
   const ad = g.structured.find(item => item.libraryId === libraryId);
   if (ad && /CAROUSEL/i.test(ad.format ?? "")) return ad.cards.length > 1;
   if (ad && /multiple versions/i.test(card.textContent ?? "")) return false;
   const media = Array.from(card.querySelectorAll("video, img")).filter(item => Ht(item) && Y(it(item)));
   return new Set(media.map(item => $t(item.tagName, it(item)))).size > 1;
+}
+
+async function startBulk(ads, quality) {
+  const params = new URLSearchParams(location.search);
+  const label = (params.get("view_all_page_id") ? Bt(document) : params.get("q")) || Bt(document);
+  const reply = await P({ type: "ad:bulk", label, ads, quality });
+  if (!reply?.ok) throw new Error(reply?.error ?? "The extension did not respond. Reload this page.");
+}
+
+// Carousels and ads with multiple versions can hold several different videos.
+function countVideos(card, libraryId) {
+  const distinct = urls => new Set(urls.filter(Boolean).map(url => j(url) ?? L(url))).size;
+  const ad = g.structured.find(item => item.libraryId === libraryId);
+  return Math.max(distinct((ad?.cards ?? []).filter(item => item.kind === "video").map(item => item.sd ?? item.hd)),
+    distinct(Array.from(card.querySelectorAll("video")).filter(Ht).map(it)));
 }
 
 async function carouselPng(payload) {
@@ -352,4 +612,4 @@ async function copyCarousel(payload) {
   }
 }
 
-function se(){P({type:"ad:open-settings"})}function ie(){window.addEventListener("message",te,!1),X(),ut();try{O=Gt(document,{buildPayload:re,onDownload:oe,onCopy:copyCarousel,isCarousel:isCarouselCard,onOpenSettings:se,settingsSummary:ee})}catch{O=null}window.setTimeout(()=>{X(),O?.sweep()},1500);try{chrome.storage.onChanged.addListener((t,e)=>{e==="local"&&t["adlib.settings.v1"]&&ut()})}catch{}}ct.__adlibContentV1||(ct.__adlibContentV1=!0,chrome.storage.sync.get({adLibraryDownloader:true},function(t){t&&t.adLibraryDownloader&&ie()}))})();
+function se(){P({type:"ad:open-settings"})}function ie(){window.addEventListener("message",te,!1),X(),ut();try{O=Gt(document,{buildPayload:re,onDownload:oe,onCopy:copyCarousel,isCarousel:isCarouselCard,countVideos,scan:X,onBulk:startBulk,onOpenSettings:se,settingsSummary:ee})}catch{O=null}window.setTimeout(()=>{X(),O?.sweep()},1500);try{chrome.storage.onChanged.addListener((t,e)=>{e==="local"&&t["adlib.settings.v1"]&&ut()})}catch{}}ct.__adlibContentV1||(ct.__adlibContentV1=!0,chrome.storage.sync.get({adLibraryDownloader:true},function(t){t&&t.adLibraryDownloader&&ie()}))})();

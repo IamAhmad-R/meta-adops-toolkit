@@ -172,6 +172,16 @@ control. One click saves the media through Chrome:
 - **Carousel:** one stitched horizontal WebP (default), separate card files, or both.
 - **Copy carousel:** the second button on carousel cards copies all cards as one PNG.
   Video cards use their first frame. Keep the tab in front until it finishes.
+- **Bulk download:** tick the checkbox on each card, or **Select all** in the bar at the
+  bottom right. Select all scrolls to the end of the search and shows its progress.
+  Meta's "~400 results" is a rounded estimate, so the final count can be lower.
+  **Download** opens a Save page: choose a folder once, and every file goes into a
+  subfolder for the brand or keyword, named by rank (`1 Brand name.mp4`). Later
+  downloads reuse the folder. Failed files can be retried there. Ads with multiple
+  versions save each version, and carousels always save their videos as files.
+  **Fast (SD)** is the default and saves SD videos and smaller images. Choose **HD** in
+  the bar for full quality. The quality in Settings applies to the button on each card.
+  **Clear** unticks everything. A new search or filter also clears the selection.
 - **Output:** `Downloads/AdLibrary/ad-<LibraryID>/` with numbered files. Chrome adds
   ` (1)`, ` (2)` if a file already exists; nothing is overwritten.
 - The button shows loading dots, then a success or retry state. If some files
@@ -307,7 +317,7 @@ CDN to Chrome’s Downloads folder.
   it sends no Ads Manager token, cookies or account data. A release ZIP is fetched
   only when you click **Update now** or **Download ZIP**.
 - Ads Library media downloads go directly from Meta’s CDN to Chrome’s Downloads
-  folder. The extension does not upload or proxy them through a server.
+  folder or the folder you choose. The extension does not upload or proxy them through a server.
 - Most settings sync through Chrome; the token, run log, download jobs and Ads
   Library download quality stay local.
 

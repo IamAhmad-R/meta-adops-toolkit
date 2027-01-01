@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.11.0
+
+- Added bulk downloads to Ad Library. Each card has a small checkbox, and a bar at the bottom right shows how many ads and videos are loaded and selected.
+- Select all scrolls through the search and loads every ad Meta provides, with live progress.
+- Selected ads are saved to one folder without a dialog per file. Files are named by Ad Library rank, such as `1 Brand name.mp4`.
+- Bulk downloads save every version of an ad with multiple versions, and every video inside a carousel. The video count covers them too.
+- Bulk downloads default to Fast (SD), which saves SD videos and smaller images. Choose HD in the bar for full quality.
+- A new brand, keyword or filter in the same tab starts with nothing selected. A Clear button unticks every selected ad.
+- Fixed ended ads whose Library ID was read together with the date beside it, which hid their videos.
+- Moved the card buttons below the status labels, so they no longer cover “Low impression count”.
+- See the [release notes](docs/release-v2.11.0.md).
+
 ## v2.10.2
 
 - Clicking a brand name in Ad Library opens that Page’s ads when the Page is verified. The ad’s website, then the brand name, are the fallbacks. See the [release notes](docs/release-v2.10.2.md).

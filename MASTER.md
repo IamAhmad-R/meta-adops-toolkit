@@ -357,6 +357,8 @@ Deliberate patches:
 7. The inline control is positioned against its rendered, per-card box, with a local stacking context below native sticky search, filters and navigation. The settings launcher remains a separate fixed control. Reject wrapper boxes that cannot anchor an overlay. A mutation/interval pass reconciles removed hosts and changed Library IDs, and click-time ID validation closes the interval where Meta has already repurposed the card. Unmount restores the inline properties the control owns.
 
 8. Carousel cards expose a Copy control. `ad:copy` reuses the stitcher without a job or history entry. The content script starts the clipboard write during the click, then converts the inline WebP to PNG.
+9. Bulk selection lives in the content script, keyed by Library ID with a payload snapshot and rank, so a selected ad survives card removal. Rank is the card's position in the page, which matches Ad Library order. Select all scrolls until the page has been idle at its end for 10 seconds (3 once Meta's reported count is reached). `ad:bulk` plans the files with the quality chosen in the bar, stores them under a one-use `adLibraryJob:` session key and opens `ui/videos.html`, which Ads Manager video downloads also use. Files never go through `chrome.downloads` when the folder picker exists, because Chrome's "Ask where to save each file" setting overrides `saveAs: false`. Single-card downloads still use `chrome.downloads` and the `ad-<LibraryID>` folder. `ad:bulk` also saves every distinct version of a multi-version ad and every carousel video, and the bar counts distinct videos the same way, so selected videos equal planned video files. The selection clears when the URL's search parameters change, except `id`. More parallel downloads did not help: the same 12 HD videos took 7-8 seconds at 3, 6 and 12 at once on the owner's connection, while their SD copies took 2. `Fast (SD)` therefore reduces file size and is the default; `HD` is the alternative. The bar's choice overrides the saved video and image quality, while carousel output still follows Settings.
+10. Read a card's Library ID from separate text nodes. `textContent` joins neighbours, so an ended ad's ID followed by "14 Jan" gained two digits and lost its captured media. The card controls sit at top 36px, right 8px, beside the Library ID line.
 
 The downloader keeps its own local-storage keys:
 
@@ -682,6 +684,15 @@ docs/
 # Chronological development history
 
 Newest first. The following is the complete migrated session record. References in historical prose to former filenames are retained as historical facts, and are superseded by AGENTS.md's current policy. The old file is recoverable in Git at `034016bb31981924fcc252489a7a0b86d7671be1`.
+
+## 2027-01-01 (PKT) — Ad Library bulk selection and download
+
+- Owner request: select ads one by one or all, download them together, and show total and selected videos. The first build queued one `chrome.downloads` job per ad. On the owner's live page it opened a save dialog per ad and counted dismissed dialogs as failures, and it covered only the ads already loaded.
+- Second build: Select all loads the whole search with progress, and files go to one chosen folder named by rank (section 2.4, patch 9). The scroll loop follows the owner's standalone AdLibrary-Bulk-Downloader. Published in v2.11.0.
+- Live check, signed out, on the public Nutrifactor page: Meta showed "~400 results" and stopped at 341 ads (97 videos). All 341 produced a file entry. A sample of two videos and two images was saved and had valid file signatures. The native folder picker was replaced by a private browser folder, and stitched carousels were not covered live.
+- Owner follow-up: buttons covered the "Low impression count" label, and some videos such as partnership ads were missed. Partnership cards were already detected. The losses came from misread IDs on ended ads, one saved version per multi-version ad, and stitched carousels that contained videos (patches 9 and 10).
+- Live check after the fix, signed out, partial loads of two keyword searches: 96 selected videos gave 96 video files and 82 gave 82. The controls overlapped no card text. Four age-restricted ads had no media without a login. Meta groups repeated ads under one card. Three of ten grouped ads that had no card of their own held media the visible card did not; these are not collected.
+- Verification: static check, all Node suites and 45 Chromium checks.
 
 ## 2026-12-29 (PKT) — v2.10.2 stable publication
 

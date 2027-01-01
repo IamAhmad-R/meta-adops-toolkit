@@ -1188,8 +1188,8 @@ await run('Ads Library downloader: card layering, recycled IDs, and image/video/
     await page.waitForFunction(sel => document.querySelectorAll(sel).length === 3, {}, control);
     for (const theme of ['light', 'dark']) {
       await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: theme }]);
-      await page.evaluate(() => window.scrollTo(0, 550));
-      await page.waitForFunction(() => window.scrollY === 550);
+      await page.evaluate(() => window.scrollTo(0, 575));
+      await page.waitForFunction(() => window.scrollY === 575);
       const hit = await page.evaluate(sel => {
         const card = document.querySelector('#card-0');
         const host = card.querySelector(sel);
@@ -1241,6 +1241,138 @@ await run('Ads Library downloader: card layering, recycled IDs, and image/video/
       const card = document.querySelector('#card-0');
       return !card.querySelector(sel) && !card.style.position && !card.style.isolation;
     }, {}, control);
+  });
+});
+
+await run('Ads Library downloader: loads and selects every ad, then saves all files to one folder by rank', async () => {
+  await withBrowser(async (browser) => {
+    const { worker, id } = await startExtension(browser);
+    await mockDownloads(worker);
+    const page = await browser.newPage();
+    const video = 'https://www.facebook.com/adlib-fixture.mp4';
+    const card = (index, media) => `<article id="card-${index}"><span>Library ID: <b>123456789000${index}</b></span>
+      <a href="https://www.facebook.com/brand">Brand</a>${media}</article>`;
+    const late = [card(4, `<img src="${ADLIB_PARTIAL_A}"><img src="${ADLIB_PARTIAL_B}">`), card(5, `<span>14 Jan 2026 - 1 May 2026</span><p>This ad has multiple versions</p>
+      <video preload="none" src="${video}?late"></video>`).replace(/<\/span>\s*<a[^]*?<\/a>/, '</span>')];
+    const versions = { ad_archive_id: '1234567890005', page_name: 'Brand: One', snapshot: { display_format: 'DCO', cards: [
+      { video_hd_url: `${video}?late`, video_sd_url: `${video}?late` },
+      { video_hd_url: 'https://www.facebook.com/adlib-second.mp4', video_sd_url: 'https://www.facebook.com/adlib-second-sd.mp4' }] } };
+    const html = `<!doctype html><meta charset="utf-8"><title>Bulk fixture</title>
+      <style>article { width: 380px; min-height: 600px } img, video { width: 300px; height: 300px }</style>
+      <script type="application/json">${JSON.stringify(versions)}</script>
+      <h1>Brand: One</h1><div role="heading">~6 results</div>
+      <main>${[card(1, `<img src="${ADLIB_SVG_URL}">`), card(2, `<video preload="none" src="${video}"></video>`),
+        card(3, '<img width="300" height="300">')].join('')}</main>
+      <script>const late = ${JSON.stringify(late)};
+        addEventListener('scroll', () => { const root = document.scrollingElement;
+          if (late.length && root.scrollTop + root.clientHeight >= root.scrollHeight - 50) {
+            const next = late.shift(); setTimeout(() => document.querySelector('main').insertAdjacentHTML('beforeend', next), 200); } });</script>`;
+    await serveFixture(page, html, ADLIB_URL, { navHost: 'https://www.facebook.com/',
+      assets: Object.fromEntries([ADLIB_SVG_URL, ADLIB_PARTIAL_A, ADLIB_PARTIAL_B]
+        .map((url) => [url, { contentType: 'image/svg+xml', body: ADLIB_SVG }])) });
+    await page.waitForFunction(() => document.querySelectorAll('[data-adlib-inline="download"]').length === 3);
+    await page.evaluate(() => {
+      window.bulk = (selector) => document.querySelector('[data-adlib-inline="settings"]').shadowRoot.querySelector(selector);
+      window.pick = (row) => document.querySelector(`#card-${row} [data-adlib-inline="download"]`)?.shadowRoot.querySelector('.pick input');
+      window.cardClicks = 0;
+      document.querySelector('#card-2').addEventListener('click', () => { window.cardClicks += 1; });
+    });
+    const text = (selector) => page.evaluate((item) => window.bulk(item).textContent, selector);
+    const waitText = (selector, wanted) => page.waitForFunction((item, value) => window.bulk(item).textContent === value,
+      { timeout: 25000 }, selector, wanted);
+    const clickOn = async (expression) => (await page.evaluateHandle(expression)).asElement().click();
+
+    await waitText('[data-count]', '0 of 3 ads selected · 0 of 1 videos');
+    assert.equal(await page.evaluate(() => window.bulk('[data-bulk-download]').disabled), true);
+    await clickOn('window.pick(2)');
+    assert.equal(await text('[data-count]'), '1 of 3 ads selected · 1 of 1 videos');
+    assert.equal(await text('[data-bulk-download]'), 'Download 1');
+    assert.equal(await page.evaluate(() => window.cardClicks), 0, 'the checkbox must not activate the card');
+    await clickOn('window.pick(1)');
+    await clickOn('window.bulk("[data-clear]")');
+    assert.equal(await text('[data-count]'), '0 of 3 ads selected · 0 of 1 videos');
+    assert.deepEqual(await page.evaluate(() => [window.pick(1).checked, window.pick(2).checked, window.bulk('[data-clear]').hidden]), [false, false, true]);
+
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await clickOn('window.bulk("[data-select-all]")');
+    await page.waitForFunction(() => /^Loading ads… \d of ~6$/.test(window.bulk('[data-status]').textContent) && !window.bulk('.ring').hidden);
+    await waitText('[data-status]', 'All 5 loaded');
+    assert.equal(await text('[data-count]'), '5 of 5 ads selected · 3 of 3 videos');
+    assert.match(await page.evaluate(() => window.bulk('[data-status]').title), /~6 results, which is a rounded estimate/);
+    assert.equal(await page.evaluate(() => window.scrollY), 0, 'loading returns to the starting position');
+    await clickOn('window.pick(1)');
+    // Meta can remove a card after it was selected. Its snapshot keeps the file and rank.
+    await page.evaluate(() => document.querySelector('#card-5').remove());
+    await until(async () => !(await page.$('#card-5')), 'card removal');
+
+    // Fast is the default and plans the smaller rendition.
+    assert.deepEqual(await page.evaluate(() => [...window.bulk('[data-quality]').options].map((item) => [item.textContent, item.selected])),
+      [['Fast (SD)', true], ['HD', false]]);
+    const fast = browser.waitForTarget((target) => target.url().includes('/ui/videos.html#adLibraryJob:'));
+    await page.evaluate(() => { window.bulk('[data-bulk-download]').click(); });
+    const fastPage = await (await fast).page();
+    const fastJob = await worker.evaluate(async (item) => (await chrome.storage.session.get(item))[item], new URL(fastPage.url()).hash.slice(1));
+    assert.equal(fastJob.rows.find((row) => row.filename === '5 Brand One (version 2).mp4').url, 'https://www.facebook.com/adlib-second-sd.mp4');
+    await fastPage.close();
+    await page.bringToFront();
+    await waitText('[data-status]', 'Saving in the new tab');
+    await page.evaluate(() => { window.bulk('[data-quality]').value = 'hd'; });
+
+    const opened = browser.waitForTarget((target) => target.url().includes('/ui/videos.html#adLibraryJob:'));
+    await clickOn('window.bulk("[data-bulk-download]")');
+    const first = await (await opened).page();
+    const key = new URL(first.url()).hash.slice(1);
+    await first.waitForFunction(() => document.getElementById('status').textContent === '4 files ready to save.');
+    assert.equal(await first.$eval('#summary', (item) => item.textContent), '4 ads selected · folder: Brand One');
+    const hdJob = await worker.evaluate(async (item) => (await chrome.storage.session.get(item))[item], key);
+    assert.equal(hdJob.rows.find((row) => row.filename === '5 Brand One (version 2).mp4').url, 'https://www.facebook.com/adlib-second.mp4');
+    await first.close();
+    const save = await browser.newPage();
+    await save.evaluateOnNewDocument((svg) => {
+      window.pickerCalls = 0;
+      window.showDirectoryPicker = async () => {
+        window.pickerCalls += 1;
+        return (await navigator.storage.getDirectory()).getDirectoryHandle('Ads', { create: true });
+      };
+      const native = window.fetch;
+      window.fetch = async (url, options) => String(url).startsWith('data:') ? native(url, options)
+        : Object.defineProperty(new Response(svg), 'url', { value: String(url) });
+    }, ADLIB_SVG);
+    await worker.evaluate((svg) => {
+      const native = chrome.runtime.sendMessage.bind(chrome.runtime);
+      chrome.runtime.sendMessage = async (message) => message?.target === 'adlib-offscreen'
+        ? { ok: true, dataUrl: `data:image/webp;base64,${btoa(svg)}` } : native(message);
+    }, ADLIB_SVG);
+    await save.goto(`chrome-extension://${id}/ui/videos.html#${key}`);
+    await save.waitForFunction(() => !document.getElementById('save').disabled);
+    await save.click('#save');
+    await save.waitForFunction(() => document.getElementById('status').textContent === '4 saved to “Ads/Brand One”, 1 failed.');
+    const files = await save.evaluate(async () => {
+      const root = await (await (await navigator.storage.getDirectory()).getDirectoryHandle('Ads')).getDirectoryHandle('Brand One');
+      const names = [];
+      for await (const [name, handle] of root.entries()) if ((await handle.getFile()).size) names.push(name);
+      return { names: names.sort(), pickerCalls: window.pickerCalls, rows: document.getElementById('rows').textContent };
+    });
+    assert.deepEqual(files.names, ['2 Brand One.mp4', '4 Brand One.webp', '5 Brand One (version 2).mp4', '5 Brand One.mp4']);
+    assert.equal(files.pickerCalls, 1);
+    assert.match(files.rows, /3 Brand One.*had not loaded/);
+    assert.deepEqual(await worker.evaluate(() => globalThis.__amhDownloadCalls), [], 'bulk saving must not use per-file Chrome downloads');
+
+    // A recycled card takes the selection state of its new Library ID.
+    await page.bringToFront();
+    await page.evaluate(() => { document.querySelector('#card-3 b').firstChild.data = '1234567890009'; });
+    await page.waitForFunction(() => window.pick(3)?.getAttribute('aria-label').includes('1234567890009'));
+    assert.equal(await page.evaluate(() => window.pick(3).checked), false);
+
+    // Opening one ad keeps the selection. A new search clears it, including unseen ads.
+    const navigate = (query) => page.evaluate((value) => { history.pushState(null, '', value); document.body.append(' '); }, query);
+    assert.match(await text('[data-count]'), /^4 of /);
+    await navigate('?active_status=all&ad_type=all&country=ALL&id=1234567890002');
+    await delay(2000);
+    assert.match(await text('[data-count]'), /^4 of /);
+    await navigate('?active_status=all&ad_type=all&country=ALL&q=another');
+    await waitText('[data-count]', '0 of 4 ads selected · 0 of 1 videos');
+    assert.equal(await page.evaluate(() => window.pick(2).checked), false);
   });
 });
 
