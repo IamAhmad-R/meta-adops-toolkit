@@ -685,6 +685,11 @@ docs/
 
 Newest first. The following is the complete migrated session record. References in historical prose to former filenames are retained as historical facts, and are superseded by AGENTS.md's current policy. The old file is recoverable in Git at `034016bb31981924fcc252489a7a0b86d7671be1`.
 
+## 2027-01-01 (PKT) — v2.11.0 stable publication
+
+- The owner asked for Fast (SD) as the default, HD as the other choice, then publication to main and a stable release. All Node, brand and tracking suites and 45 Chromium checks passed from the extracted ZIP. One popup check first failed with "Failed to open popup" while four shards ran in parallel, and passed alone. Permissions are unchanged. All 113 runtime files matched commit `23edacf3906bd085bf049f04bd8c89daf675b3ac`. The public ZIP and checksum matched the tested files, SHA-256 `da6a4b02ab44f809b482299b18c99534fa530d7bfa8e35efd026b7ac80082458`. [Release](https://github.com/IamAhmad-R/meta-adops-toolkit/releases/tag/v2.11.0)
+- A v2.10.2 install found v2.11.0 on GitHub and installed it into a browser-private folder; all 113 files matched. Reopened from the same path and profile, it kept the extension ID, sync and local storage values and an IndexedDB fixture. The native folder picker was replaced in this check.
+
 ## 2027-01-01 (PKT) — Ad Library bulk selection and download
 
 - Owner request: select ads one by one or all, download them together, and show total and selected videos. The first build queued one `chrome.downloads` job per ad. On the owner's live page it opened a save dialog per ad and counted dismissed dialogs as failures, and it covered only the ads already loaded.
